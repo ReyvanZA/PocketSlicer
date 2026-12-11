@@ -1,6 +1,6 @@
 # Golden G-code from OrcaSlicer desktop 2.5.3 (Rey's machine) and the model it was sliced from.
 # Paths are relative to test-corpus/. Columns (tab-separated):
-# name	model	profile (- = the model's own project settings)	golden G-code
+# name	model	profile (- = the model's own project settings)	golden G-code	[mode: exact (default) or close]
 #
 # The profile is the golden G-code's own config block: the desktop settings at
 # slicing time can differ from what the project file saved, and this also tests
@@ -14,3 +14,7 @@ cube_20mm	generated/cube_20mm.stl	golden/cube_20mm.gcode	golden/cube_20mm.gcode
 cube_20mm_in_cm	generated/cube_20mm_in_cm.stl	golden/cube_20mm_in_cm.gcode	golden/cube_20mm_in_cm.gcode
 open_cube	generated/open_cube.stl	golden/open_cube.gcode	golden/open_cube.gcode
 tilted_cylinder	generated/tilted_cylinder.stl	golden/tilted_cylinder.gcode	golden/tilted_cylinder.gcode
+#
+# Complex model: exact match is not reachable across compilers, so it uses the
+# close-match rules in tools/gcode_close.py (owner's decision, 2026-12-11).
+m_test_supports	orca/m_test_supports.3mf	golden/m_test_supports.gcode	golden/m_test_supports.gcode	close

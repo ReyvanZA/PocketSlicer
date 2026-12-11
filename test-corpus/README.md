@@ -21,3 +21,8 @@ one unit in the last printed digit (`--last-digit 1`), because desktop ran on a 
 The bracket entry is disabled for now: its G-code was sliced from desktop's in-memory project, whose
 placement and settings differ slightly from the saved 3MF, so seams and M73 lines move. It comes back
 once a G-code sliced straight after reopening the 3MF is added.
+
+Complex models are marked `close` in the manifest's fifth column and checked by
+`tools/gcode_close.py` instead: same settings, layers and bounds, filament and time within 0.1%,
+and at least 90% of extrusion points identical. The owner chose this on 2026-12-11, because
+an exact match is not reachable across compilers for curved models.
