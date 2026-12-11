@@ -1,0 +1,9 @@
+# Dependency sources fetched with git instead of the GitHub archive URLs in
+# upstream's deps/*.cmake. Upstream recipes (flags, patches) are still used as-is.
+# Columns: ExternalProject name, git URL, tag, commit the tag must resolve to.
+TBB      https://github.com/oneapi-src/oneTBB              v2021.5.0 3df08fe234f23e732a122809b40eb129ae22733f
+Cereal   https://github.com/USCiLab/cereal                 v1.3.0    02eace19a99ce3cd564ca4e379753d69af08c2c8
+NLopt    https://github.com/stevengj/nlopt                 v2.5.0    24fc75fa160978e0f3d757cbe54e8d858bd25ac9
+libnoise https://github.com/SoftFever/Orca-deps-libnoise   1.0       f25d5331570ae109f0e645cb729ecab155612714
+Qhull    https://github.com/qhull/qhull                    v8.0.2    613debeaea72ee66626dace9ba1a2eff11b5d37d
+PNG      https://github.com/glennrp/libpng                 v1.6.59   cd952f49f95bb27154ae77dbb103032d95f6e580

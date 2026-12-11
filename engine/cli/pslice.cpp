@@ -1,0 +1,193 @@
+// pslice: command-line front end to the PocketSlicer engine.
+//
+//   pslice [--profile FILE] [--plate N] [--set KEY=VALUE]... [--repeat N]
+//          [--resources DIR] [--quiet] MODEL -o OUT.gcode
+//   pslice --list-plates MODEL
+//   pslice --version
+//
+// MODEL is an STL or 3MF. Without --profile, a project 3MF's own settings are
+// used. --plate is 1-based like OrcaSlicer's. --repeat slices N times in one
+// process and prints resident memory after each run (the soak test).
+//
+// Exit status: 0 ok, 1 slicing or validation failed, 2 bad arguments or input.
+#include "pocketslicer/engine.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+void usage(std::ostream &out)
+{
+    out << "usage: pslice [--profile FILE] [--plate N] [--set KEY=VALUE]... [--repeat N]\n"
+           "              [--resources DIR] [--quiet]\n"
+           "              MODEL -o OUT.gcode\n"
+           "       pslice --list-plates MODEL\n"
+           "       pslice --version\n";
+}
+
+// Resident set size in KiB, from /proc/self/status (Linux and Android).
+long resident_kib()
+{
+    std::ifstream status("/proc/self/status");
+    std::string   line;
+    while (std::getline(status, line))
+        if (line.rfind("VmRSS:", 0) == 0)
+            return std::strtol(line.c_str() + 6, nullptr, 10);
+    return -1;
+}
+
+const char *severity_name(pocketslicer::Severity s)
+{
+    switch (s) {
+    case pocketslicer::Severity::Info: return "info";
+    case pocketslicer::Severity::Warning: return "warning";
+    case pocketslicer::Severity::Error: return "error";
+    }
+    return "?";
+}
+
+bool parse_int(const char *text, int &out)
+{
+    char *end = nullptr;
+    long  v   = std::strtol(text, &end, 10);
+    if (end == text || *end != '\0' || v < 0 || v > 1000000)
+        return false;
+    out = int(v);
+    return true;
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    std::string                                      model_path, out_path, profile_path;
+    std::string                                      resources = PS_DEFAULT_RESOURCES_DIR;
+    std::vector<std::pair<std::string, std::string>> settings;
+    int                                              plate = 1, repeat = 1;
+    bool                                             list_plates = false, quiet = false;
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        auto              next = [&](const char *what) -> const char * {
+            if (i + 1 >= argc) {
+                std::cerr << "pslice: " << arg << " needs " << what << "\n";
+                std::exit(2);
+            }
+            return argv[++i];
+        };
+        if (arg == "--version") {
+            std::cout << "pslice (PocketSlicer), powered by the OrcaSlicer engine " << pocketslicer::engine_version() << "\n";
+            return 0;
+        } else if (arg == "-h" || arg == "--help") {
+            usage(std::cout);
+            return 0;
+        } else if (arg == "--resources") {
+            resources = next("a folder");
+        } else if (arg == "--profile") {
+            profile_path = next("a file");
+        } else if (arg == "-o" || arg == "--output") {
+            out_path = next("a file");
+        } else if (arg == "--plate") {
+            if (!parse_int(next("a number"), plate) || plate < 1) {
+                std::cerr << "pslice: --plate must be 1 or more\n";
+                return 2;
+            }
+        } else if (arg == "--repeat") {
+            if (!parse_int(next("a number"), repeat) || repeat < 1) {
+                std::cerr << "pslice: --repeat must be 1 or more\n";
+                return 2;
+            }
+        } else if (arg == "--set") {
+            const std::string kv = next("KEY=VALUE");
+            const size_t      eq = kv.find('=');
+            if (eq == std::string::npos || eq == 0) {
+                std::cerr << "pslice: --set needs KEY=VALUE, got " << kv << "\n";
+                return 2;
+            }
+            settings.emplace_back(kv.substr(0, eq), kv.substr(eq + 1));
+        } else if (arg == "--list-plates") {
+            list_plates = true;
+        } else if (arg == "--quiet") {
+            quiet = true;
+        } else if (!arg.empty() && arg[0] == '-') {
+            std::cerr << "pslice: unknown option " << arg << "\n";
+            usage(std::cerr);
+            return 2;
+        } else if (model_path.empty()) {
+            model_path = arg;
+        } else {
+            std::cerr << "pslice: more than one model given\n";
+            return 2;
+        }
+    }
+    if (model_path.empty() || (!list_plates && out_path.empty())) {
+        usage(std::cerr);
+        return 2;
+    }
+
+    pocketslicer::set_resources_dir(resources);
+    pocketslicer::Engine engine;
+    if (!profile_path.empty()) {
+        auto profile = engine.load_profile(profile_path);
+        if (!profile.ok) {
+            std::cerr << "pslice: profile: " << profile.error << "\n";
+            return 2;
+        }
+        for (const std::string &key : profile.substituted_keys)
+            std::cerr << "warning: profile value for " << key << " was replaced by a default\n";
+    }
+    auto loaded = engine.load_model(model_path);
+    if (!loaded.ok) {
+        std::cerr << "pslice: model: " << loaded.error << "\n";
+        return 2;
+    }
+    for (const auto &notice : loaded.notices)
+        std::cerr << severity_name(notice.severity) << ": " << notice.text << "\n";
+
+    if (list_plates) {
+        for (const auto &p : engine.plates())
+            std::cout << (p.index + 1) << "\t" << p.object_count << " object(s)\t" << p.name << "\n";
+        return 0;
+    }
+    if (!engine.select_plate(plate - 1)) {
+        std::cerr << "pslice: plate " << plate << " does not exist (" << engine.plates().size() << " plate(s))\n";
+        return 2;
+    }
+    for (const auto &[key, value] : settings) {
+        std::string error;
+        if (!engine.set_option(key, value, &error)) {
+            std::cerr << "pslice: " << error << "\n";
+            return 2;
+        }
+    }
+
+    for (int run = 1; run <= repeat; ++run) {
+        int  last_percent = -1;
+        auto progress     = [&](int percent, const std::string &stage) {
+            if (!quiet && percent != last_percent) {
+                std::cerr << "[" << percent << "%] " << stage << "\n";
+                last_percent = percent;
+            }
+        };
+        auto result = engine.slice_to_file(out_path, progress);
+        for (const auto &w : result.warnings)
+            std::cerr << severity_name(w.severity) << ": " << w.text << (w.option_key.empty() ? "" : " (" + w.option_key + ")") << "\n";
+        if (!result.ok) {
+            std::cerr << "pslice: " << result.error << "\n";
+            return 1;
+        }
+        if (repeat > 1)
+            std::cout << "run " << run << " rss_kib " << resident_kib() << "\n";
+        else
+            std::cout << "wrote " << out_path << ": " << result.layer_count << " layers, " << result.print_time_s
+                      << " s, " << result.filament_mm << " mm filament\n";
+    }
+    return 0;
+}

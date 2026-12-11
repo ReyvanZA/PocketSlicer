@@ -7,3 +7,4 @@ local.properties
 .externalNativeBuild/
 __pycache__/
 *.pyc
+engine/third_party/

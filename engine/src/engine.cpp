@@ -1,0 +1,591 @@
+// PocketSlicer engine wrapper around OrcaSlicer's libslic3r.
+//
+// The slicing path follows OrcaSlicer's own command-line slicer
+// (src/OrcaSlicer.cpp, CLI::run) and the desktop plate code
+// (src/slic3r/GUI/PartPlate.cpp), so that output matches the desktop app:
+//   config  = full defaults <- profile <- plate overrides, normalised the same way
+//   plate   = origin from PartPlateList::compute_origin(), objects inside its bed
+//   slicing = Print::apply, validate, process, export_gcode
+#include "pocketslicer/engine.h"
+
+#include "libslic3r/BuildVolume.hpp"
+#include "libslic3r/Config.hpp"
+#include "libslic3r/Format/bbs_3mf.hpp"
+#include "libslic3r/GCode/GCodeProcessor.hpp"
+#include "libslic3r/Layer.hpp"
+#include "libslic3r/Model.hpp"
+#include "libslic3r/Print.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/libslic3r.h"
+#include "libslic3r/Utils.hpp"
+
+#include <boost/algorithm/string/predicate.hpp>
+#include <boost/filesystem.hpp>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <exception>
+#include <mutex>
+#include <optional>
+#include <set>
+
+namespace pocketslicer {
+
+using namespace Slic3r;
+
+const char *engine_version() { return PS_ORCA_VERSION; }
+
+void set_resources_dir(const std::string &path) { Slic3r::set_resources_dir(path); }
+
+namespace {
+
+// Same layout rules as PartPlateList in the desktop app.
+constexpr double LOGICAL_PART_PLATE_GAP = 1. / 5.;
+
+int plate_columns(int plate_count)
+{
+    // compute_colum_count() in slic3r/GUI/PartPlate.hpp.
+    float value       = std::sqrt(float(plate_count));
+    float round_value = std::round(value);
+    return value > round_value ? int(round_value) + 1 : int(round_value);
+}
+
+bool ends_with(const std::string &path, const char *ext) { return boost::algorithm::iends_with(path, ext); }
+
+struct PlateDataList
+{
+    PlateDataPtrs list;
+    ~PlateDataList() { release_PlateData_list(list); }
+};
+
+Message make_message(Severity severity, std::string text, std::string key = {})
+{
+    Message m;
+    m.severity   = severity;
+    m.text       = std::move(text);
+    m.option_key = std::move(key);
+    return m;
+}
+
+// OrcaSlicer leaves nil-valued options out of the G-code config block
+// (GCode::append_full_config). For the filament override keys, nil means "override
+// off", so one missing from the block was off on the desktop: restore that
+// instead of letting the default (which may be on) fill it in.
+void restore_nil_options(DynamicPrintConfig &config)
+{
+    if (config.empty())
+        return;
+    for (const auto &[key, def] : print_config_def.options) {
+        if (!def.nullable || config.has(key) || !is_filament_extruder_override_key(key))
+            continue;
+        ConfigSubstitutionContext ctx(ForwardCompatibilitySubstitutionRule::Disable);
+        config.set_deserialize_nothrow(key, "nil", ctx);
+    }
+}
+
+// Number of distinct layer heights printed, across all objects and supports.
+int count_layers(const Print &print)
+{
+    std::vector<coordf_t> zs;
+    for (const PrintObject *object : print.objects()) {
+        for (const Layer *layer : object->layers())
+            zs.push_back(layer->print_z);
+        for (const SupportLayer *layer : object->support_layers())
+            zs.push_back(layer->print_z);
+    }
+    std::sort(zs.begin(), zs.end());
+    zs.erase(std::unique(zs.begin(), zs.end(), [](coordf_t a, coordf_t b) { return std::abs(a - b) < EPSILON; }), zs.end());
+    return int(zs.size());
+}
+
+} // namespace
+
+struct Engine::Impl
+{
+    Model                             model;
+    bool                              model_loaded = false;
+    bool                              model_is_stl = false;
+    std::optional<DynamicPrintConfig> embedded_profile; // from a project 3MF
+    std::optional<DynamicPrintConfig> profile;          // from load_profile()
+    DynamicPrintConfig                overrides;        // from set_option()
+    std::vector<Plate>                plates;
+    std::vector<DynamicPrintConfig>   plate_configs; // each plate's own settings
+    int                                           selected = 0;
+
+    std::mutex         print_mutex; // guards `print` against cancel() from another thread
+    Print             *print = nullptr;
+    std::atomic<bool>  cancel_requested{false};
+
+    const DynamicPrintConfig *base_profile() const
+    {
+        if (profile)
+            return &*profile;
+        if (embedded_profile)
+            return &*embedded_profile;
+        return nullptr;
+    }
+
+    // Full config for slicing the selected plate, assembled like CLI::run().
+    DynamicPrintConfig full_config() const
+    {
+        DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+        if (const DynamicPrintConfig *base = base_profile())
+            config.apply(*base, true);
+        if (selected < int(plate_configs.size()))
+            config.apply(plate_configs[selected], true);
+        config.apply(overrides, true);
+        config.normalize_fdm();
+
+        const int filament_count = int(config.option<ConfigOptionStrings>("filament_settings_id", true)->values.size());
+        if (filament_count > 0)
+            resize_mixed_filament_metadata(config, size_t(filament_count), size_t(filament_count));
+        config.option<ConfigOptionEnum<PrinterTechnology>>("printer_technology", true)->value = ptFFF;
+
+        FullPrintConfig fff;
+        fff.apply(config, true);
+        config.apply(fff, true);
+        normalize_filament_values_to_variants(config);
+
+        // Single extruder: every filament maps to extruder 1 (CLI::run, per plate).
+        auto &filament_map = config.option<ConfigOptionInts>("filament_map", true)->values;
+        const size_t n_filaments = std::max<size_t>(1, config.option<ConfigOptionStrings>("filament_settings_id", true)->values.size());
+        filament_map.assign(n_filaments, 1);
+        if (!config.has("nozzle_volume_type"))
+            config.option<ConfigOptionEnumsGeneric>("nozzle_volume_type", true)->values.resize(1, nvtStandard);
+        return config;
+    }
+
+    Vec3d plate_origin(const DynamicPrintConfig &config, int index) const
+    {
+        BoundingBoxf bed(config.option<ConfigOptionPoints>("printable_area")->values);
+        const int    cols = plate_columns(std::max<int>(1, int(plates.size())));
+        const int    row = index / cols, col = index % cols;
+        return Vec3d(col * bed.size().x() * (1. + LOGICAL_PART_PLATE_GAP),
+                     -row * bed.size().y() * (1. + LOGICAL_PART_PLATE_GAP), 0.);
+    }
+
+    BuildVolume build_volume(const DynamicPrintConfig &config, const Vec3d &origin) const
+    {
+        auto shift = [&origin](std::vector<Vec2d> pts) {
+            for (Vec2d &p : pts)
+                p += origin.head<2>();
+            return pts;
+        };
+        std::vector<std::vector<Vec2d>> extruder_areas;
+        if (const auto *areas = config.option<ConfigOptionPointsGroups>("extruder_printable_area"))
+            for (const auto &area : areas->values)
+                extruder_areas.push_back(shift(area));
+        std::vector<double> extruder_heights;
+        if (const auto *heights = config.option<ConfigOptionFloatsNullable>("extruder_printable_height"))
+            for (double h : heights->values)
+                extruder_heights.push_back(h);
+        return BuildVolume(shift(config.option<ConfigOptionPoints>("printable_area")->values),
+                           config.opt_float("printable_height"), extruder_areas, extruder_heights);
+    }
+
+    // Counts each plate's objects from positions, as the desktop does. Needs a
+    // bed size, so without a profile the 3MF's own lists are kept.
+    void refresh_plate_counts()
+    {
+        if (!model_loaded || !base_profile())
+            return;
+        const DynamicPrintConfig config = full_config();
+        BoundingBoxf             bed(config.option<ConfigOptionPoints>("printable_area")->values);
+        for (Plate &plate : plates)
+            plate.object_count = 0;
+        for (const ModelObject *object : model.objects) {
+            std::vector<bool> on_plate(plates.size(), false);
+            for (size_t i = 0; i < object->instances.size(); ++i) {
+                const Vec2d centre = object->instance_bounding_box(i).center().head<2>();
+                for (size_t p = 0; p < plates.size(); ++p) {
+                    const Vec2d origin = plate_origin(config, int(p)).head<2>();
+                    BoundingBoxf area(bed.min + origin, bed.max + origin);
+                    if (area.contains(centre))
+                        on_plate[p] = true;
+                }
+            }
+            for (size_t p = 0; p < plates.size(); ++p)
+                if (on_plate[p])
+                    ++plates[p].object_count;
+        }
+    }
+
+    // STL models have no placement: centre them on the bed like the desktop app.
+    void place_stl_on_bed()
+    {
+        if (!model_is_stl || !base_profile())
+            return;
+        const DynamicPrintConfig config = full_config();
+        BoundingBoxf bed(config.option<ConfigOptionPoints>("printable_area")->values);
+        model.center_instances_around_point(bed.center());
+        for (ModelObject *object : model.objects)
+            object->ensure_on_bed();
+    }
+
+    std::optional<std::string> prepare_print(Print &print, Model &model, std::vector<Message> &messages);
+
+    void reset_model()
+    {
+        model.clear_objects();
+        model.clear_materials();
+        model_loaded = false;
+        model_is_stl = false;
+        embedded_profile.reset();
+        plates.clear();
+        plate_configs.clear();
+        selected = 0;
+    }
+};
+
+Engine::Engine() : m_impl(std::make_unique<Impl>()) {}
+Engine::~Engine() = default;
+
+LoadResult Engine::load_model(const std::string &path)
+{
+    LoadResult result;
+    Impl      &d = *m_impl;
+
+    // Nothing changes in the engine unless the new file loads completely.
+    if (!ends_with(path, ".stl") && !ends_with(path, ".3mf")) {
+        result.error = "Only STL and 3MF files are supported";
+        return result;
+    }
+    if (!boost::filesystem::exists(path)) {
+        result.error = "File not found: " + path;
+        return result;
+    }
+
+    const bool                is_3mf = ends_with(path, ".3mf");
+    DynamicPrintConfig        embedded;
+    ConfigSubstitutionContext substitutions(ForwardCompatibilitySubstitutionRule::EnableSilent);
+    PlateDataList             plate_data;
+    Model                     model;
+    try {
+        LoadStrategy strategy = LoadStrategy::LoadModel | LoadStrategy::AddDefaultInstances;
+        if (is_3mf)
+            strategy = strategy | LoadStrategy::LoadConfig;
+        model = Model::read_from_file(path, &embedded, &substitutions, strategy, &plate_data.list);
+    } catch (const std::exception &e) {
+        result.error = e.what();
+        return result;
+    }
+    if (model.objects.empty()) {
+        result.error = "The file contains no objects";
+        return result;
+    }
+
+    d.reset_model();
+    d.model        = std::move(model);
+    d.model_loaded = true;
+    d.model_is_stl = !is_3mf;
+    if (!embedded.empty()) {
+        d.embedded_profile          = std::move(embedded);
+        result.has_embedded_profile = true;
+        // set_option() changes belong to the active profile: a project that
+        // brings its own settings starts clean unless a profile was loaded explicitly.
+        if (!d.profile)
+            d.overrides.clear();
+    }
+    for (const ConfigSubstitution &sub : substitutions.substitutions)
+        result.notices.push_back(make_message(Severity::Warning,
+                                              "Setting could not be read and was replaced by a default: " +
+                                                  (sub.opt_def ? sub.opt_def->opt_key : std::string("?")) + " = " + sub.old_value,
+                                              sub.opt_def ? sub.opt_def->opt_key : std::string()));
+
+    if (plate_data.list.empty()) {
+        // STL, or a 3MF from another program: one plate with everything on it.
+        Plate plate;
+        plate.object_count = int(d.model.objects.size());
+        d.plates.push_back(plate);
+        d.plate_configs.emplace_back();
+    } else {
+        for (size_t i = 0; i < plate_data.list.size(); ++i) {
+            const PlateData *pd = plate_data.list[i];
+            Plate            plate;
+            plate.index        = int(i);
+            plate.name         = pd->plate_name;
+            std::set<int> objects;
+            for (const auto &[object_id, instance_id] : pd->objects_and_instances)
+                objects.insert(object_id);
+            plate.object_count = int(objects.size());
+            d.plates.push_back(plate);
+            d.plate_configs.push_back(pd->config);
+        }
+    }
+    d.place_stl_on_bed();
+    d.refresh_plate_counts();
+    result.ok = true;
+    return result;
+}
+
+bool Engine::has_model() const { return m_impl->model_loaded; }
+
+std::vector<Plate> Engine::plates() const { return m_impl->plates; }
+
+bool Engine::select_plate(int index)
+{
+    if (index < 0 || index >= int(m_impl->plates.size()))
+        return false;
+    m_impl->selected = index;
+    return true;
+}
+
+int Engine::selected_plate() const { return m_impl->selected; }
+
+ProfileResult Engine::load_profile(const std::string &path)
+{
+    ProfileResult result;
+    if (!boost::filesystem::exists(path)) {
+        result.error = "File not found: " + path;
+        return result;
+    }
+    DynamicPrintConfig        config;
+    ConfigSubstitutionContext substitutions(ForwardCompatibilitySubstitutionRule::EnableSilent);
+    try {
+        if (ends_with(path, ".3mf")) {
+            PlateDataList plate_data;
+            // The importer needs LoadModel to read a project; the model itself is discarded.
+            Model::read_from_file(path, &config, &substitutions, LoadStrategy::LoadModel | LoadStrategy::LoadConfig,
+                                  &plate_data.list);
+        } else if (ends_with(path, ".gcode")) {
+            ConfigSubstitutions subs = config.load_from_gcode_file(path, ForwardCompatibilitySubstitutionRule::EnableSilent);
+            substitutions.substitutions = std::move(subs);
+            restore_nil_options(config);
+        } else {
+            result.error = "A profile must come from an OrcaSlicer project (.3mf) or G-code (.gcode)";
+            return result;
+        }
+    } catch (const std::exception &e) {
+        result.error = e.what();
+        return result;
+    }
+    if (config.empty()) {
+        result.error = "No OrcaSlicer settings found in " + path;
+        return result;
+    }
+    for (const ConfigSubstitution &s : substitutions.substitutions)
+        result.substituted_keys.push_back(s.opt_def ? s.opt_def->opt_key : std::string());
+
+    m_impl->profile = std::move(config);
+    m_impl->overrides.clear();
+    m_impl->place_stl_on_bed();
+    m_impl->refresh_plate_counts();
+    result.ok = true;
+    return result;
+}
+
+bool Engine::has_profile() const { return m_impl->base_profile() != nullptr; }
+
+std::string Engine::get_option(const std::string &key) const
+{
+    if (const ConfigOption *opt = m_impl->overrides.option(key))
+        return opt->serialize();
+    if (m_impl->selected < int(m_impl->plate_configs.size()))
+        if (const ConfigOption *opt = m_impl->plate_configs[m_impl->selected].option(key))
+            return opt->serialize();
+    if (const DynamicPrintConfig *base = m_impl->base_profile())
+        if (const ConfigOption *opt = base->option(key))
+            return opt->serialize();
+    const DynamicPrintConfig defaults = DynamicPrintConfig::full_print_config();
+    if (const ConfigOption *opt = defaults.option(key))
+        return opt->serialize();
+    return {};
+}
+
+bool Engine::set_option(const std::string &key, const std::string &value, std::string *error)
+{
+    const ConfigOptionDef *def = print_config_def.get(key);
+    if (def == nullptr) {
+        if (error)
+            *error = "Unknown setting: " + key;
+        return false;
+    }
+    try {
+        ConfigSubstitutionContext ctx(ForwardCompatibilitySubstitutionRule::Disable);
+        if (!m_impl->overrides.set_deserialize_nothrow(key, value, ctx)) {
+            if (error)
+                *error = "Invalid value for " + key + ": " + value;
+            return false;
+        }
+        // A new bed size moves an STL to the new centre and can change plate contents.
+        m_impl->place_stl_on_bed();
+        m_impl->refresh_plate_counts();
+    } catch (const std::exception &e) {
+        if (error)
+            *error = e.what();
+        return false;
+    }
+    return true;
+}
+
+// Applies the model and config of the selected plate to `print`, like CLI::run().
+// Returns an error message, or nothing when the plate can be sliced.
+std::optional<std::string> Engine::Impl::prepare_print(Print &print, Model &model, std::vector<Message> &messages)
+{
+    Impl &d = *this;
+    if (!d.model_loaded)
+        return std::string("No model loaded");
+    if (!d.base_profile())
+        return std::string("No profile loaded");
+
+    DynamicPrintConfig config = d.full_config();
+    for (const auto &[key, problem] : config.validate(true))
+        messages.push_back(make_message(Severity::Error, problem, key));
+    if (!messages.empty())
+        return messages.front().text;
+
+    const Vec3d origin = d.plate_origin(config, d.selected);
+    const BuildVolume volume = d.build_volume(config, origin);
+    model.curr_plate_index = d.selected;
+
+    // As in the desktop app, an instance belongs to the plate whose bed it sits on
+    // (PartPlateList rebuilds membership from positions, not from the 3MF lists).
+    model.update_print_volume_state(volume);
+
+    int inside = 0;
+    for (const ModelObject *object : model.objects)
+        for (const ModelInstance *instance : object->instances) {
+            if (!instance->printable)
+                continue;
+            if (instance->print_volume_state == ModelInstancePVS_Partly_Outside) {
+                messages.push_back(make_message(Severity::Error, "\"" + object->name + "\" is partly outside the printable area"));
+                return messages.back().text;
+            }
+            if (instance->print_volume_state == ModelInstancePVS_Inside)
+                ++inside;
+        }
+    if (inside == 0) {
+        messages.push_back(make_message(Severity::Error, "No object on this plate fits inside the printable area"));
+        return messages.back().text;
+    }
+
+    print.set_plate_index(d.selected);
+    print.set_plate_origin(origin);
+    if (d.selected < int(d.plates.size()))
+        print.set_plate_name(d.plates[d.selected].name);
+    print.apply(model, config);
+    print.is_BBL_printer() = boost::algorithm::starts_with(config.opt_string("printer_model"), "Bambu Lab");
+    print.set_check_multi_filaments_compatibility(true);
+
+    std::vector<StringObjectException> warnings;
+    StringObjectException err = print.validate(&warnings);
+    for (const StringObjectException &w : warnings)
+        messages.push_back(make_message(Severity::Warning, w.string, w.opt_key));
+    if (!err.string.empty()) {
+        messages.push_back(make_message(Severity::Error, err.string, err.opt_key));
+        return err.string;
+    }
+    return std::nullopt;
+}
+
+std::vector<Message> Engine::validate()
+{
+    std::vector<Message> messages;
+    Print                print;
+    Model                model = m_impl->model;
+    if (auto error = m_impl->prepare_print(print, model, messages); error && messages.empty())
+        messages.push_back(make_message(Severity::Error, *error));
+    return messages;
+}
+
+SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn progress)
+{
+    SliceResult result;
+    Impl       &d = *m_impl;
+    d.cancel_requested = false;
+
+    // No file at gcode_path unless this slice succeeds, so a stale or partial
+    // file is never mistaken for the result.
+    struct RemoveOnFailure
+    {
+        const std::string &path;
+        const SliceResult &result;
+        ~RemoveOnFailure()
+        {
+            if (!result.ok) {
+                boost::system::error_code ec;
+                boost::filesystem::remove(path, ec);
+            }
+        }
+    } remove_on_failure{gcode_path, result};
+
+    Print print;
+    Model model = d.model;
+    if (auto error = d.prepare_print(print, model, result.warnings)) {
+        result.error = *error;
+        return result;
+    }
+    if (print.empty()) {
+        result.error = "Nothing to slice on this plate";
+        return result;
+    }
+
+    // OrcaSlicer's percentages restart for the G-code export, and 100 can arrive
+    // before the file is written. Report them as one rising sequence that ends
+    // with 100 only when the file is complete.
+    int reported = -1;
+    auto report  = [&progress, &reported](int percent, const std::string &stage) {
+        percent = std::min(percent, 99);
+        if (progress && percent > reported) {
+            reported = percent;
+            progress(percent, stage);
+        }
+    };
+    print.set_status_callback([&report](const PrintBase::SlicingStatus &status) {
+        if (status.percent >= 0)
+            report(status.percent, status.text);
+    });
+
+    {
+        std::lock_guard<std::mutex> lock(d.print_mutex);
+        d.print = &print;
+        if (d.cancel_requested)
+            print.cancel();
+    }
+    struct ClearPrint
+    {
+        Impl &d;
+        ~ClearPrint()
+        {
+            std::lock_guard<std::mutex> lock(d.print_mutex);
+            d.print = nullptr;
+        }
+    } clear_print{d};
+
+    try {
+        print.process();
+        GCodeProcessorResult gcode_result;
+        print.export_gcode(gcode_path, &gcode_result, nullptr);
+        if (print.canceled()) {
+            result.canceled = true;
+            result.error    = "Canceled";
+            return result;
+        }
+        const PrintStatistics &stats = print.print_statistics();
+        result.filament_mm = stats.total_used_filament;
+        result.filament_g  = stats.total_weight;
+        result.print_time_s =
+            gcode_result.print_statistics.modes[static_cast<size_t>(PrintEstimatedStatistics::ETimeMode::Normal)].time;
+        result.layer_count = count_layers(print);
+        result.ok          = true;
+        if (progress)
+            progress(100, "Done");
+    } catch (const CanceledException &) {
+        result.canceled = true;
+        result.error    = "Canceled";
+    } catch (const std::exception &e) {
+        result.error = e.what();
+    }
+    return result;
+}
+
+void Engine::cancel()
+{
+    std::lock_guard<std::mutex> lock(m_impl->print_mutex);
+    m_impl->cancel_requested = true;
+    if (m_impl->print)
+        m_impl->print->cancel();
+}
+
+} // namespace pocketslicer

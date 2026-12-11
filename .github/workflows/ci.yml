@@ -18,3 +18,78 @@ jobs:
           python-version: "3.12"
       - name: Python unit tests
         run: python -m unittest discover -s tests -t . -v
+
+  engine:
+    # Builds the engine twice: a release build (unit tests, golden files, soak)
+    # and an AddressSanitizer build (unit tests and corpus under LeakSanitizer).
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [release, asan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      DEPS_DIR: ${{ github.workspace }}/build/deps
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2G
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build ccache m4 autoconf automake libtool pkg-config \
+            libssl-dev zlib1g-dev libjpeg-dev libgmp-dev libmpfr-dev
+      - name: Fetch pinned OrcaSlicer source
+        run: engine/fetch_orca.sh
+      - name: Restore dependencies
+        id: deps-cache
+        uses: actions/cache@v4
+        with:
+          path: build/deps/install
+          key: deps-${{ runner.os }}-${{ hashFiles('engine/fetch_orca.sh', 'engine/deps/**') }}
+      - name: Build dependencies
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        run: engine/deps/build_deps.sh engine/third_party/OrcaSlicer "$DEPS_DIR" "$(nproc)"
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.variant }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.variant }}-
+      - name: Configure
+        run: |
+          cmake -S engine -B build/engine -G Ninja \
+            -DCMAKE_PREFIX_PATH="$DEPS_DIR/install/usr/local" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_BUILD_TYPE=${{ matrix.variant == 'asan' && 'RelWithDebInfo' || 'Release' }} \
+            -DPS_ASAN=${{ matrix.variant == 'asan' && 'ON' || 'OFF' }}
+      - name: Build
+        # GCC with ASan needs up to ~4.6 GB per libslic3r file (GCode.cpp); four
+        # at once exhausts the 16 GB runner, so the ASan build uses two jobs.
+        run: cmake --build build/engine -j ${{ matrix.variant == 'asan' && '2' || '"$(nproc)"' }}
+      - name: Engine unit tests
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/engine/lsan.supp:print_suppressions=1
+        run: build/engine/tests/engine_tests --reporter console
+      - name: Golden G-code
+        if: matrix.variant == 'release'
+        # Desktop and this build round a few coordinates differently in the
+        # last printed digit (different compiler/CPU); allow exactly that.
+        run: python3 tools/golden_check.py --pslice build/engine/pslice --last-digit 1
+      - name: pslice command-line tests
+        if: matrix.variant == 'release'
+        env:
+          PSLICE: build/engine/pslice
+        run: python3 -m unittest tests.engine.test_pslice_cli -v
+      - name: Soak test (50 slices in one process)
+        if: matrix.variant == 'release'
+        run: |
+          python3 tools/soak.py --pslice build/engine/pslice --runs 50 \
+            --profile test-corpus/orca/ender3pro_profile.3mf test-corpus/generated/cube_20mm.stl
+      - name: Leak check on the corpus
+        if: matrix.variant == 'asan'
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/engine/lsan.supp:print_suppressions=1
+        run: engine/leak_check.sh build/engine/pslice
