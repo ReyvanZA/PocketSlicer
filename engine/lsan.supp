@@ -1,3 +1,11 @@
 # LeakSanitizer suppressions for leaks inside upstream OrcaSlicer (libslic3r)
 # and its dependencies. PocketSlicer code (engine/src, engine/cli) must never
 # appear here. Each entry says what leaks and why it is upstream's.
+
+# Corrupt 3MF (test-corpus/broken/corrupt_model.3mf): bbs_3mf.cpp
+# _extract_model_from_archive() parses XML inside a miniz extract callback and
+# throws FileIOError from that callback on a parse error. The exception unwinds
+# through miniz's C function mz_zip_reader_extract_to_callback(), skipping its
+# frees of the read and write buffers (32 KiB + the compressed size, once per
+# failed file). Only reached for files that fail to load.
+leak:mz_zip_reader_extract_to_callback

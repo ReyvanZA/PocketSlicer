@@ -153,12 +153,11 @@ TEST_CASE("reading a 3MF leaves no scratch files behind")
         CHECK_FALSE(engine.load_model(CORRUPT_3MF).ok);
         CHECK_FALSE(engine.load_profile(CORRUPT_3MF).ok);
     }
-    size_t entries = 0;
-    for (const auto &entry : fs::recursive_directory_iterator(tmp)) {
-        (void) entry;
-        ++entries;
-    }
-    CHECK(entries == 0);
+    std::string left;
+    for (const auto &entry : fs::recursive_directory_iterator(tmp))
+        left += entry.path().string() + "\n";
+    INFO("left behind:\n" << left);
+    CHECK(left.empty());
 }
 
 TEST_CASE("slicing needs a model and a profile")

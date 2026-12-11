@@ -41,24 +41,29 @@ void set_temporary_dir(const std::string &path) { Slic3r::set_temporary_dir(path
 
 namespace {
 
-// Removes the scratch folders a failed 3MF read leaves behind. libslic3r names
-// them <temporary_dir>/orcaslicer_model/<date>/<time>#<pid>#<model id>, and a
-// successful read is cleaned with Model::remove_backup_path_if_exist(), so this
-// only acts when the read throws: it deletes this process's folders that were
-// not there before the read. (Loads on several threads at once are not
-// supported by the importer's backup code either.)
+// Removes the scratch folders that reading a 3MF leaves behind. libslic3r names
+// them <temporary_dir>/orcaslicer_model/<date>/<time>#<pid>#<model id>; this
+// deletes the ones of this process that appeared during the read, whether it
+// succeeded or threw. The Model that owned a folder may also have queued a
+// removal on libslic3r's backup thread, which recreates 3D/Objects inside it,
+// so each folder is first renamed (atomic) and then deleted: the thread then
+// works on a path that no longer exists and fails harmlessly.
+// (The importer's backup code does not support loads on several threads.)
 class ScratchGuard
 {
 public:
     ScratchGuard() : m_root(boost::filesystem::path(Slic3r::temporary_dir()) / "orcaslicer_model"), m_before(list()) {}
     ~ScratchGuard()
     {
-        if (m_done)
-            return;
         boost::system::error_code ec;
-        for (const auto &dir : list())
-            if (!m_before.count(dir))
-                boost::filesystem::remove_all(dir, ec);
+        for (const auto &dir : list()) {
+            if (m_before.count(dir))
+                continue;
+            boost::filesystem::path doomed = dir;
+            doomed += ".deleting";
+            boost::filesystem::rename(dir, doomed, ec);
+            boost::filesystem::remove_all(ec ? dir : doomed, ec);
+        }
         // Drop date folders and the root when they are left empty.
         for (boost::filesystem::directory_iterator it(m_root, ec), end; !ec && it != end; it.increment(ec))
             if (boost::filesystem::is_empty(it->path(), ec))
@@ -66,7 +71,6 @@ public:
         if (boost::filesystem::is_empty(m_root, ec))
             boost::filesystem::remove(m_root, ec);
     }
-    void succeeded() { m_done = true; }
 
 private:
     std::set<boost::filesystem::path> list() const
@@ -85,7 +89,6 @@ private:
 
     boost::filesystem::path           m_root;
     std::set<boost::filesystem::path> m_before;
-    bool                              m_done = false;
 };
 
 } // namespace
@@ -339,9 +342,9 @@ LoadResult Engine::load_model(const std::string &path)
         if (is_3mf)
             strategy = strategy | LoadStrategy::LoadConfig;
         model = Model::read_from_file(path, &embedded, &substitutions, strategy, &plate_data.list);
-        // The reader's scratch copy is not needed once the model is in memory.
-        model.remove_backup_path_if_exist();
-        scratch.succeeded();
+        // Forget the scratch folder without touching it (ScratchGuard deletes it),
+        // so the model never asks the backup thread about it again.
+        model.set_backup_path("detach");
     } catch (const std::exception &e) {
         result.error = e.what();
         return result;
@@ -431,8 +434,7 @@ ProfileResult Engine::load_profile(const std::string &path)
             // The importer needs LoadModel to read a project; the model itself is discarded.
             Model discarded = Model::read_from_file(path, &config, &substitutions,
                                                     LoadStrategy::LoadModel | LoadStrategy::LoadConfig, &plate_data.list);
-            discarded.remove_backup_path_if_exist();
-            scratch.succeeded();
+            discarded.set_backup_path("detach");
         } else if (ends_with(path, ".gcode")) {
             ConfigSubstitutions subs = config.load_from_gcode_file(path, ForwardCompatibilitySubstitutionRule::EnableSilent);
             substitutions.substitutions = std::move(subs);
