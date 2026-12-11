@@ -64,7 +64,9 @@ jobs:
             -DCMAKE_BUILD_TYPE=${{ matrix.variant == 'asan' && 'RelWithDebInfo' || 'Release' }} \
             -DPS_ASAN=${{ matrix.variant == 'asan' && 'ON' || 'OFF' }}
       - name: Build
-        run: cmake --build build/engine -j "$(nproc)"
+        # GCC with ASan needs up to ~4.6 GB per libslic3r file (GCode.cpp); four
+        # at once exhausts the 16 GB runner, so the ASan build uses two jobs.
+        run: cmake --build build/engine -j ${{ matrix.variant == 'asan' && '2' || '"$(nproc)"' }}
       - name: Engine unit tests
         env:
           ASAN_OPTIONS: detect_leaks=1
