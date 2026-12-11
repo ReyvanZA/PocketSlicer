@@ -72,7 +72,14 @@ jobs:
         run: build/engine/tests/engine_tests --reporter console
       - name: Golden G-code
         if: matrix.variant == 'release'
-        run: python3 tools/golden_check.py --pslice build/engine/pslice
+        # Desktop and this build round a few coordinates differently in the
+        # last printed digit (different compiler/CPU); allow exactly that.
+        run: python3 tools/golden_check.py --pslice build/engine/pslice --last-digit 1
+      - name: pslice command-line tests
+        if: matrix.variant == 'release'
+        env:
+          PSLICE: build/engine/pslice
+        run: python3 -m unittest tests.engine.test_pslice_cli -v
       - name: Soak test (50 slices in one process)
         if: matrix.variant == 'release'
         run: |

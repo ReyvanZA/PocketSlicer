@@ -16,12 +16,11 @@ if [[ -d "$DEST/.git" ]]; then
         echo "error: $DEST is at $got, expected $ORCA_COMMIT. Remove it and rerun." >&2
         exit 1
     fi
-    if git -C "$DEST" diff --quiet; then
-        echo "Applying patches to existing checkout"
-    else
-        echo "$DEST already patched"
-        exit 0
-    fi
+    # Always start from the pristine tag so a stale or hand-edited tree never
+    # survives: discard local changes, then reapply every patch below.
+    echo "Resetting existing checkout to $ORCA_TAG and reapplying patches"
+    git -C "$DEST" reset -q --hard "$ORCA_COMMIT"
+    git -C "$DEST" clean -qfd
 else
     mkdir -p "$(dirname "$DEST")"
     git -c advice.detachedHead=false clone -q --depth 1 --branch "$ORCA_TAG" "$ORCA_URL" "$DEST"

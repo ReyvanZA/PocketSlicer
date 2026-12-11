@@ -5,7 +5,7 @@ built without the GUI, plus a small wrapper API that the Android app will call.
 
 | Path | What it is |
 | --- | --- |
-| `fetch_orca.sh` | Clones the pinned OrcaSlicer source into `third_party/OrcaSlicer` and applies `patches/` |
+| `fetch_orca.sh` | Clones the pinned OrcaSlicer source into `third_party/OrcaSlicer` and applies `patches/` (an existing checkout is reset to the tag first) |
 | `patches/` | Every change to upstream source. Nothing upstream is edited in place |
 | `deps/build_deps.sh` | Builds the third-party libraries with upstream's own recipes (`deps/*.cmake`) |
 | `stubs/` | Replacements for the importers the minimal build leaves out (STEP, SVG, DRC, textured models) |
@@ -39,7 +39,8 @@ Add `-DPS_ASAN=ON` (and a separate build directory) for the AddressSanitizer bui
 
 ```sh
 build/engine/tests/engine_tests                                       # unit tests
-python3 tools/golden_check.py --pslice build/engine/pslice            # matches desktop G-code
+python3 tools/golden_check.py --pslice build/engine/pslice --last-digit 1   # matches desktop G-code
+PSLICE=build/engine/pslice python3 -m unittest tests.engine.test_pslice_cli  # pslice CLI tests
 python3 tools/soak.py --pslice build/engine/pslice \
     --profile test-corpus/orca/ender3pro_profile.3mf test-corpus/generated/cube_20mm.stl
 engine/leak_check.sh build-asan/engine/pslice                         # LeakSanitizer on the corpus

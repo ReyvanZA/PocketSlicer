@@ -106,6 +106,27 @@ TEST_CASE("an STL loads as one plate without a profile")
     CHECK(engine.select_plate(0));
 }
 
+TEST_CASE("a failed load keeps the previous model")
+{
+    Engine engine;
+    REQUIRE(engine.load_model(CUBE).ok);
+    CHECK_FALSE(engine.load_model(CORPUS + "/does_not_exist.stl").ok);
+    CHECK(engine.has_model());
+    REQUIRE(engine.plates().size() == 1);
+    CHECK(engine.plates()[0].object_count == 1);
+}
+
+TEST_CASE("a failed slice leaves no stale output file")
+{
+    TempFile out("stale.gcode");
+    { std::ofstream(out.path) << "old"; }
+    Engine engine;
+    REQUIRE(engine.load_model(CUBE).ok);
+    auto r = engine.slice_to_file(out.str()); // no profile: fails
+    CHECK_FALSE(r.ok);
+    CHECK_FALSE(fs::exists(out.path));
+}
+
 TEST_CASE("slicing needs a model and a profile")
 {
     TempFile out("needs.gcode");

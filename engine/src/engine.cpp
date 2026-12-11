@@ -28,6 +28,7 @@
 #include <exception>
 #include <mutex>
 #include <optional>
+#include <set>
 
 namespace pocketslicer {
 
@@ -244,8 +245,8 @@ LoadResult Engine::load_model(const std::string &path)
 {
     LoadResult result;
     Impl      &d = *m_impl;
-    d.reset_model();
 
+    // Nothing changes in the engine unless the new file loads completely.
     if (!ends_with(path, ".stl") && !ends_with(path, ".3mf")) {
         result.error = "Only STL and 3MF files are supported";
         return result;
@@ -259,26 +260,38 @@ LoadResult Engine::load_model(const std::string &path)
     DynamicPrintConfig        embedded;
     ConfigSubstitutionContext substitutions(ForwardCompatibilitySubstitutionRule::EnableSilent);
     PlateDataList             plate_data;
+    Model                     model;
     try {
         LoadStrategy strategy = LoadStrategy::LoadModel | LoadStrategy::AddDefaultInstances;
         if (is_3mf)
             strategy = strategy | LoadStrategy::LoadConfig;
-        d.model = Model::read_from_file(path, &embedded, &substitutions, strategy, &plate_data.list);
+        model = Model::read_from_file(path, &embedded, &substitutions, strategy, &plate_data.list);
     } catch (const std::exception &e) {
         result.error = e.what();
         return result;
     }
-    if (d.model.objects.empty()) {
+    if (model.objects.empty()) {
         result.error = "The file contains no objects";
         return result;
     }
 
+    d.reset_model();
+    d.model        = std::move(model);
     d.model_loaded = true;
     d.model_is_stl = !is_3mf;
     if (!embedded.empty()) {
-        d.embedded_profile        = std::move(embedded);
+        d.embedded_profile          = std::move(embedded);
         result.has_embedded_profile = true;
+        // set_option() changes belong to the active profile: a project that
+        // brings its own settings starts clean unless a profile was loaded explicitly.
+        if (!d.profile)
+            d.overrides.clear();
     }
+    for (const ConfigSubstitution &sub : substitutions.substitutions)
+        result.notices.push_back(make_message(Severity::Warning,
+                                              "Setting could not be read and was replaced by a default: " +
+                                                  (sub.opt_def ? sub.opt_def->opt_key : std::string("?")) + " = " + sub.old_value,
+                                              sub.opt_def ? sub.opt_def->opt_key : std::string()));
 
     if (plate_data.list.empty()) {
         // STL, or a 3MF from another program: one plate with everything on it.
@@ -292,7 +305,10 @@ LoadResult Engine::load_model(const std::string &path)
             Plate            plate;
             plate.index        = int(i);
             plate.name         = pd->plate_name;
-            plate.object_count = int(pd->objects_and_instances.size());
+            std::set<int> objects;
+            for (const auto &[object_id, instance_id] : pd->objects_and_instances)
+                objects.insert(object_id);
+            plate.object_count = int(objects.size());
             d.plates.push_back(plate);
             d.plate_configs.push_back(pd->config);
         }
@@ -365,6 +381,9 @@ std::string Engine::get_option(const std::string &key) const
 {
     if (const ConfigOption *opt = m_impl->overrides.option(key))
         return opt->serialize();
+    if (m_impl->selected < int(m_impl->plate_configs.size()))
+        if (const ConfigOption *opt = m_impl->plate_configs[m_impl->selected].option(key))
+            return opt->serialize();
     if (const DynamicPrintConfig *base = m_impl->base_profile())
         if (const ConfigOption *opt = base->option(key))
             return opt->serialize();
@@ -389,6 +408,9 @@ bool Engine::set_option(const std::string &key, const std::string &value, std::s
                 *error = "Invalid value for " + key + ": " + value;
             return false;
         }
+        // A new bed size moves an STL to the new centre and can change plate contents.
+        m_impl->place_stl_on_bed();
+        m_impl->refresh_plate_counts();
     } catch (const std::exception &e) {
         if (error)
             *error = e.what();
@@ -473,6 +495,21 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
     Impl       &d = *m_impl;
     d.cancel_requested = false;
 
+    // No file at gcode_path unless this slice succeeds, so a stale or partial
+    // file is never mistaken for the result.
+    struct RemoveOnFailure
+    {
+        const std::string &path;
+        const SliceResult &result;
+        ~RemoveOnFailure()
+        {
+            if (!result.ok) {
+                boost::system::error_code ec;
+                boost::filesystem::remove(path, ec);
+            }
+        }
+    } remove_on_failure{gcode_path, result};
+
     Print print;
     Model model = d.model;
     if (auto error = d.prepare_print(print, model, result.warnings)) {
@@ -537,8 +574,6 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
     } catch (const CanceledException &) {
         result.canceled = true;
         result.error    = "Canceled";
-        boost::system::error_code ec;
-        boost::filesystem::remove(gcode_path, ec);
     } catch (const std::exception &e) {
         result.error = e.what();
     }

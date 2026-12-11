@@ -94,6 +94,21 @@ class CheckTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(detail, "pslice exited 1: pslice: No profile loaded")
 
+    def test_missing_output_is_reported_not_raised(self):
+        def run(cmd, capture_output, text):  # exits 0 but writes nothing
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        [(_, ok, detail)] = gc.check("pslice", self.corpus, [("a", "m", None, "g.gcode")], self.out, run=run)
+        self.assertFalse(ok)
+        self.assertIn("cannot read G-code", detail)
+
+    def test_undecodable_output_is_reported(self):
+        def run(cmd, capture_output, text):
+            Path(cmd[cmd.index("-o") + 1]).write_bytes(b"\xff\xfe\x00bad")
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        [(_, ok, detail)] = gc.check("pslice", self.corpus, [("a", "m", None, "g.gcode")], self.out, run=run)
+        self.assertFalse(ok)
+        self.assertIn("cannot read G-code", detail)
+
 
 class MainTests(unittest.TestCase):
     def test_missing_pslice_is_a_usage_error(self):

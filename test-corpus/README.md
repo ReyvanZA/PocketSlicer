@@ -14,4 +14,9 @@ The owner has no multi-plate project or project with modifiers, so those cases a
 
 `golden/` holds G-code exported by desktop Orca 2.5.3 for the generated models, sliced from the
 bracket project with the model imported unmoved. `golden/manifest.tsv` pairs each golden file with
-its model; `tools/golden_check.py` slices them all with `pslice` and compares.
+its model; `tools/golden_check.py` slices them all with `pslice` and compares. Numbers may differ by
+one unit in the last printed digit (`--last-digit 1`), because desktop ran on a different compiler and CPU.
+
+The bracket entry is disabled for now: its G-code was sliced from desktop's in-memory project, whose
+placement and settings differ slightly from the saved 3MF, so seams and M73 lines move. It comes back
+once a G-code sliced straight after reopening the 3MF is added.

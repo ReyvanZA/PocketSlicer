@@ -58,8 +58,12 @@ def check(pslice, corpus, entries, out_dir, max_diffs=10, run=subprocess.run, la
             detail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or ["no output"]
             results.append((name, False, f"pslice exited {proc.returncode}: {detail[0]}"))
             continue
-        golden_lines = (corpus / golden).read_text(encoding="utf-8").splitlines()
-        candidate_lines = out.read_text(encoding="utf-8").splitlines()
+        try:
+            golden_lines = (corpus / golden).read_text(encoding="utf-8").splitlines()
+            candidate_lines = out.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError) as exc:
+            results.append((name, False, f"cannot read G-code: {exc}"))
+            continue
         report, total, blocks = gcode_diff.diff(golden_lines, candidate_lines, max_diffs, last_digit)
         if total == 0:
             results.append((name, True, "match"))

@@ -5,7 +5,7 @@
   code review (fix the findings), then the owner's review before merge.
 - Every code change comes with unit tests. Run them with
   `python3 -m unittest discover -s tests -t .` and, for the engine, `build/engine/tests/engine_tests`
-  plus `python3 tools/golden_check.py --pslice build/engine/pslice` (build steps in engine/README.md;
+  plus `python3 tools/golden_check.py --pslice build/engine/pslice --last-digit 1` (build steps in engine/README.md;
   Android test commands are added when that layer arrives). CI must be green before review.
 - Fill in every item of the PR template's quality gates, including the code review findings.
 - The engine is OrcaSlicer pinned at `v2.5.3`. Do not change the pin without a passing golden-file suite.

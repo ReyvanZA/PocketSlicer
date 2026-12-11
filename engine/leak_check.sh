@@ -14,17 +14,26 @@ trap 'rm -rf "$OUT"' EXIT
 export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1}"
 export LSAN_OPTIONS="${LSAN_OPTIONS:-suppressions=$ROOT/engine/lsan.supp:print_suppressions=1}"
 
+# Corpus models the engine must refuse (exit 1) rather than slice.
+EXPECTED_REFUSALS=" oversized_300mm "
+
 failed=0
 run() {
     local name=$1; shift
     echo "== $name"
     if "$PSLICE" --quiet "$@" -o "$OUT/$name.gcode" >"$OUT/$name.log" 2>&1; then
-        echo "   ok"
+        if [[ "$EXPECTED_REFUSALS" == *" $name "* ]]; then
+            echo "   FAILED: expected a refusal"
+            failed=1
+        else
+            echo "   ok"
+        fi
     else
         local code=$?
-        # Exit 1 is a slicing refusal (e.g. the model does not fit), which is fine
-        # here; ASan reports and other codes are not.
-        if [[ $code -eq 1 ]] && ! grep -q "Sanitizer" "$OUT/$name.log"; then
+        # Exit 1 is a slicing refusal. It is fine only for models listed in
+        # EXPECTED_REFUSALS; ASan reports and other codes always fail.
+        if [[ $code -eq 1 && "$EXPECTED_REFUSALS" == *" $name "* ]] \
+            && ! grep -q "Sanitizer" "$OUT/$name.log"; then
             echo "   refused as expected: $(tail -n 1 "$OUT/$name.log")"
         else
             echo "   FAILED (exit $code)"

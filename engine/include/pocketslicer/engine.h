@@ -82,7 +82,8 @@ public:
     Engine(const Engine &) = delete;
     Engine &operator=(const Engine &) = delete;
 
-    // Loads an STL or 3MF, replacing any model already loaded. An STL is centred
+    // Loads an STL or 3MF, replacing any model already loaded (a failed load keeps
+    // the previous model). An STL is centred
     // on the bed of the current profile (or at the origin when no profile is
     // loaded yet, and centred when the profile arrives). A 3MF keeps its placement.
     LoadResult load_model(const std::string &path);
@@ -108,7 +109,8 @@ public:
     // Any Error-level message means slice_to_file() will fail.
     std::vector<Message> validate();
 
-    // Slices the selected plate and writes G-code to `gcode_path`.
+    // Slices the selected plate and writes G-code to `gcode_path`. When the result
+    // is not ok (error or cancel), no file is left at `gcode_path`, not even an older one.
     SliceResult slice_to_file(const std::string &gcode_path, ProgressFn progress = nullptr);
 
     // Asks a running slice_to_file() to stop. Safe from any thread; no effect
