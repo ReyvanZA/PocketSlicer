@@ -127,6 +127,25 @@ TEST_CASE("a failed slice leaves no stale output file")
     CHECK_FALSE(fs::exists(out.path));
 }
 
+TEST_CASE("reading a 3MF leaves no scratch files behind")
+{
+    const fs::path tmp = fs::temp_directory_path() / ("ps_scratch_" + std::to_string(getpid()));
+    fs::create_directories(tmp);
+    pocketslicer::set_temporary_dir(tmp.string());
+    {
+        Engine engine;
+        REQUIRE(engine.load_profile(PROJECT).ok);
+        REQUIRE(engine.load_model(PROJECT).ok);
+        REQUIRE(engine.load_model(PRUSA_3MF).ok);
+    }
+    size_t files = 0;
+    for (const auto &entry : fs::recursive_directory_iterator(tmp))
+        files += entry.is_regular_file() ? 1 : 0;
+    CHECK(files == 0);
+    pocketslicer::set_temporary_dir((fs::temp_directory_path() / "pocketslicer").string());
+    fs::remove_all(tmp);
+}
+
 TEST_CASE("slicing needs a model and a profile")
 {
     TempFile out("needs.gcode");
@@ -306,4 +325,20 @@ TEST_CASE("a 3MF from another program loads as one plate")
     REQUIRE(r.ok);
     REQUIRE(engine.plates().size() == 1);
     CHECK(engine.plates()[0].object_count >= 1);
+    CHECK_FALSE(r.has_embedded_profile);
+}
+
+TEST_CASE("a 3MF from another program is centred on the bed and matches desktop")
+{
+    // PrusaSlicer placed this model for a 250x210 bed; desktop centres it on the
+    // Ender's 220x220 bed. The golden G-code is desktop's slice of it.
+    const std::string golden = CORPUS + "/golden/m_test_supports.gcode";
+    TempFile out("m_test.gcode");
+    Engine   engine;
+    REQUIRE(engine.load_profile(golden).ok);
+    REQUIRE(engine.load_model(CORPUS + "/orca/m_test_supports.3mf").ok);
+    REQUIRE(engine.slice_to_file(out.str()).ok);
+    const std::string gcode = read_file(out.str());
+    // Desktop's first move: the brim start of the centred model.
+    CHECK(gcode.find("G1 X46.26 Y94.132 F12000") != std::string::npos);
 }

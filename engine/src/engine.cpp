@@ -37,6 +37,7 @@ using namespace Slic3r;
 const char *engine_version() { return PS_ORCA_VERSION; }
 
 void set_resources_dir(const std::string &path) { Slic3r::set_resources_dir(path); }
+void set_temporary_dir(const std::string &path) { Slic3r::set_temporary_dir(path); }
 
 namespace {
 
@@ -105,7 +106,7 @@ struct Engine::Impl
 {
     Model                             model;
     bool                              model_loaded = false;
-    bool                              model_is_stl = false;
+    bool                              center_on_bed = false; // STL or 3MF without project settings
     std::optional<DynamicPrintConfig> embedded_profile; // from a project 3MF
     std::optional<DynamicPrintConfig> profile;          // from load_profile()
     DynamicPrintConfig                overrides;        // from set_option()
@@ -211,10 +212,11 @@ struct Engine::Impl
         }
     }
 
-    // STL models have no placement: centre them on the bed like the desktop app.
+    // Like the desktop app, an STL, or a 3MF that carries no project settings
+    // (e.g. from PrusaSlicer), is centred on the bed; a project keeps its placement.
     void place_stl_on_bed()
     {
-        if (!model_is_stl || !base_profile())
+        if (!center_on_bed || !base_profile())
             return;
         const DynamicPrintConfig config = full_config();
         BoundingBoxf bed(config.option<ConfigOptionPoints>("printable_area")->values);
@@ -230,7 +232,7 @@ struct Engine::Impl
         model.clear_objects();
         model.clear_materials();
         model_loaded = false;
-        model_is_stl = false;
+        center_on_bed = false;
         embedded_profile.reset();
         plates.clear();
         plate_configs.clear();
@@ -238,7 +240,15 @@ struct Engine::Impl
     }
 };
 
-Engine::Engine() : m_impl(std::make_unique<Impl>()) {}
+Engine::Engine() : m_impl(std::make_unique<Impl>())
+{
+    // libslic3r puts 3MF scratch folders under temporary_dir(); unset, that is "/".
+    if (Slic3r::temporary_dir().empty()) {
+        boost::system::error_code ec;
+        const auto dir = boost::filesystem::temp_directory_path(ec) / "pocketslicer";
+        Slic3r::set_temporary_dir(dir.string());
+    }
+}
 Engine::~Engine() = default;
 
 LoadResult Engine::load_model(const std::string &path)
@@ -266,6 +276,8 @@ LoadResult Engine::load_model(const std::string &path)
         if (is_3mf)
             strategy = strategy | LoadStrategy::LoadConfig;
         model = Model::read_from_file(path, &embedded, &substitutions, strategy, &plate_data.list);
+        // The reader's scratch copy is not needed once the model is in memory.
+        model.remove_backup_path_if_exist();
     } catch (const std::exception &e) {
         result.error = e.what();
         return result;
@@ -278,7 +290,7 @@ LoadResult Engine::load_model(const std::string &path)
     d.reset_model();
     d.model        = std::move(model);
     d.model_loaded = true;
-    d.model_is_stl = !is_3mf;
+    d.center_on_bed = !is_3mf || embedded.empty();
     if (!embedded.empty()) {
         d.embedded_profile          = std::move(embedded);
         result.has_embedded_profile = true;
@@ -346,8 +358,9 @@ ProfileResult Engine::load_profile(const std::string &path)
         if (ends_with(path, ".3mf")) {
             PlateDataList plate_data;
             // The importer needs LoadModel to read a project; the model itself is discarded.
-            Model::read_from_file(path, &config, &substitutions, LoadStrategy::LoadModel | LoadStrategy::LoadConfig,
-                                  &plate_data.list);
+            Model discarded = Model::read_from_file(path, &config, &substitutions,
+                                                    LoadStrategy::LoadModel | LoadStrategy::LoadConfig, &plate_data.list);
+            discarded.remove_backup_path_if_exist();
         } else if (ends_with(path, ".gcode")) {
             ConfigSubstitutions subs = config.load_from_gcode_file(path, ForwardCompatibilitySubstitutionRule::EnableSilent);
             substitutions.substitutions = std::move(subs);

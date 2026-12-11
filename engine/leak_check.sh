@@ -48,5 +48,6 @@ for stl in "$CORPUS"/generated/*.stl; do
 done
 run project "$PROFILE"
 run foreign_3mf --profile "$PROFILE" "$CORPUS/orca/printables_or_prusa.3mf"
+run m_test_supports --profile "$CORPUS/golden/m_test_supports.gcode" "$CORPUS/orca/m_test_supports.3mf"
 
 exit $failed

@@ -27,6 +27,11 @@ const char *engine_version();
 // and resources/flush/*. Call once before slicing; applies to every Engine.
 void set_resources_dir(const std::string &path);
 
+// Folder for scratch files libslic3r writes while reading a 3MF (on Android, the
+// app's cache folder). The engine deletes them once the file is read. Defaults to
+// <system temp>/pocketslicer when not set before the first Engine is created.
+void set_temporary_dir(const std::string &path);
+
 enum class Severity { Info, Warning, Error };
 
 struct Message
@@ -83,9 +88,9 @@ public:
     Engine &operator=(const Engine &) = delete;
 
     // Loads an STL or 3MF, replacing any model already loaded (a failed load keeps
-    // the previous model). An STL is centred
-    // on the bed of the current profile (or at the origin when no profile is
-    // loaded yet, and centred when the profile arrives). A 3MF keeps its placement.
+    // the previous model). An STL, or a 3MF without project settings (e.g. from
+    // PrusaSlicer), is centred on the bed of the current profile (or when the
+    // profile arrives), as desktop does. A project 3MF keeps its placement.
     LoadResult load_model(const std::string &path);
     bool       has_model() const;
     std::vector<Plate> plates() const;
