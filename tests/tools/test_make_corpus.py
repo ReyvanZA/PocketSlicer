@@ -1,4 +1,7 @@
 """Unit tests for tools/make_corpus.py."""
+import contextlib
+import importlib.util
+import io
 import math
 import struct
 import sys
@@ -8,8 +11,9 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools"))
-import make_corpus as mc  # noqa: E402
+_spec = importlib.util.spec_from_file_location("make_corpus", ROOT / "tools" / "make_corpus.py")
+mc = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mc)
 
 ENDER3PRO_BED = (220.0, 220.0, 250.0)
 
@@ -52,15 +56,18 @@ def read_stl(path):
 class GeometryTests(unittest.TestCase):
     def test_closed_models_are_watertight_with_positive_volume(self):
         for name, make in mc.MODELS.items():
-            if name == "open_cube.stl":
+            if name in mc.OPEN_MODELS:
                 continue
             with self.subTest(name=name):
                 tris = make()
                 self.assertTrue(is_closed_and_consistent(tris))
                 self.assertGreater(signed_volume(tris), 0)
 
-    def test_open_cube_is_open(self):
-        self.assertFalse(is_closed_and_consistent(mc.MODELS["open_cube.stl"]()))
+    def test_open_models_are_open(self):
+        self.assertTrue(mc.OPEN_MODELS <= set(mc.MODELS))
+        for name in mc.OPEN_MODELS:
+            with self.subTest(name=name):
+                self.assertFalse(is_closed_and_consistent(mc.MODELS[name]()))
 
     def test_cube_is_20mm(self):
         tris = mc.MODELS["cube_20mm.stl"]()
@@ -111,13 +118,32 @@ class StlWriterTests(unittest.TestCase):
             self.assertAlmostEqual(math.sqrt(sum(k * k for k in n)), 1.0, places=6)
 
     def test_committed_corpus_matches_generator(self):
+        # Compared within a tolerance, not byte for byte: sin/cos may differ in the
+        # last bit between platforms.
         with tempfile.TemporaryDirectory() as d:
             for name, make in mc.MODELS.items():
                 with self.subTest(name=name):
                     mc.write_stl(Path(d) / name, make())
                     committed = ROOT / "test-corpus" / "generated" / name
                     self.assertTrue(committed.exists(), f"{name} missing; run tools/make_corpus.py")
-                    self.assertEqual(committed.read_bytes(), (Path(d) / name).read_bytes())
+                    _, n_want, want = read_stl(Path(d) / name)
+                    _, n_got, got = read_stl(committed)
+                    self.assertEqual(n_got, n_want)
+                    for t_got, t_want in zip(got, want):
+                        for p, q in zip(t_got, t_want):
+                            for a, b in zip(p, q):
+                                self.assertAlmostEqual(a, b, places=4)
+
+    def test_main_writes_every_model(self):
+        with tempfile.TemporaryDirectory() as d:
+            argv = sys.argv
+            sys.argv = ["make_corpus.py", d]
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    mc.main()
+            finally:
+                sys.argv = argv
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), sorted(mc.MODELS))
 
 
 if __name__ == "__main__":

@@ -71,6 +71,9 @@ MODELS = {
     "open_cube.stl": lambda: box(20, 20, 20)[:-1],
 }
 
+# Models that are deliberately not watertight (for mesh-repair tests).
+OPEN_MODELS = {"open_cube.stl"}
+
 
 def main():
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "test-corpus/generated")
