@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -26,6 +27,7 @@ const std::string OVERSIZED = CORPUS + "/generated/oversized_300mm.stl";
 const std::string PROJECT   = CORPUS + "/orca/ender3pro_profile.3mf";
 const std::string GCODE     = CORPUS + "/orca/orca_sliced.gcode";
 const std::string PRUSA_3MF = CORPUS + "/orca/printables_or_prusa.3mf";
+const std::string CORRUPT_3MF = CORPUS + "/broken/corrupt_model.3mf";
 
 // Every test slices with the engine's data files from the pinned source tree.
 // Set when the run starts, not during static initialisation, whose order
@@ -131,19 +133,32 @@ TEST_CASE("reading a 3MF leaves no scratch files behind")
 {
     const fs::path tmp = fs::temp_directory_path() / ("ps_scratch_" + std::to_string(getpid()));
     fs::create_directories(tmp);
+    struct Restore
+    {
+        fs::path tmp;
+        ~Restore()
+        {
+            pocketslicer::set_temporary_dir((fs::temp_directory_path() / "pocketslicer").string());
+            std::error_code ec;
+            fs::remove_all(tmp, ec);
+        }
+    } restore{tmp};
     pocketslicer::set_temporary_dir(tmp.string());
     {
         Engine engine;
         REQUIRE(engine.load_profile(PROJECT).ok);
         REQUIRE(engine.load_model(PROJECT).ok);
         REQUIRE(engine.load_model(PRUSA_3MF).ok);
+        // A 3MF that fails half-way through still cleans up after itself.
+        CHECK_FALSE(engine.load_model(CORRUPT_3MF).ok);
+        CHECK_FALSE(engine.load_profile(CORRUPT_3MF).ok);
     }
-    size_t files = 0;
-    for (const auto &entry : fs::recursive_directory_iterator(tmp))
-        files += entry.is_regular_file() ? 1 : 0;
-    CHECK(files == 0);
-    pocketslicer::set_temporary_dir((fs::temp_directory_path() / "pocketslicer").string());
-    fs::remove_all(tmp);
+    size_t entries = 0;
+    for (const auto &entry : fs::recursive_directory_iterator(tmp)) {
+        (void) entry;
+        ++entries;
+    }
+    CHECK(entries == 0);
 }
 
 TEST_CASE("slicing needs a model and a profile")
@@ -338,7 +353,14 @@ TEST_CASE("a 3MF from another program is centred on the bed and matches desktop"
     REQUIRE(engine.load_profile(golden).ok);
     REQUIRE(engine.load_model(CORPUS + "/orca/m_test_supports.3mf").ok);
     REQUIRE(engine.slice_to_file(out.str()).ok);
-    const std::string gcode = read_file(out.str());
-    // Desktop's first move: the brim start of the centred model.
-    CHECK(gcode.find("G1 X46.26 Y94.132 F12000") != std::string::npos);
+    // Desktop's first move is to the brim start of the centred model at
+    // X46.26 Y94.132; allow last-digit rounding between compilers.
+    std::ifstream in(out.path);
+    std::string   line;
+    double        x = 0, y = 0;
+    while (std::getline(in, line))
+        if (line.find(" F12000") != std::string::npos && std::sscanf(line.c_str(), "G1 X%lf Y%lf", &x, &y) == 2)
+            break;
+    CHECK(std::abs(x - 46.26) < 0.0015);
+    CHECK(std::abs(y - 94.132) < 0.0015);
 }

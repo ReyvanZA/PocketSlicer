@@ -10,7 +10,9 @@ The owner chose (2026-12-11) to accept a close match for such models, defined as
   * the same extrusion bounding box, within BBOX_TOLERANCE_MM,
   * filament length and estimated print time within TOTALS_TOLERANCE,
   * at least MIN_POINT_MATCH of all extrusion end points lie within one unit
-    of the last printed digit of a desktop point on the same layer.
+    of the last printed digit of a point on the same layer of the other file,
+    counted both ways, so missing extrusions fail as well as moved ones,
+  * no layer that has extrusions in the desktop file is empty, or the reverse.
 
 Single layers are not held to the share: on the owner's test model a few
 layers of curved walls match only ~60% while their totals agree.
@@ -30,9 +32,10 @@ import gcode_diff  # noqa: E402
 BBOX_TOLERANCE_MM = 0.01
 TOTALS_TOLERANCE = 0.001  # 0.1 %
 MIN_POINT_MATCH = 0.90
-EXTRUSION = re.compile(r"^G[123] X(-?\d*\.?\d+) Y(-?\d*\.?\d+).* E\d*\.?\d+")
+MOVE = re.compile(r"^G[0123](?=\s)")
+AXIS = re.compile(r"\s([XYE])(-?\d*\.?\d+)")
 TOTALS = {
-    "filament used [mm]": re.compile(r"^; filament used \[mm\] = ([\d.]+)"),
+    "filament used [mm]": re.compile(r"^; filament used \[mm\] = ([\d.]+(?:, *[\d.]+)*)$"),
     "estimated printing time": re.compile(
         r"^; estimated printing time \(normal mode\) = (?:(\d+)d )?(?:(\d+)h )?(?:(\d+)m )?(\d+)s"),
 }
@@ -44,7 +47,8 @@ class Summary:
     def __init__(self, lines):
         self.config = []
         self.z = []
-        self.layers = [set()]  # extrusion end points per layer, in 0.001 mm units
+        self.layers = [[]]  # extrusion end points per layer, in 0.001 mm units
+        x = y = None
         self.bbox = None
         self.totals = {}
         in_config = False
@@ -57,14 +61,16 @@ class Summary:
             elif in_config:
                 self.config.append(line)
             elif line.startswith(";LAYER_CHANGE"):
-                self.layers.append(set())
+                self.layers.append([])
             elif line.startswith(";Z:"):
                 self.z.append(line[3:])
-            elif line.startswith("G"):
-                m = EXTRUSION.match(line)
-                if m:
-                    x, y = float(m.group(1)), float(m.group(2))
-                    self.layers[-1].add((round(x * 1000), round(y * 1000)))
+            elif MOVE.match(line):
+                axes = dict(AXIS.findall(line.split(";", 1)[0]))
+                x = float(axes["X"]) if "X" in axes else x
+                y = float(axes["Y"]) if "Y" in axes else y
+                extruding = float(axes.get("E", 0)) > 0 and ("X" in axes or "Y" in axes)
+                if extruding and x is not None and y is not None:
+                    self.layers[-1].append((round(x * 1000), round(y * 1000)))
                     if self.bbox is None:
                         self.bbox = [x, y, x, y]
                     else:
@@ -78,17 +84,14 @@ class Summary:
                             d, h, mi, s = (int(g or 0) for g in m.groups())
                             self.totals[key] = ((d * 24 + h) * 60 + mi) * 60 + s
                         else:
-                            self.totals[key] = float(m.group(1))
+                            self.totals[key] = sum(float(v) for v in m.group(1).split(","))
 
 
-def _matched_share(golden, candidate):
-    if not candidate:
-        return 1.0 if not golden else 0.0
-    hits = 0
-    for x, y in candidate:
-        if any((x + dx, y + dy) in golden for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
-            hits += 1
-    return hits / len(candidate)
+def _hits(reference, points):
+    """How many of `points` lie within one unit of a point in `reference`."""
+    ref = set(reference)
+    return sum(1 for x, y in points
+               if any((x + dx, y + dy) in ref for dx in (-1, 0, 1) for dy in (-1, 0, 1)))
 
 
 def compare(golden_lines, candidate_lines):
@@ -125,18 +128,20 @@ def compare(golden_lines, candidate_lines):
         if abs(a - b) > TOTALS_TOLERANCE * max(abs(a), 1e-9):
             problems.append(f"{key} {b} differs from desktop {a} by more than {TOTALS_TOLERANCE:.1%}")
 
-    share = worst = 1.0
+    share = 1.0
     if len(g.layers) == len(c.layers):
         hits = total = 0
-        for gl, cl in zip(g.layers, c.layers):
-            layer_share = _matched_share(gl, cl)
-            hits += layer_share * len(cl)
-            total += len(cl)
-            worst = min(worst, layer_share)
+        for index, (gl, cl) in enumerate(zip(g.layers, c.layers)):
+            if bool(gl) != bool(cl):
+                problems.append(f"layer {index} has extrusions in only one file")
+            # Both directions: candidate points found in the golden file, and
+            # golden points found in the candidate (catches missing extrusions).
+            hits += _hits(gl, cl) + _hits(cl, gl)
+            total += len(cl) + len(gl)
         share = hits / total if total else 1.0
         if share < MIN_POINT_MATCH:
             problems.append(f"only {share:.1%} of points match desktop (need {MIN_POINT_MATCH:.0%})")
-    summary = f"{len(c.layers) - 1} layers, {share:.1%} of points identical (worst layer {worst:.1%})"
+    summary = f"{len(c.layers) - 1} layers, {share:.1%} of points identical"
     return not problems, ([summary] + problems)
 
 

@@ -34,8 +34,8 @@ jobs:
           # the Android NDK compiler. Deps are built with the same compiler
           # because the deps use LTO, whose objects do not mix across compilers.
           - variant: asan
-            cc: clang
-            cxx: clang++
+            cc: clang-18
+            cxx: clang++-18
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:

@@ -41,6 +41,57 @@ void set_temporary_dir(const std::string &path) { Slic3r::set_temporary_dir(path
 
 namespace {
 
+// Removes the scratch folders a failed 3MF read leaves behind. libslic3r names
+// them <temporary_dir>/orcaslicer_model/<date>/<time>#<pid>#<model id>, and a
+// successful read is cleaned with Model::remove_backup_path_if_exist(), so this
+// only acts when the read throws: it deletes this process's folders that were
+// not there before the read. (Loads on several threads at once are not
+// supported by the importer's backup code either.)
+class ScratchGuard
+{
+public:
+    ScratchGuard() : m_root(boost::filesystem::path(Slic3r::temporary_dir()) / "orcaslicer_model"), m_before(list()) {}
+    ~ScratchGuard()
+    {
+        if (m_done)
+            return;
+        boost::system::error_code ec;
+        for (const auto &dir : list())
+            if (!m_before.count(dir))
+                boost::filesystem::remove_all(dir, ec);
+        // Drop date folders and the root when they are left empty.
+        for (boost::filesystem::directory_iterator it(m_root, ec), end; !ec && it != end; it.increment(ec))
+            if (boost::filesystem::is_empty(it->path(), ec))
+                boost::filesystem::remove(it->path(), ec);
+        if (boost::filesystem::is_empty(m_root, ec))
+            boost::filesystem::remove(m_root, ec);
+    }
+    void succeeded() { m_done = true; }
+
+private:
+    std::set<boost::filesystem::path> list() const
+    {
+        std::set<boost::filesystem::path> dirs;
+        const std::string tag = "#" + std::to_string(Slic3r::get_current_pid()) + "#";
+        boost::system::error_code ec;
+        for (boost::filesystem::directory_iterator day(m_root, ec), end; !ec && day != end; day.increment(ec)) {
+            boost::system::error_code inner;
+            for (boost::filesystem::directory_iterator it(day->path(), inner); !inner && it != end; it.increment(inner))
+                if (it->path().filename().string().find(tag) != std::string::npos)
+                    dirs.insert(it->path());
+        }
+        return dirs;
+    }
+
+    boost::filesystem::path           m_root;
+    std::set<boost::filesystem::path> m_before;
+    bool                              m_done = false;
+};
+
+} // namespace
+
+namespace {
+
 // Same layout rules as PartPlateList in the desktop app.
 constexpr double LOGICAL_PART_PLATE_GAP = 1. / 5.;
 
@@ -242,12 +293,19 @@ struct Engine::Impl
 
 Engine::Engine() : m_impl(std::make_unique<Impl>())
 {
-    // libslic3r puts 3MF scratch folders under temporary_dir(); unset, that is "/".
-    if (Slic3r::temporary_dir().empty()) {
+    // libslic3r puts 3MF scratch folders under temporary_dir(); unset, that is
+    // "/". Default it once to <system temp>/pocketslicer when the system has a
+    // temp folder; otherwise (e.g. Android) set_temporary_dir() is required and
+    // load_model() refuses 3MF files until it is called.
+    static std::once_flag default_temporary_dir;
+    std::call_once(default_temporary_dir, [] {
+        if (!Slic3r::temporary_dir().empty())
+            return;
         boost::system::error_code ec;
-        const auto dir = boost::filesystem::temp_directory_path(ec) / "pocketslicer";
-        Slic3r::set_temporary_dir(dir.string());
-    }
+        const boost::filesystem::path system_temp = boost::filesystem::temp_directory_path(ec);
+        if (!ec && !system_temp.empty())
+            Slic3r::set_temporary_dir((system_temp / "pocketslicer").string());
+    });
 }
 Engine::~Engine() = default;
 
@@ -271,13 +329,19 @@ LoadResult Engine::load_model(const std::string &path)
     ConfigSubstitutionContext substitutions(ForwardCompatibilitySubstitutionRule::EnableSilent);
     PlateDataList             plate_data;
     Model                     model;
+    if (is_3mf && Slic3r::temporary_dir().empty()) {
+        result.error = "No temporary folder: call set_temporary_dir() before loading a 3MF";
+        return result;
+    }
     try {
+        ScratchGuard scratch;
         LoadStrategy strategy = LoadStrategy::LoadModel | LoadStrategy::AddDefaultInstances;
         if (is_3mf)
             strategy = strategy | LoadStrategy::LoadConfig;
         model = Model::read_from_file(path, &embedded, &substitutions, strategy, &plate_data.list);
         // The reader's scratch copy is not needed once the model is in memory.
         model.remove_backup_path_if_exist();
+        scratch.succeeded();
     } catch (const std::exception &e) {
         result.error = e.what();
         return result;
@@ -290,7 +354,9 @@ LoadResult Engine::load_model(const std::string &path)
     d.reset_model();
     d.model        = std::move(model);
     d.model_loaded = true;
-    d.center_on_bed = !is_3mf || embedded.empty();
+    // A model-only 3MF that still has plates keeps its placement, so objects
+    // stay on their plates.
+    d.center_on_bed = !is_3mf || (embedded.empty() && plate_data.list.empty());
     if (!embedded.empty()) {
         d.embedded_profile          = std::move(embedded);
         result.has_embedded_profile = true;
@@ -356,11 +422,17 @@ ProfileResult Engine::load_profile(const std::string &path)
     ConfigSubstitutionContext substitutions(ForwardCompatibilitySubstitutionRule::EnableSilent);
     try {
         if (ends_with(path, ".3mf")) {
+            if (Slic3r::temporary_dir().empty()) {
+                result.error = "No temporary folder: call set_temporary_dir() before loading a 3MF";
+                return result;
+            }
+            ScratchGuard  scratch;
             PlateDataList plate_data;
             // The importer needs LoadModel to read a project; the model itself is discarded.
             Model discarded = Model::read_from_file(path, &config, &substitutions,
                                                     LoadStrategy::LoadModel | LoadStrategy::LoadConfig, &plate_data.list);
             discarded.remove_backup_path_if_exist();
+            scratch.succeeded();
         } else if (ends_with(path, ".gcode")) {
             ConfigSubstitutions subs = config.load_from_gcode_file(path, ForwardCompatibilitySubstitutionRule::EnableSilent);
             substitutions.substitutions = std::move(subs);

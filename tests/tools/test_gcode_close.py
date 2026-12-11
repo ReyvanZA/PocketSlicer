@@ -93,6 +93,38 @@ class CompareTests(unittest.TestCase):
         summary = gcode_close.Summary(gcode(time="39s"))
         self.assertEqual(summary.totals["estimated printing time"], 39)
 
+    def test_missing_extrusions_fail(self):
+        # Every candidate point matches, but 4 of 20 desktop points are missing.
+        points = moved(0)
+        points[0] = [p for p in points[0] if 12 <= p[0] <= 17]  # keeps the bounds via layer 2
+        ok, report = self.check(gcode(points=points))
+        self.assertFalse(ok)
+        self.assertIn("only 88.9% of points match", " ".join(report))
+
+    def test_empty_layer_fails(self):
+        points = moved(0)
+        points[0] = []
+        ok, report = self.check(gcode(points=points))
+        self.assertFalse(ok)
+        self.assertIn("layer 1 has extrusions in only one file", report)
+
+    def test_single_axis_moves_are_compared(self):
+        golden = gcode()[:7] + ["G1 X10 Y10 E.5", "G1 Y12 E.5"] + gcode()[-11:]
+        same = self.check(golden, golden)
+        self.assertTrue(same[0], same[1])
+        summary = gcode_close.Summary(golden)
+        self.assertIn((10000, 12000), summary.layers[1])
+        self.assertEqual(summary.bbox[3], 20)
+
+    def test_travel_and_retraction_are_not_extrusions(self):
+        summary = gcode_close.Summary(["G1 X5 Y5 F9000", "G1 E-.8 F2400", "G1 X6 Y6 E-.2", "G1 E.8"])
+        self.assertEqual(summary.layers, [[]])
+        self.assertIsNone(summary.bbox)
+
+    def test_multi_filament_totals_are_summed(self):
+        lines = [l.replace("= 100.00", "= 60.00, 40.00") for l in gcode()]
+        self.assertEqual(gcode_close.Summary(lines).totals["filament used [mm]"], 100.0)
+
     def test_missing_totals_fail(self):
         lines = [l for l in gcode() if "filament used" not in l]
         ok, report = self.check(lines)

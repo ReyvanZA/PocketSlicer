@@ -28,8 +28,9 @@ const char *engine_version();
 void set_resources_dir(const std::string &path);
 
 // Folder for scratch files libslic3r writes while reading a 3MF (on Android, the
-// app's cache folder). The engine deletes them once the file is read. Defaults to
-// <system temp>/pocketslicer when not set before the first Engine is created.
+// app's cache folder). The engine deletes them once the file is read, or fails.
+// Defaults to <system temp>/pocketslicer where the system has a temp folder;
+// on Android call it before loading a 3MF. Not safe to call while a load runs.
 void set_temporary_dir(const std::string &path);
 
 enum class Severity { Info, Warning, Error };
