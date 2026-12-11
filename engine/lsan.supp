@@ -1,0 +1,3 @@
+# LeakSanitizer suppressions for leaks inside upstream OrcaSlicer (libslic3r)
+# and its dependencies. PocketSlicer code (engine/src, engine/cli) must never
+# appear here. Each entry says what leaks and why it is upstream's.

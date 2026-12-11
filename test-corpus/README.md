@@ -2,14 +2,16 @@
 
 `generated/` holds synthetic STLs made by `tools/make_corpus.py`. Regenerate them rather than editing.
 
-`orca/` holds real files from OrcaSlicer desktop (v2.5.x), supplied by the owner:
+`orca/` holds real files from OrcaSlicer desktop 2.5.3, supplied by the owner:
 
 | File | Purpose |
 | --- | --- |
-| `ender3pro_profile.3mf` | Project saved with the Ender 3 Pro printer, filament and process presets. Main profile source |
-| `multi_plate.3mf` | Orca project with 2+ plates and placed objects. Plate picker and kept placement |
-| `parts_and_modifiers.3mf` | Object with a negative volume, a modifier and a support blocker. Kept vs ignored |
-| `orca_sliced.gcode` | G-code sliced by Orca desktop. Profile import from G-code |
-| `printables_or_prusa.3mf` | 3MF from another tool with no plates. Single-plate fallback |
+| `ender3pro_profile.3mf` | Project (a mounting bracket) with the Ender 3 Pro 0.6 mm printer, PLA and "PLA 0.20mm 0.6" presets. Main profile source |
+| `orca_sliced.gcode` | That project sliced by desktop Orca. Profile import from G-code, and the bracket's golden file |
+| `printables_or_prusa.3mf` | 3MF from PrusaSlicer/Printables (a vise) with no plates. Single-plate fallback |
 
-Golden G-code for each model is produced by desktop Orca v2.5.3 in Phase 1.
+The owner has no multi-plate project or project with modifiers, so those cases are not in the corpus.
+
+`golden/` holds G-code exported by desktop Orca 2.5.3 for the generated models, sliced from the
+bracket project with the model imported unmoved. `golden/manifest.tsv` pairs each golden file with
+its model; `tools/golden_check.py` slices them all with `pslice` and compares.

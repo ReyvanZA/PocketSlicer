@@ -1,0 +1,288 @@
+// Unit tests for the PocketSlicer engine API (engine/include/pocketslicer/engine.h).
+#include "pocketslicer/engine.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/reporters/catch_reporter_event_listener.hpp>
+#include <catch2/reporters/catch_reporter_registrars.hpp>
+
+#include <unistd.h>
+
+#include <atomic>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+namespace fs = std::filesystem;
+using pocketslicer::Engine;
+using pocketslicer::Severity;
+
+namespace {
+
+const std::string CORPUS    = PS_CORPUS_DIR;
+const std::string CUBE      = CORPUS + "/generated/cube_20mm.stl";
+const std::string OVERSIZED = CORPUS + "/generated/oversized_300mm.stl";
+const std::string PROJECT   = CORPUS + "/orca/ender3pro_profile.3mf";
+const std::string GCODE     = CORPUS + "/orca/orca_sliced.gcode";
+const std::string PRUSA_3MF = CORPUS + "/orca/printables_or_prusa.3mf";
+
+// Every test slices with the engine's data files from the pinned source tree.
+// Set when the run starts, not during static initialisation, whose order
+// relative to libslic3r's own statics is unspecified.
+class ResourcesListener : public Catch::EventListenerBase
+{
+public:
+    using Catch::EventListenerBase::EventListenerBase;
+    void testRunStarting(const Catch::TestRunInfo &) override { pocketslicer::set_resources_dir(PS_RESOURCES_DIR); }
+};
+
+// A temporary output path removed when the test ends.
+struct TempFile
+{
+    fs::path path;
+    explicit TempFile(const std::string &name)
+        : path(fs::temp_directory_path() / ("pocketslicer_test_" + std::to_string(::getpid()) + "_" + name))
+    {}
+    ~TempFile()
+    {
+        std::error_code ec;
+        fs::remove(path, ec);
+    }
+    std::string str() const { return path.string(); }
+};
+
+std::string read_file(const std::string &path)
+{
+    std::ifstream     in(path, std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+bool has_error(const std::vector<pocketslicer::Message> &messages)
+{
+    for (const auto &m : messages)
+        if (m.severity == Severity::Error)
+            return true;
+    return false;
+}
+
+} // namespace
+
+CATCH_REGISTER_LISTENER(ResourcesListener)
+
+TEST_CASE("engine reports the pinned OrcaSlicer version")
+{
+    CHECK(std::string(pocketslicer::engine_version()) == "2.5.3");
+}
+
+TEST_CASE("load_model rejects unsupported and missing files")
+{
+    Engine engine;
+    auto   r = engine.load_model(CORPUS + "/README.md");
+    CHECK_FALSE(r.ok);
+    CHECK(r.error.find("STL and 3MF") != std::string::npos);
+    CHECK_FALSE(engine.has_model());
+
+    r = engine.load_model(CORPUS + "/generated/does_not_exist.stl");
+    CHECK_FALSE(r.ok);
+    CHECK(r.error.find("not found") != std::string::npos);
+}
+
+TEST_CASE("an STL loads as one plate without a profile")
+{
+    Engine engine;
+    auto   r = engine.load_model(CUBE);
+    REQUIRE(r.ok);
+    CHECK_FALSE(r.has_embedded_profile);
+    CHECK(engine.has_model());
+    CHECK_FALSE(engine.has_profile());
+    REQUIRE(engine.plates().size() == 1);
+    CHECK(engine.plates()[0].object_count == 1);
+    CHECK(engine.selected_plate() == 0);
+    CHECK_FALSE(engine.select_plate(1));
+    CHECK_FALSE(engine.select_plate(-1));
+    CHECK(engine.select_plate(0));
+}
+
+TEST_CASE("slicing needs a model and a profile")
+{
+    TempFile out("needs.gcode");
+    Engine   engine;
+    auto     r = engine.slice_to_file(out.str());
+    CHECK_FALSE(r.ok);
+    CHECK(r.error == "No model loaded");
+
+    REQUIRE(engine.load_model(CUBE).ok);
+    r = engine.slice_to_file(out.str());
+    CHECK_FALSE(r.ok);
+    CHECK(r.error == "No profile loaded");
+    CHECK(has_error(engine.validate()));
+    CHECK_FALSE(fs::exists(out.path));
+}
+
+TEST_CASE("a profile loads from an OrcaSlicer project 3MF")
+{
+    Engine engine;
+    auto   p = engine.load_profile(PROJECT);
+    REQUIRE(p.ok);
+    CHECK(engine.has_profile());
+    CHECK(engine.get_option("printer_settings_id") == "Ender-3 Pro 0.6 nozzle");
+    CHECK(engine.get_option("nozzle_diameter") == "0.6");
+    CHECK(engine.get_option("layer_height") == "0.2");
+}
+
+TEST_CASE("a profile loads from OrcaSlicer G-code")
+{
+    Engine engine;
+    auto   p = engine.load_profile(GCODE);
+    REQUIRE(p.ok);
+    CHECK(engine.get_option("printer_settings_id") == "Ender-3 Pro 0.6 nozzle");
+    CHECK(engine.get_option("print_settings_id") == "PLA 0.20mm 0.6");
+}
+
+TEST_CASE("load_profile rejects other files")
+{
+    Engine engine;
+    auto   p = engine.load_profile(CUBE);
+    CHECK_FALSE(p.ok);
+    CHECK_FALSE(engine.has_profile());
+    p = engine.load_profile(CORPUS + "/orca/missing.3mf");
+    CHECK_FALSE(p.ok);
+    CHECK(p.error.find("not found") != std::string::npos);
+}
+
+TEST_CASE("set_option validates keys and values")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    std::string error;
+    CHECK_FALSE(engine.set_option("no_such_setting", "1", &error));
+    CHECK(error.find("Unknown setting") != std::string::npos);
+    CHECK_FALSE(engine.set_option("wall_loops", "lots", &error));
+    CHECK(engine.get_option("wall_loops") != "lots");
+    CHECK(engine.set_option("wall_loops", "4", &error));
+    CHECK(engine.get_option("wall_loops") == "4");
+    // A new profile drops earlier changes.
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    CHECK(engine.get_option("wall_loops") != "4");
+}
+
+TEST_CASE("a 20 mm cube slices with the desktop profile")
+{
+    TempFile out("cube.gcode");
+    Engine   engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    CHECK_FALSE(has_error(engine.validate()));
+
+    int  last = -1;
+    bool monotonic = true;
+    auto r = engine.slice_to_file(out.str(), [&](int percent, const std::string &) {
+        if (percent < last)
+            monotonic = false;
+        last = percent;
+    });
+    INFO(r.error);
+    REQUIRE(r.ok);
+    CHECK_FALSE(r.canceled);
+    CHECK(r.layer_count == 100); // 20 mm at 0.2 mm
+    CHECK(r.print_time_s > 60.);
+    CHECK(r.filament_mm > 100.);
+    CHECK(last == 100);
+    CHECK(monotonic);
+
+    const std::string gcode = read_file(out.str());
+    CHECK(gcode.find("; HEADER_BLOCK_START") == 0);
+    CHECK(gcode.find("; CONFIG_BLOCK_START") != std::string::npos);
+    CHECK(gcode.find("; printer_settings_id = Ender-3 Pro 0.6 nozzle") != std::string::npos);
+}
+
+TEST_CASE("the profile can be loaded after the model")
+{
+    TempFile out("late_profile.gcode");
+    Engine   engine;
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    auto r = engine.slice_to_file(out.str());
+    INFO(r.error);
+    CHECK(r.ok);
+}
+
+TEST_CASE("a model larger than the bed is rejected")
+{
+    TempFile out("oversized.gcode");
+    Engine   engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(OVERSIZED).ok);
+    CHECK(has_error(engine.validate()));
+    auto r = engine.slice_to_file(out.str());
+    CHECK_FALSE(r.ok);
+    CHECK(r.error.find("outside") != std::string::npos);
+}
+
+TEST_CASE("a changed setting reaches the G-code")
+{
+    TempFile out("override.gcode");
+    Engine   engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.set_option("layer_height", "0.25"));
+    auto r = engine.slice_to_file(out.str());
+    REQUIRE(r.ok);
+    CHECK(read_file(out.str()).find("; layer_height = 0.25") != std::string::npos);
+}
+
+TEST_CASE("cancel stops a running slice and leaves no file")
+{
+    TempFile out("cancel.gcode");
+    Engine   engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    auto r = engine.slice_to_file(out.str(), [&](int percent, const std::string &) {
+        if (percent >= 10)
+            engine.cancel();
+    });
+    CHECK_FALSE(r.ok);
+    CHECK(r.canceled);
+    CHECK_FALSE(fs::exists(out.path));
+
+    // The engine is usable again afterwards.
+    r = engine.slice_to_file(out.str());
+    INFO(r.error);
+    CHECK(r.ok);
+}
+
+TEST_CASE("cancel with nothing running is harmless")
+{
+    Engine engine;
+    engine.cancel();
+    CHECK_FALSE(engine.has_model());
+}
+
+TEST_CASE("an OrcaSlicer project slices with its own settings")
+{
+    TempFile out("project.gcode");
+    Engine   engine;
+    auto     r = engine.load_model(PROJECT);
+    REQUIRE(r.ok);
+    CHECK(r.has_embedded_profile);
+    CHECK(engine.has_profile());
+    REQUIRE(engine.plates().size() == 1);
+    CHECK(engine.plates()[0].object_count == 1);
+    auto s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    CHECK(s.ok);
+    CHECK(s.layer_count == 52); // as in the desktop G-code
+}
+
+TEST_CASE("a 3MF from another program loads as one plate")
+{
+    Engine engine;
+    auto   r = engine.load_model(PRUSA_3MF);
+    INFO(r.error);
+    REQUIRE(r.ok);
+    REQUIRE(engine.plates().size() == 1);
+    CHECK(engine.plates()[0].object_count >= 1);
+}
