@@ -1,0 +1,47 @@
+# PocketSlicer build plan
+
+The full plan, with goals, deliverables, risks and exit criteria for each phase, is in the
+[build phases doc](https://claude.ai/artifact/3Rwf9MdLyE9g2yi7GyzSZB). This file records the
+decisions the code depends on.
+
+## v1 scope
+
+- Input: STL and 3MF only. No 3D preview.
+- Flow: import, choose plate, choose profile, adjust, slice, save G-code.
+- Profiles: imported from an OrcaSlicer desktop project 3MF (`Metadata/project_settings.config`)
+  or from Orca-sliced G-code. Orca's own config validation runs before every slice.
+- Model tools: lay flat, uniform scale (x25.4, x10, x0.1, scale to fit), centre on bed.
+  Desktop placement in a 3MF is kept. Fit check reruns after lay flat or scale.
+- One profile for all objects. Per-object and per-plate settings, modifiers and support
+  enforcers/blockers are ignored, with a notice. Model parts and negative volumes are kept.
+- Single extruder. G-code thumbnail deferred to after v1.
+
+## Fixed decisions
+
+| Decision | Value |
+| --- | --- |
+| Engine | OrcaSlicer `v2.5.3` (commit `40c0512`), pinned |
+| Test phone | Samsung Galaxy S24 (arm64) |
+| Test printer | Creality Ender 3 Pro, direct drive, Marlin |
+| Phase 2 gate | 20 mm cube slices in under 20 s on the S24, output matches desktop |
+| If the gate fails | Project is shelved. No PC or server fallback |
+| Distribution | Sideloaded on the owner's phone only |
+| Licence | AGPL-3.0 |
+
+## Phases
+
+0. Setup and decisions
+1. Engine on desktop (headless reference, golden G-code)
+2. Engine on Android (go/no-go gate)
+3. End-to-end skeleton app
+4. Profile import and validation
+5. Models, plates and placement
+6. Model tools
+7. Settings, results and output
+8. Hardening and install
+
+## Quality gates (every phase)
+
+- Every change goes through a pull request with an automated code review, then the owner's review.
+- Leak tests: ASan/LSan and a 50-run soak test on Linux from Phase 1, HWASan on the S24 from
+  Phase 2, LeakCanary and 20 repeated slice cycles in the app from Phase 3.
