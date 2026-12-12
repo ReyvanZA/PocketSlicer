@@ -18,20 +18,30 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "test-corpus"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gcode_close  # noqa: E402
 import gcode_diff  # noqa: E402
+
+MODES = ("exact", "close")
 
 
 def read_manifest(path):
-    """Return (name, model, profile or None, golden) tuples from a manifest file."""
+    """Return (name, model, profile or None, golden, mode) tuples from a manifest file.
+
+    The optional fifth column is the comparison mode: "exact" (the default,
+    gcode_diff) or "close" (gcode_close, for complex models).
+    """
     entries = []
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip() or line.startswith("#"):
             continue
         fields = line.split("\t")
-        if len(fields) != 4 or not all(f.strip() for f in fields):
-            raise ValueError(f"{path}:{number}: expected 4 tab-separated fields")
-        name, model, profile, golden = (f.strip() for f in fields)
-        entries.append((name, model, None if profile == "-" else profile, golden))
+        if len(fields) not in (4, 5) or not all(f.strip() for f in fields):
+            raise ValueError(f"{path}:{number}: expected 4 or 5 tab-separated fields")
+        name, model, profile, golden, *rest = (f.strip() for f in fields)
+        mode = rest[0] if rest else "exact"
+        if mode not in MODES:
+            raise ValueError(f"{path}:{number}: mode must be one of {', '.join(MODES)}")
+        entries.append((name, model, None if profile == "-" else profile, golden, mode))
     names = [e[0] for e in entries]
     duplicates = sorted({n for n in names if names.count(n) > 1})
     if duplicates:
@@ -50,7 +60,7 @@ def slice_command(pslice, corpus, model, profile, out):
 def check(pslice, corpus, entries, out_dir, max_diffs=10, run=subprocess.run, last_digit=0):
     """Slice and compare each entry. Returns a list of (name, ok, detail)."""
     results = []
-    for name, model, profile, golden in entries:
+    for name, model, profile, golden, mode in entries:
         out = out_dir / f"{name}.gcode"
         proc = run(slice_command(pslice, corpus, model, profile, out),
                    capture_output=True, text=True)
@@ -63,6 +73,10 @@ def check(pslice, corpus, entries, out_dir, max_diffs=10, run=subprocess.run, la
             candidate_lines = out.read_text(encoding="utf-8").splitlines()
         except (OSError, UnicodeDecodeError) as exc:
             results.append((name, False, f"cannot read G-code: {exc}"))
+            continue
+        if mode == "close":
+            ok, report = gcode_close.compare(golden_lines, candidate_lines)
+            results.append((name, ok, "close match: " + "; ".join(report) if ok else "; ".join(report)))
             continue
         report, total, blocks = gcode_diff.diff(golden_lines, candidate_lines, max_diffs, last_digit)
         if total == 0:

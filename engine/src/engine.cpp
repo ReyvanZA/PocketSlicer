@@ -37,6 +37,61 @@ using namespace Slic3r;
 const char *engine_version() { return PS_ORCA_VERSION; }
 
 void set_resources_dir(const std::string &path) { Slic3r::set_resources_dir(path); }
+void set_temporary_dir(const std::string &path) { Slic3r::set_temporary_dir(path); }
+
+namespace {
+
+// Removes the scratch folders that reading a 3MF leaves behind. libslic3r names
+// them <temporary_dir>/orcaslicer_model/<date>/<time>#<pid>#<model id>; this
+// deletes the ones of this process that appeared during the read, whether it
+// succeeded or threw. The Model that owned a folder may also have queued a
+// removal on libslic3r's backup thread, which recreates 3D/Objects inside it,
+// so each folder is first renamed (atomic) and then deleted: the thread then
+// works on a path that no longer exists and fails harmlessly.
+// (The importer's backup code does not support loads on several threads.)
+class ScratchGuard
+{
+public:
+    ScratchGuard() : m_root(boost::filesystem::path(Slic3r::temporary_dir()) / "orcaslicer_model"), m_before(list()) {}
+    ~ScratchGuard()
+    {
+        boost::system::error_code ec;
+        for (const auto &dir : list()) {
+            if (m_before.count(dir))
+                continue;
+            boost::filesystem::path doomed = dir;
+            doomed += ".deleting";
+            boost::filesystem::rename(dir, doomed, ec);
+            boost::filesystem::remove_all(ec ? dir : doomed, ec);
+        }
+        // Drop date folders and the root when they are left empty.
+        for (boost::filesystem::directory_iterator it(m_root, ec), end; !ec && it != end; it.increment(ec))
+            if (boost::filesystem::is_empty(it->path(), ec))
+                boost::filesystem::remove(it->path(), ec);
+        if (boost::filesystem::is_empty(m_root, ec))
+            boost::filesystem::remove(m_root, ec);
+    }
+
+private:
+    std::set<boost::filesystem::path> list() const
+    {
+        std::set<boost::filesystem::path> dirs;
+        const std::string tag = "#" + std::to_string(Slic3r::get_current_pid()) + "#";
+        boost::system::error_code ec;
+        for (boost::filesystem::directory_iterator day(m_root, ec), end; !ec && day != end; day.increment(ec)) {
+            boost::system::error_code inner;
+            for (boost::filesystem::directory_iterator it(day->path(), inner); !inner && it != end; it.increment(inner))
+                if (it->path().filename().string().find(tag) != std::string::npos)
+                    dirs.insert(it->path());
+        }
+        return dirs;
+    }
+
+    boost::filesystem::path           m_root;
+    std::set<boost::filesystem::path> m_before;
+};
+
+} // namespace
 
 namespace {
 
@@ -105,7 +160,7 @@ struct Engine::Impl
 {
     Model                             model;
     bool                              model_loaded = false;
-    bool                              model_is_stl = false;
+    bool                              center_on_bed = false; // STL or 3MF without project settings
     std::optional<DynamicPrintConfig> embedded_profile; // from a project 3MF
     std::optional<DynamicPrintConfig> profile;          // from load_profile()
     DynamicPrintConfig                overrides;        // from set_option()
@@ -211,10 +266,11 @@ struct Engine::Impl
         }
     }
 
-    // STL models have no placement: centre them on the bed like the desktop app.
+    // Like the desktop app, an STL, or a 3MF that carries no project settings
+    // (e.g. from PrusaSlicer), is centred on the bed; a project keeps its placement.
     void place_stl_on_bed()
     {
-        if (!model_is_stl || !base_profile())
+        if (!center_on_bed || !base_profile())
             return;
         const DynamicPrintConfig config = full_config();
         BoundingBoxf bed(config.option<ConfigOptionPoints>("printable_area")->values);
@@ -230,7 +286,7 @@ struct Engine::Impl
         model.clear_objects();
         model.clear_materials();
         model_loaded = false;
-        model_is_stl = false;
+        center_on_bed = false;
         embedded_profile.reset();
         plates.clear();
         plate_configs.clear();
@@ -238,7 +294,22 @@ struct Engine::Impl
     }
 };
 
-Engine::Engine() : m_impl(std::make_unique<Impl>()) {}
+Engine::Engine() : m_impl(std::make_unique<Impl>())
+{
+    // libslic3r puts 3MF scratch folders under temporary_dir(); unset, that is
+    // "/". Default it once to <system temp>/pocketslicer when the system has a
+    // temp folder; otherwise (e.g. Android) set_temporary_dir() is required and
+    // load_model() refuses 3MF files until it is called.
+    static std::once_flag default_temporary_dir;
+    std::call_once(default_temporary_dir, [] {
+        if (!Slic3r::temporary_dir().empty())
+            return;
+        boost::system::error_code ec;
+        const boost::filesystem::path system_temp = boost::filesystem::temp_directory_path(ec);
+        if (!ec && !system_temp.empty())
+            Slic3r::set_temporary_dir((system_temp / "pocketslicer").string());
+    });
+}
 Engine::~Engine() = default;
 
 LoadResult Engine::load_model(const std::string &path)
@@ -261,11 +332,19 @@ LoadResult Engine::load_model(const std::string &path)
     ConfigSubstitutionContext substitutions(ForwardCompatibilitySubstitutionRule::EnableSilent);
     PlateDataList             plate_data;
     Model                     model;
+    if (is_3mf && Slic3r::temporary_dir().empty()) {
+        result.error = "No temporary folder: call set_temporary_dir() before loading a 3MF";
+        return result;
+    }
     try {
+        ScratchGuard scratch;
         LoadStrategy strategy = LoadStrategy::LoadModel | LoadStrategy::AddDefaultInstances;
         if (is_3mf)
             strategy = strategy | LoadStrategy::LoadConfig;
         model = Model::read_from_file(path, &embedded, &substitutions, strategy, &plate_data.list);
+        // Forget the scratch folder without touching it (ScratchGuard deletes it),
+        // so the model never asks the backup thread about it again.
+        model.set_backup_path("detach");
     } catch (const std::exception &e) {
         result.error = e.what();
         return result;
@@ -278,7 +357,9 @@ LoadResult Engine::load_model(const std::string &path)
     d.reset_model();
     d.model        = std::move(model);
     d.model_loaded = true;
-    d.model_is_stl = !is_3mf;
+    // A model-only 3MF that still has plates keeps its placement, so objects
+    // stay on their plates.
+    d.center_on_bed = !is_3mf || (embedded.empty() && plate_data.list.empty());
     if (!embedded.empty()) {
         d.embedded_profile          = std::move(embedded);
         result.has_embedded_profile = true;
@@ -344,10 +425,16 @@ ProfileResult Engine::load_profile(const std::string &path)
     ConfigSubstitutionContext substitutions(ForwardCompatibilitySubstitutionRule::EnableSilent);
     try {
         if (ends_with(path, ".3mf")) {
+            if (Slic3r::temporary_dir().empty()) {
+                result.error = "No temporary folder: call set_temporary_dir() before loading a 3MF";
+                return result;
+            }
+            ScratchGuard  scratch;
             PlateDataList plate_data;
             // The importer needs LoadModel to read a project; the model itself is discarded.
-            Model::read_from_file(path, &config, &substitutions, LoadStrategy::LoadModel | LoadStrategy::LoadConfig,
-                                  &plate_data.list);
+            Model discarded = Model::read_from_file(path, &config, &substitutions,
+                                                    LoadStrategy::LoadModel | LoadStrategy::LoadConfig, &plate_data.list);
+            discarded.set_backup_path("detach");
         } else if (ends_with(path, ".gcode")) {
             ConfigSubstitutions subs = config.load_from_gcode_file(path, ForwardCompatibilitySubstitutionRule::EnableSilent);
             substitutions.substitutions = std::move(subs);

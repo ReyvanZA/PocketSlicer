@@ -8,6 +8,7 @@
 | --- | --- |
 | `ender3pro_profile.3mf` | Project (a mounting bracket) with the Ender 3 Pro 0.6 mm printer, PLA and "PLA 0.20mm 0.6" presets. Main profile source |
 | `orca_sliced.gcode` | That project sliced by desktop Orca. Profile import from G-code, and the bracket's golden file |
+| `m_test_supports.3mf` | PrusaSlicer 2.9 3MF (no Orca project settings), the owner's more complex test model. Desktop centres it on the Ender bed; `golden/m_test_supports.gcode` is desktop's slice |
 | `printables_or_prusa.3mf` | 3MF from PrusaSlicer/Printables (a vise) with no plates. Single-plate fallback |
 
 The owner has no multi-plate project or project with modifiers, so those cases are not in the corpus.
@@ -20,3 +21,8 @@ one unit in the last printed digit (`--last-digit 1`), because desktop ran on a 
 The bracket entry is disabled for now: its G-code was sliced from desktop's in-memory project, whose
 placement and settings differ slightly from the saved 3MF, so seams and M73 lines move. It comes back
 once a G-code sliced straight after reopening the 3MF is added.
+
+Complex models are marked `close` in the manifest's fifth column and checked by
+`tools/gcode_close.py` instead: same settings, layers and bounds, filament and time within 0.1%,
+and at least 90% of extrusion points identical. The owner chose this on 2026-12-11, because
+an exact match is not reachable across compilers for curved models.
