@@ -9,6 +9,25 @@ enum class ModelType(val extension: String) { STL("stl"), THREE_MF("3mf") }
 
 /** Recognising models and naming files. No Android types, so it is unit-tested on the JVM. */
 object ModelFiles {
+    /**
+     * MIME types the file picker shows, and that "Open with" and the share sheet
+     * accept (AndroidManifest.xml lists the same ones). Phones and file
+     * providers label STL and 3MF files in all of these ways. Many have no
+     * label at all and report application/octet-stream, so that type stays
+     * in: without it those files could not be picked. It also lets through
+     * other unlabelled binaries, and [detect] turns those away.
+     */
+    val PICKER_MIME_TYPES = arrayOf(
+        "model/stl",
+        "model/x.stl-binary",
+        "model/x.stl-ascii",
+        "application/sla",
+        "application/vnd.ms-pki.stl",
+        "model/3mf",
+        "application/vnd.ms-package.3dmanufacturing-3dmodel+xml",
+        "application/octet-stream",
+    )
+
     /** Bytes [detect] needs from the start of the file. */
     const val HEADER_BYTES = 84
 

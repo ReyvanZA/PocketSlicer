@@ -18,15 +18,20 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
 
     override fun slice(gcodePath: String) = EngineJson.sliceOutcome(nativeSlice(live(), gcodePath))
 
-    override fun progress() = EngineJson.progress(nativeProgress(live()))
+    // progress(), cancel() and close() share a lock: the first two can come
+    // from other threads, and the native engine must not be freed while one of
+    // them is using it. slice() does not take it, so they still run during a slice.
+    private val lock = Any()
 
-    override fun cancel() {
+    override fun progress() = synchronized(lock) { EngineJson.progress(nativeProgress(live())) }
+
+    override fun cancel() = synchronized(lock) {
         val h = handle
         if (h != 0L) nativeCancel(h)
     }
 
-    /** Frees the native engine. Must not run while another call is in progress. */
-    override fun close() {
+    /** Frees the native engine. Must not run while load, validate or slice is in progress. */
+    override fun close() = synchronized(lock) {
         val h = handle
         handle = 0L
         if (h != 0L) nativeDestroy(h)

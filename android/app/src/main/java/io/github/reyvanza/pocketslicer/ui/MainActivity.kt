@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.core.content.edit
+import io.github.reyvanza.pocketslicer.model.ModelFiles
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -41,7 +42,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             SliceScreen(
                 controller = viewModel.controller,
-                onOpen = { pickModel.launch(arrayOf("*/*")) },
+                onOpen = { pickModel.launch(ModelFiles.PICKER_MIME_TYPES) },
                 onSlice = {
                     askForNotificationsOnce()
                     viewModel.controller.slice()
