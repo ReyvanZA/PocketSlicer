@@ -89,6 +89,8 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     private var cancelOnConnect: Long? = null
 
     private var death: IBinder.DeathRecipient? = null
+    /** close() was called: nothing binds the engine again. */
+    private var closed = false
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, b: IBinder) {
@@ -139,6 +141,12 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 p.started = true
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: EngineDiedException) {
+                // Ended again on the second try: a real crash or out of memory, said as such.
+                if (!p.result.isCompleted && !p.engineDied) {
+                    val reason = EngineExit.lastReason(app, p.startedAt)
+                    p.result.complete(JobResult(job.id, JobResult.Status.ENGINE_CRASHED, EngineExit.message(reason)))
+                }
             } catch (e: Exception) {
                 // The engine could not be reached, or Android refused to start the service.
                 if (!p.result.isCompleted && !p.engineDied) {
@@ -272,6 +280,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
 
     /** Unbinds; the engine process then exits when Android reclaims it. */
     fun close() {
+        closed = true
         try {
             service?.send(Message.obtain(null, SliceProtocol.MSG_UNREGISTER).apply { replyTo = incoming })
         } catch (_: RemoteException) {
@@ -287,12 +296,14 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
      */
     private suspend fun connectForSlice(): Messenger = try {
         ensureConnected()
-    } catch (e: IllegalStateException) {
+    } catch (e: EngineDiedException) {
+        if (closed) throw e
         Log.w(TAG, "Engine ended while connecting; connecting again", e)
         ensureConnected()
     }
 
     private suspend fun ensureConnected(): Messenger {
+        check(!closed) { "The engine client is closed" }
         service?.let { return it }
         val waiting = connected ?: CompletableDeferred<Messenger>().also { connected = it }
         if (!bound) {
@@ -419,7 +430,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         waitingDefs.forEach { it.completeExceptionally(IllegalStateException("The engine process stopped")) }
         pidRequest?.completeExceptionally(IllegalStateException("The engine process stopped"))
         pidRequest = null
-        connected?.completeExceptionally(IllegalStateException("The engine process stopped"))
+        connected?.completeExceptionally(EngineDiedException())
         connected = null
     }
 
@@ -428,3 +439,6 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         const val EXIT_REASON_DELAY_MS = 300L
     }
 }
+
+/** The engine process ended while a request waited for it. */
+class EngineDiedException : IllegalStateException("The engine process stopped")
