@@ -198,7 +198,7 @@ jobs:
         if: matrix.variant == 'release'
         run: |
           lib=build/android-engine/libpocketslicer_jni.so
-          file "$lib" | tee /dev/stderr | grep -q "ARM aarch64.*shared object"
+          file "$lib" | tee /dev/stderr | grep -q "shared object, ARM aarch64"
           mkdir -p build/android-app-jni/arm64-v8a
           "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded \
             -o build/android-app-jni/arm64-v8a/libpocketslicer_jni.so "$lib"
