@@ -3,6 +3,7 @@
 //   pslice [--profile FILE] [--plate N] [--set KEY=VALUE]... [--repeat N]
 //          [--resources DIR] [--quiet] [--time] MODEL -o OUT.gcode
 //   pslice --list-plates MODEL
+//   pslice --profile FILE [--plate N] [--center] --objects MODEL
 //   pslice --profile FILE [--profile-info] [--save-profile OUT.ini]
 //   pslice --version
 //
@@ -11,6 +12,8 @@
 // process and prints resident memory after each run (the soak test). --time
 // prints how long loading (resources, profile, model) and each slice took, in
 // seconds of wall-clock time (the Phase 2 speed gate on the phone).
+// --objects lists the plate's objects (size, parts, fit) instead of slicing;
+// --center moves the plate's objects to the middle of the bed first.
 // --profile-info prints the profile's names, its parts and the settings that
 // were skipped or failed validation; --save-profile writes it as an .ini that
 // --profile reads back. Neither needs a model.
@@ -36,6 +39,7 @@ void usage(std::ostream &out)
            "              [--resources DIR] [--quiet] [--time]\n"
            "              MODEL -o OUT.gcode\n"
            "       pslice --list-plates MODEL\n"
+           "       pslice --profile FILE [--plate N] [--center] --objects MODEL\n"
            "       pslice --profile FILE [--profile-info] [--save-profile OUT.ini]\n"
            "       pslice --version\n";
 }
@@ -79,7 +83,7 @@ int main(int argc, char **argv)
     std::string                                      resources = PS_DEFAULT_RESOURCES_DIR;
     std::vector<std::pair<std::string, std::string>> settings;
     int                                              plate = 1, repeat = 1;
-    bool list_plates = false, quiet = false, timing = false, profile_info = false;
+    bool list_plates = false, quiet = false, timing = false, profile_info = false, list_objects = false, center = false;
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -124,6 +128,10 @@ int main(int argc, char **argv)
             save_profile_path = next("a file");
         } else if (arg == "--profile-info") {
             profile_info = true;
+        } else if (arg == "--objects") {
+            list_objects = true;
+        } else if (arg == "--center") {
+            center = true;
         } else if (arg == "--list-plates") {
             list_plates = true;
         } else if (arg == "--quiet") {
@@ -142,7 +150,7 @@ int main(int argc, char **argv)
         }
     }
     const bool profile_only = (profile_info || !save_profile_path.empty()) && model_path.empty();
-    if (profile_only ? profile_path.empty() : (model_path.empty() || (!list_plates && out_path.empty()))) {
+    if (profile_only ? profile_path.empty() : (model_path.empty() || (!list_plates && !list_objects && out_path.empty()))) {
         usage(std::cerr);
         return 2;
     }
@@ -208,6 +216,17 @@ int main(int argc, char **argv)
             std::cerr << "pslice: " << error << "\n";
             return 2;
         }
+    }
+    if (center && !engine.center_on_bed()) {
+        std::cerr << "pslice: --center needs a profile and an object on the plate\n";
+        return 2;
+    }
+    if (list_objects) {
+        for (const auto &o : engine.objects())
+            std::cout << o.name << "\t" << o.size_x << " x " << o.size_y << " x " << o.size_z << " mm\t" << o.parts
+                      << " part(s)\t" << o.negative_volumes << " negative\t" << o.instances << " instance(s)\t"
+                      << (o.fits ? "fits" : "does not fit") << "\n";
+        return 0;
     }
 
     if (timing)

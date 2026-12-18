@@ -354,6 +354,106 @@ ProfileInfo describe_profile(const DynamicPrintConfig &config, const std::string
     return info;
 }
 
+// ---- v1 scope ---------------------------------------------------------------
+//
+// PocketSlicer slices every object with one profile and one filament
+// (docs/PLAN.md, v1 scope). A loaded model is reduced to that, and each thing
+// dropped is named in a notice, so nothing changes silently.
+
+bool has_settings_besides_extruder(const ModelConfig &config)
+{
+    for (const std::string &key : config.keys())
+        if (key != "extruder")
+            return true;
+    return false;
+}
+
+bool uses_another_filament(const ModelConfig &config) { return config.has("extruder") && config.opt_int("extruder") > 1; }
+
+std::string join_names(const std::vector<std::string> &names)
+{
+    std::string out;
+    for (size_t i = 0; i < names.size() && i < 3; ++i)
+        out += (i ? ", \"" : "\"") + names[i] + "\"";
+    if (names.size() > 3)
+        out += " and " + std::to_string(names.size() - 3) + " more";
+    return out;
+}
+
+std::string count_of(int n, const char *one, const char *many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
+
+void reduce_to_v1_scope(Model &model, std::vector<DynamicPrintConfig> &plate_configs, std::vector<Message> &notices)
+{
+    int                      modifiers = 0, support_volumes = 0, painted_supports = 0, repaired = 0;
+    bool                     layer_changes = false, multi_colour = false;
+    std::vector<std::string> with_settings;
+    for (ModelObject *object : model.objects) {
+        bool settings = has_settings_besides_extruder(object->config);
+        multi_colour |= uses_another_filament(object->config);
+        object->config.reset();
+        if (!object->layer_config_ranges.empty() || !object->layer_height_profile.empty()) {
+            layer_changes = true;
+            object->layer_config_ranges.clear();
+            object->layer_height_profile.clear();
+        }
+        for (size_t i = object->volumes.size(); i-- > 0;) {
+            ModelVolume *volume = object->volumes[i];
+            if (volume->is_modifier() || volume->is_precise_seam() || volume->is_support_modifier()) {
+                ++(volume->is_support_modifier() ? support_volumes : modifiers);
+                object->delete_volume(i);
+                continue;
+            }
+            settings |= has_settings_besides_extruder(volume->config);
+            multi_colour |= uses_another_filament(volume->config) || volume->is_mm_painted();
+            volume->config.reset();
+            if (volume->is_fdm_support_painted()) {
+                ++painted_supports;
+                volume->supported_facets.reset();
+            }
+            if (volume->is_mm_painted())
+                volume->mmu_segmentation_facets.reset();
+        }
+        if (settings)
+            with_settings.push_back(object->name);
+        if (object->get_repaired_errors_count() > 0)
+            ++repaired;
+    }
+    // A project's plates also record how filaments map to extruders; with one
+    // filament and extruder that is no setting (full_config() maps everything to 1).
+    static const std::unordered_set<std::string> filament_mapping = {
+        "filament_map_mode", "filament_map", "filament_volume_map", "enable_filament_dynamic_map",
+        "has_filament_switcher", "imex_head_filament_map", "imex_parallel_mode"};
+    int plates_with_settings = 0;
+    for (DynamicPrintConfig &config : plate_configs) {
+        for (const std::string &key : config.keys())
+            if (!filament_mapping.count(key)) {
+                ++plates_with_settings;
+                break;
+            }
+        config.clear();
+    }
+
+    const std::string one_profile = ": PocketSlicer slices everything with one profile";
+    if (modifiers > 0)
+        notices.push_back(make_message(Severity::Warning, count_of(modifiers, "modifier", "modifiers") + " ignored" + one_profile));
+    if (support_volumes > 0)
+        notices.push_back(make_message(Severity::Warning, count_of(support_volumes, "support enforcer or blocker", "support enforcers and blockers") +
+                                                              " ignored: supports follow the profile's settings"));
+    if (painted_supports > 0)
+        notices.push_back(make_message(Severity::Warning, "Painted supports on " + count_of(painted_supports, "part", "parts") +
+                                                              " ignored: supports follow the profile's settings"));
+    if (!with_settings.empty())
+        notices.push_back(make_message(Severity::Warning, "Own settings of " + join_names(with_settings) + " ignored" + one_profile));
+    if (plates_with_settings > 0)
+        notices.push_back(make_message(Severity::Warning, "Plate settings ignored" + one_profile));
+    if (layer_changes)
+        notices.push_back(make_message(Severity::Warning, "Variable layer height and height range changes ignored" + one_profile));
+    if (multi_colour)
+        notices.push_back(make_message(Severity::Warning, "This is a multi-colour model: it prints in one filament"));
+    if (repaired > 0)
+        notices.push_back(make_message(Severity::Info, "Mesh errors were repaired in " + count_of(repaired, "object", "objects")));
+}
+
 // Number of distinct layer heights printed, across all objects and supports.
 int count_layers(const Print &print)
 {
@@ -481,6 +581,22 @@ struct Engine::Impl
                 if (on_plate[p])
                     ++plates[p].object_count;
         }
+    }
+
+    // Whether an instance of `object` has its centre on the selected plate's bed.
+    // With one plate, or without a profile (no bed size), every object is on it.
+    bool on_selected_plate(const ModelObject &object) const
+    {
+        if (plates.size() <= 1 || !base_profile())
+            return true;
+        const DynamicPrintConfig config = full_config();
+        BoundingBoxf             bed(config.option<ConfigOptionPoints>("printable_area")->values);
+        const Vec2d              origin = plate_origin(config, selected).head<2>();
+        const BoundingBoxf       area(bed.min + origin, bed.max + origin);
+        for (size_t i = 0; i < object.instances.size(); ++i)
+            if (area.contains(object.instance_bounding_box(i).center().head<2>()))
+                return true;
+        return false;
     }
 
     // Like the desktop app, an STL, or a 3MF that carries no project settings
@@ -618,6 +734,7 @@ LoadResult Engine::load_model(const std::string &path)
             d.plate_configs.push_back(pd->config);
         }
     }
+    reduce_to_v1_scope(d.model, d.plate_configs, result.notices);
     d.place_stl_on_bed();
     d.refresh_plate_counts();
     result.ok = true;
@@ -627,6 +744,75 @@ LoadResult Engine::load_model(const std::string &path)
 bool Engine::has_model() const { return m_impl->model_loaded; }
 
 std::vector<Plate> Engine::plates() const { return m_impl->plates; }
+
+std::vector<ObjectInfo> Engine::objects() const
+{
+    Impl                   &d = *m_impl;
+    std::vector<ObjectInfo> out;
+    if (!d.model_loaded)
+        return out;
+    const bool         profile = d.base_profile() != nullptr;
+    DynamicPrintConfig config;
+    if (profile) {
+        config = d.full_config();
+        d.model.update_print_volume_state(d.build_volume(config, d.plate_origin(config, d.selected)));
+    }
+    for (const ModelObject *object : d.model.objects) {
+        if (!d.on_selected_plate(*object))
+            continue;
+        ObjectInfo info;
+        info.name      = object->name;
+        info.instances = int(object->instances.size());
+        BoundingBoxf3 box;
+        bool          fits = profile && !object->instances.empty();
+        for (size_t i = 0; i < object->instances.size(); ++i) {
+            box.merge(object->instance_bounding_box(i));
+            if (object->instances[i]->print_volume_state != ModelInstancePVS_Inside)
+                fits = false;
+        }
+        const Vec3d size = box.defined ? box.size() : Vec3d::Zero();
+        info.size_x = size.x();
+        info.size_y = size.y();
+        info.size_z = size.z();
+        for (const ModelVolume *volume : object->volumes) {
+            if (volume->is_model_part())
+                ++info.parts;
+            else if (volume->is_negative_volume())
+                ++info.negative_volumes;
+        }
+        info.fits = fits;
+        out.push_back(info);
+    }
+    return out;
+}
+
+bool Engine::center_on_bed()
+{
+    Impl &d = *m_impl;
+    if (!d.model_loaded || !d.base_profile())
+        return false;
+    const DynamicPrintConfig config = d.full_config();
+    BoundingBoxf             bed(config.option<ConfigOptionPoints>("printable_area")->values);
+    const Vec2d              target = bed.center() + d.plate_origin(config, d.selected).head<2>();
+    BoundingBoxf3            box;
+    std::vector<ModelObject *> on_plate;
+    for (ModelObject *object : d.model.objects)
+        if (d.on_selected_plate(*object)) {
+            on_plate.push_back(object);
+            for (size_t i = 0; i < object->instances.size(); ++i)
+                box.merge(object->instance_bounding_box(i));
+        }
+    if (on_plate.empty() || !box.defined)
+        return false;
+    const Vec2d shift = target - box.center().head<2>();
+    for (ModelObject *object : on_plate) {
+        for (ModelInstance *instance : object->instances)
+            instance->set_offset(instance->get_offset() + Vec3d(shift.x(), shift.y(), 0.));
+        object->invalidate_bounding_box();
+        object->ensure_on_bed();
+    }
+    return true;
+}
 
 bool Engine::select_plate(int index)
 {
@@ -945,6 +1131,16 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
         if (print.canceled()) {
             result.canceled = true;
             result.error    = "Canceled";
+            return result;
+        }
+        // Desktop refuses G-code whose paths leave the bed (GCodeViewer's
+        // "toolpath outside"), which catches a skirt, brim or support that does
+        // not fit although the objects do. The processor's moves keep the
+        // plate's place in the project (the G-code file itself does not).
+        const DynamicPrintConfig config = d.full_config();
+        if (!d.build_volume(config, d.plate_origin(config, d.selected)).all_paths_inside(gcode_result, BoundingBoxf3())) {
+            result.error = "The print goes outside the printable area (check the skirt, brim and supports)";
+            result.warnings.push_back(make_message(Severity::Error, result.error));
             return result;
         }
         const PrintStatistics &stats = print.print_statistics();

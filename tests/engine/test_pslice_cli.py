@@ -16,6 +16,9 @@ CUBE = CORPUS / "generated" / "cube_20mm.stl"
 OVERSIZED = CORPUS / "generated" / "oversized_300mm.stl"
 PROJECT = CORPUS / "orca" / "ender3pro_profile.3mf"
 ORCA_GCODE = CORPUS / "orca" / "orca_sliced.gcode"
+TWO_PLATES = CORPUS / "generated" / "project_two_plates.3mf"
+PARTS = CORPUS / "generated" / "project_parts_and_modifiers.3mf"
+EDGE = CORPUS / "generated" / "project_at_bed_edge.3mf"
 PSLICE = os.environ.get("PSLICE")
 
 
@@ -50,6 +53,7 @@ class PsliceCliTests(unittest.TestCase):
             ("--profile", PROJECT, "--set", "no_such_key=1", CUBE, "-o", self.out),
             ("--profile-info",),                              # nothing to describe
             ("--save-profile", self.out),                     # no profile to save
+            ("--objects",),                                   # no model
         ]
         for args in cases:
             with self.subTest(args=args):
@@ -60,6 +64,32 @@ class PsliceCliTests(unittest.TestCase):
         proc = self.run_pslice("--list-plates", PROJECT)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertRegex(proc.stdout, r"^1\t1 object\(s\)\t")
+
+    def test_list_plates_of_a_two_plate_project(self):
+        proc = self.run_pslice("--list-plates", TWO_PLATES)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines(), ["1\t2 object(s)\tCubes", "2\t1 object(s)\tCylinder"])
+
+    def test_objects_of_each_plate(self):
+        proc = self.run_pslice("--profile", PROJECT, "--plate", "2", "--objects", TWO_PLATES)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines(), ["cylinder\t30 x 30 x 30 mm\t1 part(s)\t0 negative\t1 instance(s)\tfits"])
+
+    def test_scope_notices_are_printed(self):
+        proc = self.run_pslice("--profile", PROJECT, "--objects", PARTS)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("warning: 1 modifier ignored", proc.stderr)
+        self.assertIn("multi-colour", proc.stderr)
+        self.assertIn("block\t40 x 30 x 20 mm\t2 part(s)\t1 negative", proc.stdout)
+
+    def test_center_fixes_a_skirt_off_the_bed(self):
+        proc = self.run_pslice("--quiet", "--profile", PROJECT, EDGE, "-o", self.out)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("outside the printable area", proc.stderr)
+        self.assertFalse(self.out.exists())
+        proc = self.run_pslice("--quiet", "--profile", PROJECT, "--center", EDGE, "-o", self.out)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(self.out.exists())
 
     def test_slices_cube_with_override(self):
         proc = self.run_pslice("--quiet", "--profile", PROJECT, "--set", "layer_height=0.25",

@@ -49,6 +49,17 @@ struct Plate
     int         object_count = 0; // objects whose centre is on this plate's bed
 };
 
+// One object of the selected plate, after any model tools.
+struct ObjectInfo
+{
+    std::string name;
+    double      size_x = 0., size_y = 0., size_z = 0.; // mm, of the placed object (all its instances)
+    int         instances = 1;
+    int         parts = 0;            // model parts
+    int         negative_volumes = 0; // kept: they cut the parts
+    bool        fits = false;         // inside the printable area (object only; skirt and brim are checked when slicing)
+};
+
 struct LoadResult
 {
     bool                 ok = false;
@@ -107,9 +118,22 @@ public:
     // the previous model). An STL, or a 3MF without project settings (e.g. from
     // PrusaSlicer), is centred on the bed of the current profile (or when the
     // profile arrives), as desktop does. A project 3MF keeps its placement.
+    //
+    // v1 slices every object with one profile and one filament, so the load
+    // drops, each with a notice: modifiers, support enforcers and blockers
+    // (also painted), per-object, per-part and per-plate settings, height
+    // range and variable layer height changes, and colour painting. Model parts
+    // and negative volumes are kept. Repaired mesh errors are noticed too.
     LoadResult load_model(const std::string &path);
     bool       has_model() const;
     std::vector<Plate> plates() const;
+    // Objects on the selected plate, with their size and fit. Needs a profile
+    // for the fit (without one, fits is false).
+    std::vector<ObjectInfo> objects() const;
+    // Moves the selected plate's objects together so their middle is the
+    // middle of its bed, and drops them onto it. Relative placement is kept.
+    // Returns false when there is no model, profile or object on the plate.
+    bool center_on_bed();
     // Chooses the plate slice_to_file() slices. Returns false for a bad index.
     bool select_plate(int index);
     int  selected_plate() const;
@@ -146,6 +170,8 @@ public:
 
     // Slices the selected plate and writes G-code to `gcode_path`. When the result
     // is not ok (error or cancel), no file is left at `gcode_path`, not even an older one.
+    // Like desktop, a print whose paths (skirt and brim included) leave the
+    // printable area fails.
     SliceResult slice_to_file(const std::string &gcode_path, ProgressFn progress = nullptr);
 
     // Asks a running slice_to_file() to stop. Safe from any thread; no effect
