@@ -128,4 +128,20 @@ class ModelFilesTest {
         assertArrayEquals(data.copyOf(ModelFiles.HEADER_BYTES), ModelFiles.readHeader(trickle))
         assertArrayEquals(byteArrayOf(1, 2), ModelFiles.readHeader(ByteArrayInputStream(byteArrayOf(1, 2))))
     }
+
+    @Test
+    fun pickerTypesMatchTheManifest() {
+        // "Open with" and the share sheet (manifest) take the same types the picker shows.
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        val filters = Regex("<intent-filter>(.*?)</intent-filter>", RegexOption.DOT_MATCHES_ALL).findAll(manifest)
+            .map { it.groupValues[1] }.filter { "android:mimeType" in it }.toList()
+        assertEquals(2, filters.size)
+        for (filter in filters) {
+            val types = Regex("android:mimeType=\"([^\"]+)\"").findAll(filter).map { it.groupValues[1] }.toSet()
+            assertEquals(ModelFiles.PICKER_MIME_TYPES.toSet(), types)
+        }
+        // Images, documents and the like are not offered.
+        assertFalse("*/*" in ModelFiles.PICKER_MIME_TYPES)
+        assertFalse(ModelFiles.PICKER_MIME_TYPES.any { it.startsWith("image/") || it.startsWith("text/") })
+    }
 }
