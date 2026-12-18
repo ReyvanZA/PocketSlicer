@@ -270,7 +270,10 @@ class SliceController(
                 if (st.model != model) return@update st.copy(inspecting = false)
                 st.copy(
                     inspecting = false,
-                    inspection = inspection.takeIf { it.ok } ?: st.inspection,
+                    // A failed description keeps the last one for the screen, but its
+                    // fit factor was for other choices: Scale to fit must not use it.
+                    inspection = inspection.takeIf { it.ok }
+                        ?: st.inspection?.let { it.copy(info = it.info.copy(fitScale = 0.0)) },
                     // The engine falls back to the first plate when the choice no longer exists.
                     plate = if (inspection.ok) inspection.info.selected else st.plate,
                     notices = when {

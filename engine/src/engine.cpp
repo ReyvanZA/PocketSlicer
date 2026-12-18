@@ -567,50 +567,59 @@ struct Engine::Impl
                            config.opt_float("printable_height"), extruder_areas, extruder_heights);
     }
 
-    // Counts each plate's objects from positions, as the desktop does. Needs a
-    // bed size, so without a profile the 3MF's own lists are kept.
+    // Plate of each copy (per object, per instance; -1: on none), decided from
+    // the positions the file gave, so that model tools that move copies (scale,
+    // centre) never move them to another plate. Empty until a bed size is known.
+    std::vector<std::vector<int>> copy_plates;
+
+    // Counts each plate's objects from positions, as the desktop does, and
+    // decides each copy's plate. Needs a bed size, so without a profile the
+    // 3MF's own lists are kept. Once decided, the copies' plates stay until the
+    // next model load (a later profile with another bed only recounts).
     void refresh_plate_counts()
     {
         if (!model_loaded || !base_profile())
             return;
-        const DynamicPrintConfig config = full_config();
-        BoundingBoxf             bed(config.option<ConfigOptionPoints>("printable_area")->values);
-        for (Plate &plate : plates)
-            plate.object_count = 0;
-        for (const ModelObject *object : model.objects) {
-            std::vector<bool> on_plate(plates.size(), false);
-            for (size_t i = 0; i < object->instances.size(); ++i) {
-                const Vec2d centre = object->instance_bounding_box(i).center().head<2>();
-                for (size_t p = 0; p < plates.size(); ++p) {
-                    const Vec2d origin = plate_origin(config, int(p)).head<2>();
-                    BoundingBoxf area(bed.min + origin, bed.max + origin);
-                    if (area.contains(centre))
-                        on_plate[p] = true;
-                }
-            }
-            for (size_t p = 0; p < plates.size(); ++p)
-                if (on_plate[p])
-                    ++plates[p].object_count;
-        }
-    }
-
-    // Whether an instance of `object` has its centre on the selected plate's bed.
-    // With one plate, or without a profile (no bed size), every object is on it.
-    // The instances of `object` whose centre is on the selected plate's bed
-    // (all of them when there is one plate or no profile to place the plates).
-    std::vector<size_t> instances_on_selected_plate(const ModelObject &object) const
-    {
-        std::vector<size_t> out;
-        const bool          all = plates.size() <= 1 || !base_profile();
-        BoundingBoxf        area;
-        if (!all) {
+        if (copy_plates.size() != model.objects.size()) {
             const DynamicPrintConfig config = full_config();
             BoundingBoxf             bed(config.option<ConfigOptionPoints>("printable_area")->values);
-            const Vec2d              origin = plate_origin(config, selected).head<2>();
-            area = BoundingBoxf(bed.min + origin, bed.max + origin);
+            copy_plates.clear();
+            for (const ModelObject *object : model.objects) {
+                std::vector<int> of_object(object->instances.size(), -1);
+                for (size_t i = 0; i < object->instances.size(); ++i) {
+                    const Vec2d centre = object->instance_bounding_box(i).center().head<2>();
+                    for (size_t p = 0; p < plates.size() && of_object[i] < 0; ++p) {
+                        const Vec2d origin = plate_origin(config, int(p)).head<2>();
+                        if (BoundingBoxf(bed.min + origin, bed.max + origin).contains(centre))
+                            of_object[i] = int(p);
+                    }
+                }
+                copy_plates.push_back(std::move(of_object));
+            }
         }
-        for (size_t i = 0; i < object.instances.size(); ++i)
-            if (all || area.contains(object.instance_bounding_box(i).center().head<2>()))
+        for (Plate &plate : plates)
+            plate.object_count = 0;
+        for (const std::vector<int> &of_object : copy_plates)
+            for (size_t p = 0; p < plates.size(); ++p)
+                if (std::find(of_object.begin(), of_object.end(), int(p)) != of_object.end())
+                    ++plates[p].object_count;
+    }
+
+    // The copies of `object` on the selected plate (see copy_plates); all of
+    // them when there is one plate or no profile to place the plates.
+    std::vector<size_t> instances_on_selected_plate(const ModelObject &object) const
+    {
+        const auto index = std::find(model.objects.begin(), model.objects.end(), &object) - model.objects.begin();
+        return instances_on_selected_plate(size_t(index), object.instances.size());
+    }
+
+    // The same by the object's index, for a copy of the model (the slice's).
+    std::vector<size_t> instances_on_selected_plate(size_t index, size_t instance_count) const
+    {
+        std::vector<size_t> out;
+        const bool all = plates.size() <= 1 || index >= copy_plates.size() || copy_plates[index].size() != instance_count;
+        for (size_t i = 0; i < instance_count; ++i)
+            if (all || copy_plates[index][i] == selected)
                 out.push_back(i);
         return out;
     }
@@ -641,6 +650,7 @@ struct Engine::Impl
         embedded_profile.reset();
         embedded_info = ProfileInfo();
         plates.clear();
+        copy_plates.clear();
         plate_configs.clear();
         selected = 0;
     }
@@ -806,39 +816,6 @@ std::vector<ObjectInfo> Engine::objects() const
     return out;
 }
 
-bool Engine::center_on_bed()
-{
-    Impl &d = *m_impl;
-    if (!d.model_loaded || !d.base_profile())
-        return false;
-    const DynamicPrintConfig config = d.full_config();
-    BoundingBoxf             bed(config.option<ConfigOptionPoints>("printable_area")->values);
-    const Vec2d              target = bed.center() + d.plate_origin(config, d.selected).head<2>();
-    BoundingBoxf3            box;
-    // Only this plate's copies move: an object can have copies on other plates.
-    std::vector<std::pair<ModelObject *, std::vector<size_t>>> on_plate;
-    for (ModelObject *object : d.model.objects) {
-        std::vector<size_t> here = d.instances_on_selected_plate(*object);
-        if (here.empty())
-            continue;
-        for (size_t i : here)
-            box.merge(object->instance_bounding_box(i));
-        on_plate.emplace_back(object, std::move(here));
-    }
-    if (on_plate.empty() || !box.defined)
-        return false;
-    const Vec2d shift = target - box.center().head<2>();
-    for (auto &[object, here] : on_plate) {
-        for (size_t i : here) {
-            ModelInstance *instance = object->instances[i];
-            instance->set_offset(instance->get_offset() + Vec3d(shift.x(), shift.y(), 0.));
-        }
-        object->invalidate_bounding_box();
-        object->ensure_on_bed();
-    }
-    return true;
-}
-
 namespace {
 
 // Applies `linear` (rotation and/or scale, in bed coordinates) to an
@@ -853,6 +830,19 @@ void transform_instance(ModelInstance &instance, const Transform3d &linear)
     next.translate(offset);
     next = next * linear * local;
     instance.set_transformation(Geometry::Transformation(next));
+}
+
+// Applies `linear` to copy `i` of `object`, then moves the copy so the middle
+// of its box is at `middle` (XY) and its bottom on the bed. Only that copy
+// moves: the object's copies on other plates keep their places and heights.
+void transform_copy(ModelObject &object, size_t i, const Transform3d &linear, const Vec2d &middle)
+{
+    ModelInstance &instance = *object.instances[i];
+    transform_instance(instance, linear);
+    object.invalidate_bounding_box();
+    const BoundingBoxf3 box = object.instance_bounding_box(i);
+    instance.set_offset(instance.get_offset() + Vec3d(middle.x() - box.center().x(), middle.y() - box.center().y(), -box.min.z()));
+    object.invalidate_bounding_box();
 }
 
 // The outward normal of the largest flat face of `mesh`'s convex hull: the
@@ -893,6 +883,34 @@ Vec3d largest_hull_face_normal(const TriangleMesh &mesh)
 
 } // namespace
 
+bool Engine::center_on_bed()
+{
+    Impl &d = *m_impl;
+    if (!d.model_loaded || !d.base_profile())
+        return false;
+    const DynamicPrintConfig config = d.full_config();
+    BoundingBoxf             bed(config.option<ConfigOptionPoints>("printable_area")->values);
+    const Vec2d              target = bed.center() + d.plate_origin(config, d.selected).head<2>();
+    BoundingBoxf3            box;
+    // Only this plate's copies move: an object can have copies on other plates.
+    std::vector<std::pair<ModelObject *, std::vector<size_t>>> on_plate;
+    for (ModelObject *object : d.model.objects) {
+        std::vector<size_t> here = d.instances_on_selected_plate(*object);
+        if (here.empty())
+            continue;
+        for (size_t i : here)
+            box.merge(object->instance_bounding_box(i));
+        on_plate.emplace_back(object, std::move(here));
+    }
+    if (on_plate.empty() || !box.defined)
+        return false;
+    const Vec2d shift = target - box.center().head<2>();
+    for (auto &[object, here] : on_plate)
+        for (size_t i : here)
+            transform_copy(*object, i, Transform3d::Identity(), object->instance_bounding_box(i).center().head<2>() + shift);
+    return true;
+}
+
 int Engine::lay_flat()
 {
     Impl &d = *m_impl;
@@ -908,17 +926,15 @@ int Engine::lay_flat()
         if (face == Vec3d::Zero())
             continue;
         for (size_t i : here) {
-            ModelInstance &instance = *object->instances[i];
-            const Vec3d    down     = (instance.get_matrix().linear() * face).normalized();
+            const Vec3d down = (object->instances[i]->get_matrix().linear() * face).normalized();
             if (down.z() < -0.99999)
                 continue; // already resting on that face
-            const Eigen::Quaterniond q = Eigen::Quaterniond::FromTwoVectors(down, -Vec3d::UnitZ());
-            Transform3d              rotation(q);
-            transform_instance(instance, rotation);
+            // Turned in place: the copy's middle stays where it was.
+            const Vec2d       middle = object->instance_bounding_box(i).center().head<2>();
+            const Transform3d rotation(Eigen::Quaterniond::FromTwoVectors(down, -Vec3d::UnitZ()));
+            transform_copy(*object, i, rotation, middle);
             ++turned;
         }
-        object->invalidate_bounding_box();
-        object->ensure_on_bed();
     }
     return turned;
 }
@@ -928,27 +944,28 @@ bool Engine::scale(double factor)
     Impl &d = *m_impl;
     if (!d.model_loaded || !std::isfinite(factor) || factor < MIN_SCALE || factor > MAX_SCALE)
         return false;
-    bool any = false;
+    // The plate scales as one group about its middle, like a desktop selection:
+    // the gaps between objects scale too, so fit_scale() of the whole plate holds.
+    std::vector<std::pair<ModelObject *, std::vector<size_t>>> on_plate;
+    BoundingBoxf3                                              plate_box;
     for (ModelObject *object : d.model.objects) {
-        const std::vector<size_t> here = d.instances_on_selected_plate(*object);
-        if (here.empty())
-            continue;
-        Transform3d scaling = Transform3d::Identity();
-        scaling.scale(factor);
-        for (size_t i : here) {
-            // About the copy's middle, not its origin (an STL's may be a corner).
-            const Vec3d before = object->instance_bounding_box(i).center();
-            transform_instance(*object->instances[i], scaling);
-            object->invalidate_bounding_box();
-            const Vec3d after = object->instance_bounding_box(i).center();
-            ModelInstance &instance = *object->instances[i];
-            instance.set_offset(instance.get_offset() + Vec3d(before.x() - after.x(), before.y() - after.y(), 0.));
-        }
-        object->invalidate_bounding_box();
-        object->ensure_on_bed();
-        any = true;
+        std::vector<size_t> here = d.instances_on_selected_plate(*object);
+        for (size_t i : here)
+            plate_box.merge(object->instance_bounding_box(i));
+        if (!here.empty())
+            on_plate.emplace_back(object, std::move(here));
     }
-    return any;
+    if (on_plate.empty())
+        return false;
+    const Vec2d plate_middle = plate_box.center().head<2>();
+    Transform3d scaling      = Transform3d::Identity();
+    scaling.scale(factor);
+    for (auto &[object, here] : on_plate)
+        for (size_t i : here) {
+            const Vec2d middle = object->instance_bounding_box(i).center().head<2>();
+            transform_copy(*object, i, scaling, plate_middle + factor * (middle - plate_middle));
+        }
+    return true;
 }
 
 double Engine::fit_scale() const
@@ -1185,17 +1202,25 @@ std::optional<std::string> Engine::Impl::prepare_print(Print &print, Model &mode
     model.update_print_volume_state(volume);
 
     int inside = 0;
-    for (const ModelObject *object : model.objects)
-        for (const ModelInstance *instance : object->instances) {
+    for (size_t o = 0; o < model.objects.size(); ++o) {
+        const ModelObject *object = model.objects[o];
+        // A copy of this plate that the model tools pushed off the bed must not
+        // be left out without a word. `model` may be a copy of d.model: by index.
+        const std::vector<size_t> mine = d.instances_on_selected_plate(o, object->instances.size());
+        for (size_t i = 0; i < object->instances.size(); ++i) {
+            const ModelInstance *instance = object->instances[i];
             if (!instance->printable)
                 continue;
-            if (instance->print_volume_state == ModelInstancePVS_Partly_Outside) {
+            const bool here = std::find(mine.begin(), mine.end(), i) != mine.end();
+            if (instance->print_volume_state == ModelInstancePVS_Partly_Outside ||
+                (here && d.copy_plates.size() == model.objects.size() && instance->print_volume_state != ModelInstancePVS_Inside)) {
                 messages.push_back(make_message(Severity::Error, "\"" + object->name + "\" is partly outside the printable area"));
                 return messages.back().text;
             }
             if (instance->print_volume_state == ModelInstancePVS_Inside)
                 ++inside;
         }
+    }
     if (inside == 0) {
         messages.push_back(make_message(Severity::Error, "No object on this plate fits inside the printable area"));
         return messages.back().text;

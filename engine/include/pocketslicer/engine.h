@@ -138,11 +138,13 @@ public:
     bool center_on_bed();
     // Turns each object of the selected plate so that the largest flat face of
     // its convex hull lies on the bed, as the desktop's "Lay on face" does for
-    // the face it suggests. Places stay; objects are dropped onto the bed.
+    // the face it suggests. Each copy turns in place (its middle stays) and is
+    // dropped onto the bed; copies on other plates do not change.
     // Returns how many copies were turned (0: all already lay flat).
     int lay_flat();
-    // Scales the selected plate's objects by `factor` (1 = unchanged), each
-    // copy about its own middle, and drops them onto the bed. False for a factor
+    // Scales the selected plate's objects by `factor` (1 = unchanged) as one
+    // group about the plate's middle (the gaps between them scale too), and
+    // drops them onto the bed. Copies on other plates do not change. False for a factor
     // outside [MIN_SCALE, MAX_SCALE] or when there is nothing to scale.
     bool scale(double factor);
     static constexpr double MIN_SCALE = 0.001;

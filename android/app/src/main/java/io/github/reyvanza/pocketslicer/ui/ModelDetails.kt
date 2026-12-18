@@ -32,8 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -181,6 +183,8 @@ private fun SizeTools(
 ) {
     val fit = state.inspection?.info?.fitScale ?: 0.0
     var text by remember(state.scale) { mutableStateOf(Format.percent(state.scale)) }
+    var editing by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.scale), modifier = Modifier.weight(1f))
         OutlinedTextField(
@@ -191,8 +195,19 @@ private fun SizeTools(
             suffix = { Text("%") },
             isError = Format.parsePercent(text) == null,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { Format.parsePercent(text)?.let(onScale) }),
-            modifier = Modifier.width(140.dp).testTag("scale"),
+            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+            // Applied when the field is left (Done, another control, Slice), so
+            // what it shows is what is sliced; an invalid entry goes back.
+            modifier = Modifier.width(140.dp).testTag("scale").onFocusChanged { f ->
+                if (f.isFocused) {
+                    editing = true
+                } else if (editing) {
+                    editing = false
+                    val typed = Format.parsePercent(text)
+                    if (typed != null) onScale(typed)
+                    text = Format.percent(typed ?: state.scale)
+                }
+            },
         )
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ fun SliceScreen(
     val state by controller.state.collectAsStateWithLifecycle()
     val profileState by profiles.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val focusManager = LocalFocusManager.current
     LaunchedEffect(state.message) {
         state.message?.let {
             snackbar.showSnackbar(it)
@@ -116,7 +118,15 @@ fun SliceScreen(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onOpen, enabled = !busy) { Text(stringResource(R.string.open_model)) }
-                    Button(onClick = onSlice, enabled = !busy && state.model != null, modifier = Modifier.testTag("slice")) {
+                    Button(
+                        onClick = {
+                            // A scale still being typed is applied first (on leaving the field).
+                            focusManager.clearFocus()
+                            onSlice()
+                        },
+                        enabled = !busy && state.model != null,
+                        modifier = Modifier.testTag("slice"),
+                    ) {
                         Text(stringResource(R.string.slice))
                     }
                 }

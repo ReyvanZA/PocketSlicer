@@ -883,6 +883,10 @@ TEST_CASE("lay flat turns a tilted cylinder onto its round face")
     INFO(s.error);
     REQUIRE(s.ok);
     CHECK(s.layer_count == 200); // 40 mm at 0.2 mm
+    // Turned in place: still in the middle of the bed, where the STL was put.
+    Extents e = extrusion_extents(out.str());
+    CHECK(std::abs((e.min_x + e.max_x) / 2 - 110) < 0.5);
+    CHECK(std::abs((e.min_y + e.max_y) / 2 - 110) < 0.5);
 }
 
 TEST_CASE("lay flat leaves a cube that already lies flat alone")
@@ -951,10 +955,39 @@ TEST_CASE("model tools change only the selected plate")
     Engine engine;
     REQUIRE(engine.load_profile(PROJECT).ok);
     REQUIRE(engine.load_model(COPIES_3MF).ok);
-    REQUIRE(engine.scale(2.));
-    CHECK(std::abs(engine.objects()[0].size_x - 40.) < 0.01);
+    REQUIRE(engine.scale(0.5));
+    CHECK(std::abs(engine.objects()[0].size_x - 10.) < 0.01);
+    // This copy is dropped onto the bed on its own: the other copy, still
+    // 20 mm and on the bed, does not keep it floating.
+    TempFile out("half_copy.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    CHECK(s.layer_count == 50);
     REQUIRE(engine.select_plate(1));
     CHECK(std::abs(engine.objects()[0].size_x - 20.) < 0.01);
+}
+
+TEST_CASE("a plate scales as one group, so scale to fit holds for several objects")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(TWO_PLATES).ok);
+    // The profile prints object by object, which refuses objects taller than
+    // the extruder clearance; layer by layer has no such limit.
+    REQUIRE(engine.set_option("print_sequence", "by layer"));
+    REQUIRE(engine.scale(3.)); // 140 mm across becomes 420
+    const double factor = engine.fit_scale();
+    REQUIRE(factor > 0.);
+    REQUIRE(engine.scale(factor));
+    REQUIRE(engine.center_on_bed());
+    for (const auto &o : engine.objects())
+        CHECK(o.fits);
+    CHECK(std::abs(engine.fit_scale() - 1.) < 1e-6);
+    TempFile out("group_fit.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    CHECK(s.ok);
 }
 
 TEST_CASE("the bridge applies lay flat, scale and centring in order")
@@ -969,4 +1002,18 @@ TEST_CASE("the bridge applies lay flat, scale and centring in order")
     CHECK(std::abs(o.size_x - 15.) < 0.01);
     CHECK(bridge::place_model(engine, 0, false, -1., false) == "{\"ok\":false,\"error\":\"Cannot scale by -100%\"}");
     CHECK(bridge::model_info(engine).find("\"fitScale\":") != std::string::npos);
+}
+
+TEST_CASE("a copy scaled off the bed is reported, not left out")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(TWO_PLATES).ok);
+    REQUIRE(engine.set_option("print_sequence", "by layer"));
+    REQUIRE(engine.scale(3.)); // cube A's middle lands left of the bed
+    REQUIRE(engine.objects().size() == 2); // still this plate's
+    TempFile out("scaled_off.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    CHECK_FALSE(s.ok);
+    CHECK(s.error.find("outside the printable area") != std::string::npos);
 }

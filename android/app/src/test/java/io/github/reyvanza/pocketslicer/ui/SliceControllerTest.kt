@@ -517,7 +517,8 @@ class SliceControllerTest {
         client.inspection = { _, _ -> ModelInspection(false, "The slicing engine stopped unexpectedly. Please try again.") }
         c.setCenterOnBed(true)
         advanceUntilIdle()
-        assertEquals(described, c.state.value.inspection)
+        // The last description stays on screen, without its stale fit factor.
+        assertEquals(described!!.copy(info = described.info.copy(fitScale = 0.0)), c.state.value.inspection)
         val error = c.state.value.notices.single()
         assertEquals(EngineMessage.Severity.ERROR, error.severity)
         assertTrue(error.text.startsWith("The slicing engine stopped"))
@@ -617,6 +618,22 @@ class SliceControllerTest {
         c.scaleBy(0.1)
         c.scaleBy(10.0)
         assertEquals(1.0, c.state.value.scale, 0.0)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun aFailedInspectionDisablesScaleToFit() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        val default = client.inspection
+        client.inspection = { _, _ -> ModelInspection(false, "engine stopped") }
+        c.scaleBy(25.4)
+        advanceUntilIdle()
+        assertEquals(0.0, c.state.value.inspection!!.info.fitScale, 0.0)
+        c.scaleToFit() // the old factor was for 100 %, not 2540 %
+        assertEquals(25.4, c.state.value.scale, 0.0)
+        client.inspection = default
         advanceUntilIdle()
     }
 }
