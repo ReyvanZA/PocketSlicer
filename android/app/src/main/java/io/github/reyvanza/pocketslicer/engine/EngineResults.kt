@@ -39,6 +39,19 @@ data class ModelInfo(
     val plates: List<PlateInfo> = emptyList(),
     val selected: Int = 0,
     val objects: List<ObjectSummary> = emptyList(),
+    /** Scale factor at which the plate's objects would fit the bed (relative to now); 0 = unknown. */
+    val fitScale: Double = 0.0,
+)
+
+/**
+ * Where and how the model is printed: the plate, then the model tools in this
+ * order: lay flat, uniform scale (1 = unchanged), centre on the bed.
+ */
+data class Placement(
+    val plate: Int = 0,
+    val layFlat: Boolean = false,
+    val scale: Double = 1.0,
+    val centerOnBed: Boolean = false,
 )
 
 data class PlaceOutcome(val ok: Boolean, val error: String)
@@ -119,6 +132,7 @@ object EngineJson {
                 PlateInfo(p.optInt("index", i), p.optString("name", ""), p.optInt("objectCount", 0))
             },
             selected = o.optInt("selected", 0),
+            fitScale = number(o, "fitScale").takeIf { it.isFinite() } ?: 0.0,
             objects = List(objects.length()) { i ->
                 val m = objects.getJSONObject(i)
                 ObjectSummary(

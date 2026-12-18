@@ -54,7 +54,7 @@ class SliceJobRunner(
 
         val load = e.loadModel(job.modelPath)
         if (!load.ok) return failed(load.error.ifEmpty { "Could not read the model" }, load.notices)
-        val place = e.placeModel(job.plateIndex, job.centerOnBed)
+        val place = e.placeModel(job.placement)
         if (!place.ok) return failed(place.error.ifEmpty { "Could not place the model" }, load.notices)
 
         // Every job states all its changes; the last job's never carry over.
@@ -117,7 +117,7 @@ class SliceJobRunner(
         if (!load.ok) return ModelInspection(false, load.error.ifEmpty { "Could not read the model" }, load.notices)
         // A plate the model does not have (a stale choice) shows the first one.
         val plate = if (request.plateIndex in e.modelInfo().plates.indices) request.plateIndex else 0
-        val place = e.placeModel(plate, request.centerOnBed)
+        val place = e.placeModel(request.placement.copy(plate = plate))
         if (!place.ok) return ModelInspection(false, place.error.ifEmpty { "Could not place the model" }, load.notices)
         return ModelInspection(true, "", load.notices, load.hasEmbeddedProfile, e.modelInfo())
     }

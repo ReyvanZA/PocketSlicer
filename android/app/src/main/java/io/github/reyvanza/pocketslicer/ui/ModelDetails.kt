@@ -13,13 +13,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +37,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -49,6 +60,10 @@ fun ModelDetails(
     onSelectPlate: (Int) -> Unit,
     onCenterOnBed: (Boolean) -> Unit,
     onUseProjectSettings: () -> Unit,
+    onLayFlat: (Boolean) -> Unit = {},
+    onScale: (Double) -> Unit = {},
+    onScaleBy: (Double) -> Unit = {},
+    onScaleToFit: () -> Unit = {},
 ) {
     val model = state.model ?: return
     val inspection = state.inspection
@@ -73,6 +88,12 @@ fun ModelDetails(
             }
         }
         for (o in inspection.info.objects) ObjectLine(o)
+        SizeHint(inspection.info.objects)
+        SizeTools(state, enabled, onScale, onScaleBy, onScaleToFit)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.lay_flat), modifier = Modifier.weight(1f))
+            Switch(checked = state.layFlat, onCheckedChange = onLayFlat, enabled = enabled, modifier = Modifier.testTag("layFlat"))
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.center_on_bed), modifier = Modifier.weight(1f))
             Switch(
@@ -147,3 +168,62 @@ private fun thumbnail(file: java.io.File, plateIndex: Int): ImageBitmap? {
     }
     return bitmap
 }
+
+/** Scale in percent, with one-tap fixes for models drawn in inches or centimetres and for models too big for the bed. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SizeTools(
+    state: UiState,
+    enabled: Boolean,
+    onScale: (Double) -> Unit,
+    onScaleBy: (Double) -> Unit,
+    onScaleToFit: () -> Unit,
+) {
+    val fit = state.inspection?.info?.fitScale ?: 0.0
+    var text by remember(state.scale) { mutableStateOf(Format.percent(state.scale)) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.scale), modifier = Modifier.weight(1f))
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            enabled = enabled,
+            singleLine = true,
+            suffix = { Text("%") },
+            isError = Format.parsePercent(text) == null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { Format.parsePercent(text)?.let(onScale) }),
+            modifier = Modifier.width(140.dp).testTag("scale"),
+        )
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AssistChip(onClick = { onScaleBy(25.4) }, enabled = enabled, label = { Text(stringResource(R.string.scale_inches)) },
+            modifier = Modifier.testTag("scaleInches"))
+        AssistChip(onClick = { onScaleBy(10.0) }, enabled = enabled, label = { Text(stringResource(R.string.scale_cm)) })
+        AssistChip(onClick = { onScaleBy(0.1) }, enabled = enabled, label = { Text(stringResource(R.string.scale_tenth)) })
+        AssistChip(
+            onClick = onScaleToFit,
+            enabled = enabled && !state.inspecting && fit > 0 && kotlin.math.abs(fit - 1) > 0.001,
+            label = { Text(stringResource(R.string.scale_to_fit)) },
+            modifier = Modifier.testTag("scaleToFit"),
+        )
+        if (state.scale != 1.0) {
+            AssistChip(onClick = { onScale(1.0) }, enabled = enabled, label = { Text(stringResource(R.string.scale_reset)) })
+        }
+    }
+}
+
+/** A hint when the model looks drawn in the wrong unit or is too big for the bed. */
+@Composable
+private fun SizeHint(objects: List<ObjectSummary>) {
+    val hint = when {
+        objects.isEmpty() -> null
+        objects.any { !it.fits } -> R.string.hint_too_big
+        objects.all { maxOf(it.sizeX, it.sizeY, it.sizeZ) < SMALL_MM } -> R.string.hint_tiny
+        else -> null
+    } ?: return
+    Text(stringResource(hint), color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag("sizeHint"))
+}
+
+/** Smaller than this in every direction: probably drawn in inches or centimetres. */
+private const val SMALL_MM = 10.0

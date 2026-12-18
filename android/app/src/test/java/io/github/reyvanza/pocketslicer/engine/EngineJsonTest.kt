@@ -124,10 +124,12 @@ class EngineJsonTest {
     fun modelInfoReadsPlatesAndObjects() {
         val json = """{"ok":true,"selected":1,"plates":[{"index":0,"name":"Cubes","objectCount":2},""" +
             """{"index":1,"name":"","objectCount":1}],"objects":[{"name":"cylinder","sizeX":30,"sizeY":30.25,""" +
-            """"sizeZ":null,"instances":2,"parts":1,"negativeVolumes":1,"fits":true}]}"""
+            """"sizeZ":null,"instances":2,"parts":1,"negativeVolumes":1,"fits":true}],"fitScale":0.75}"""
         val info = EngineJson.modelInfo(json)
         assertEquals(listOf(PlateInfo(0, "Cubes", 2), PlateInfo(1, "", 1)), info.plates)
         assertEquals(1, info.selected)
+        assertEquals(0.75, info.fitScale, 0.0)
+        assertEquals(0.0, EngineJson.modelInfo("""{"ok":true,"fitScale":null}""").fitScale, 0.0)
         val o = info.objects.single()
         assertEquals("cylinder", o.name)
         assertEquals(30.25, o.sizeY, 0.0)

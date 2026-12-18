@@ -3,6 +3,7 @@ package io.github.reyvanza.pocketslicer.service
 import io.github.reyvanza.pocketslicer.engine.EngineJson
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.ModelInfo
+import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import org.json.JSONArray
@@ -27,7 +28,13 @@ data class SliceJob(
     val plateIndex: Int = 0,
     /** Move the plate's objects to the middle of the bed first. */
     val centerOnBed: Boolean = false,
-)
+    /** Turn each object onto its largest flat face. */
+    val layFlat: Boolean = false,
+    /** Uniform scale factor, 1 = as in the file. */
+    val scale: Double = 1.0,
+) {
+    val placement get() = Placement(plateIndex, layFlat, scale, centerOnBed)
+}
 
 /**
  * Describe the model in [modelPath], with [profilePath] ("" = built-in) for the
@@ -39,7 +46,11 @@ data class InspectRequest(
     val profilePath: String,
     val plateIndex: Int = 0,
     val centerOnBed: Boolean = false,
-)
+    val layFlat: Boolean = false,
+    val scale: Double = 1.0,
+) {
+    val placement get() = Placement(plateIndex, layFlat, scale, centerOnBed)
+}
 
 /** What the screen shows about a model before slicing. */
 data class ModelInspection(
@@ -83,6 +94,8 @@ object JobJson {
         .put("profilePath", job.profilePath)
         .put("plateIndex", job.plateIndex)
         .put("centerOnBed", job.centerOnBed)
+        .put("layFlat", job.layFlat)
+        .put("scale", job.scale)
         .toString()
 
     fun decodeJob(json: String): SliceJob {
@@ -97,6 +110,8 @@ object JobJson {
             o.optString("profilePath"),
             o.optInt("plateIndex", 0),
             o.optBoolean("centerOnBed", false),
+            o.optBoolean("layFlat", false),
+            o.optDouble("scale", 1.0),
         )
     }
 
@@ -106,6 +121,8 @@ object JobJson {
         .put("profilePath", request.profilePath)
         .put("plateIndex", request.plateIndex)
         .put("centerOnBed", request.centerOnBed)
+        .put("layFlat", request.layFlat)
+        .put("scale", request.scale)
         .toString()
 
     fun decodeInspectRequest(json: String): InspectRequest {
@@ -116,6 +133,8 @@ object JobJson {
             o.optString("profilePath"),
             o.optInt("plateIndex", 0),
             o.optBoolean("centerOnBed", false),
+            o.optBoolean("layFlat", false),
+            o.optDouble("scale", 1.0),
         )
     }
 
@@ -131,6 +150,7 @@ object JobJson {
             JSONObject()
                 .put("ok", true)
                 .put("selected", m.info.selected)
+                .put("fitScale", finite(m.info.fitScale))
                 .put(
                     "plates",
                     JSONArray().apply {

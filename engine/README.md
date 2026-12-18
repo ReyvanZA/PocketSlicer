@@ -108,6 +108,8 @@ pslice project.3mf -o project.gcode                                # 3MF with it
 pslice --list-plates project.3mf
 pslice --profile p.3mf --plate 2 --objects project.3mf             # objects of plate 2: size, parts, fit
 pslice --profile p.3mf --center project.3mf -o out.gcode           # centre the plate's objects first
+pslice --profile p.3mf --lay-flat --scale 2540 inch_model.stl -o out.gcode  # lay flat, inches to mm
+pslice --profile p.3mf --fit too_big.stl -o out.gcode              # scale to fit the bed, centred
 pslice --profile project.3mf --profile-info --save-profile mine.ini  # what a profile holds; store it
 pslice --profile p.3mf --set layer_height=0.28 model.stl -o out.gcode
 ```

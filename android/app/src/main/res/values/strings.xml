@@ -34,6 +34,15 @@
     <string name="object_fits">fits</string>
     <string name="object_too_big">does not fit the bed</string>
     <string name="use_project_settings">Use this project\'s settings</string>
+    <string name="lay_flat">Lay flat</string>
+    <string name="scale">Scale</string>
+    <string name="scale_inches">Inches → mm</string>
+    <string name="scale_cm">cm → mm</string>
+    <string name="scale_tenth">× 0.1</string>
+    <string name="scale_to_fit">Scale to fit</string>
+    <string name="scale_reset">100 %</string>
+    <string name="hint_too_big">Too big for the bed: tap Scale to fit.</string>
+    <string name="hint_tiny">Very small: if it was drawn in inches or centimetres, tap Inches → mm or cm → mm.</string>
     <string name="inspecting">Reading the model…</string>
     <plurals name="plate_objects">
         <item quantity="one">%1$d object</item>

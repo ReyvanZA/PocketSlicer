@@ -40,4 +40,16 @@ object Format {
         val tenths = (v * 10).roundToLong()
         return if (tenths % 10 == 0L) (tenths / 10).toString() else String.format(Locale.ROOT, "%.1f", tenths / 10.0)
     }
+
+    /** A scale factor as a percentage without needless decimals: 1 -> "100", 25.4 -> "2540", 0.7133 -> "71.3". */
+    fun percent(scale: Double): String {
+        val tenths = Math.round(scale * 1000)
+        return if (tenths % 10 == 0L) (tenths / 10).toString() else String.format(Locale.ROOT, "%.1f", tenths / 10.0)
+    }
+
+    /** A typed percentage as a scale factor; null unless a number above 0 (comma or point as decimal mark). */
+    fun parsePercent(text: String): Double? {
+        val v = text.trim().replace(',', '.').toDoubleOrNull() ?: return null
+        return if (v.isFinite() && v > 0) v / 100 else null
+    }
 }

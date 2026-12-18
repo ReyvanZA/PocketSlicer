@@ -3,7 +3,8 @@
 //   pslice [--profile FILE] [--plate N] [--set KEY=VALUE]... [--repeat N]
 //          [--resources DIR] [--quiet] [--time] MODEL -o OUT.gcode
 //   pslice --list-plates MODEL
-//   pslice --profile FILE [--plate N] [--center] --objects MODEL
+//   pslice --profile FILE [--plate N] [--lay-flat] [--scale PERCENT | --fit]
+//          [--center] --objects MODEL
 //   pslice --profile FILE [--profile-info] [--save-profile OUT.ini]
 //   pslice --version
 //
@@ -14,6 +15,10 @@
 // seconds of wall-clock time (the Phase 2 speed gate on the phone).
 // --objects lists the plate's objects (size, parts, fit) instead of slicing;
 // --center moves the plate's objects to the middle of the bed first.
+// --lay-flat turns each object onto its largest flat face; --scale scales the
+// plate's objects by PERCENT (100 = unchanged); --fit scales them to the
+// largest size that fits the bed and centres them. Applied in that order,
+// before slicing or listing; --objects also prints the factor that would fit.
 // --profile-info prints the profile's names, its parts and the settings that
 // were skipped or failed validation; --save-profile writes it as an .ini that
 // --profile reads back. Neither needs a model.
@@ -39,7 +44,8 @@ void usage(std::ostream &out)
            "              [--resources DIR] [--quiet] [--time]\n"
            "              MODEL -o OUT.gcode\n"
            "       pslice --list-plates MODEL\n"
-           "       pslice --profile FILE [--plate N] [--center] --objects MODEL\n"
+           "       pslice --profile FILE [--plate N] [--lay-flat] [--scale PERCENT | --fit]\n"
+           "              [--center] --objects MODEL\n"
            "       pslice --profile FILE [--profile-info] [--save-profile OUT.ini]\n"
            "       pslice --version\n";
 }
@@ -83,7 +89,9 @@ int main(int argc, char **argv)
     std::string                                      resources = PS_DEFAULT_RESOURCES_DIR;
     std::vector<std::pair<std::string, std::string>> settings;
     int                                              plate = 1, repeat = 1;
-    bool list_plates = false, quiet = false, timing = false, profile_info = false, list_objects = false, center = false;
+    bool list_plates = false, quiet = false, timing = false, profile_info = false, list_objects = false, center = false,
+         lay_flat = false, fit = false;
+    double scale_percent = 0.;
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -132,6 +140,18 @@ int main(int argc, char **argv)
             list_objects = true;
         } else if (arg == "--center") {
             center = true;
+        } else if (arg == "--lay-flat") {
+            lay_flat = true;
+        } else if (arg == "--fit") {
+            fit = true;
+        } else if (arg == "--scale") {
+            const char *text = next("a percentage");
+            char       *end  = nullptr;
+            scale_percent    = std::strtod(text, &end);
+            if (end == text || *end != '\0' || !(scale_percent > 0.)) {
+                std::cerr << "pslice: --scale needs a percentage above 0, got " << text << "\n";
+                return 2;
+            }
         } else if (arg == "--list-plates") {
             list_plates = true;
         } else if (arg == "--quiet") {
@@ -217,6 +237,26 @@ int main(int argc, char **argv)
             return 2;
         }
     }
+    if (fit && scale_percent > 0.) {
+        std::cerr << "pslice: --scale and --fit cannot be combined\n";
+        return 2;
+    }
+    if (lay_flat)
+        engine.lay_flat();
+    if (scale_percent > 0. && !engine.scale(scale_percent / 100.)) {
+        std::cerr << "pslice: cannot scale by " << scale_percent << "%\n";
+        return 2;
+    }
+    if (fit) {
+        const double factor = engine.fit_scale();
+        if (!(factor > 0.) || !engine.scale(factor)) {
+            std::cerr << "pslice: --fit needs a profile and an object on the plate\n";
+            return 2;
+        }
+        center = true;
+        if (!quiet)
+            std::cerr << "scaled to " << factor * 100. << "%\n";
+    }
     if (center && !engine.center_on_bed()) {
         std::cerr << "pslice: --center needs a profile and an object on the plate\n";
         return 2;
@@ -226,6 +266,7 @@ int main(int argc, char **argv)
             std::cout << o.name << "\t" << o.size_x << " x " << o.size_y << " x " << o.size_z << " mm\t" << o.parts
                       << " part(s)\t" << o.negative_volumes << " negative\t" << o.instances << " instance(s)\t"
                       << (o.fits ? "fits" : "does not fit") << "\n";
+        std::cout << "fit scale " << engine.fit_scale() * 100. << "%\n";
         return 0;
     }
 

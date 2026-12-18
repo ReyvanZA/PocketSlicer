@@ -68,13 +68,15 @@ std::string get_profile_options(const Engine &engine, const std::string &keys);
 // Engine::objects), as
 //   {"ok":true,"selected":int,"plates":[{"index":int,"name":str,"objectCount":int}],
 //    "objects":[{"name":str,"sizeX":num,"sizeY":num,"sizeZ":num,"instances":int,
-//                "parts":int,"negativeVolumes":int,"fits":bool}]}
+//                "parts":int,"negativeVolumes":int,"fits":bool}],
+//    "fitScale":num}   the factor at which the plate's objects fit (Engine::fit_scale)
 std::string model_info(const Engine &engine);
 
-// Chooses the plate to slice and, if `center`, centres its objects on the bed
-// (nothing to do on an empty plate).
+// Chooses the plate to slice, then applies the model tools in this order: lay
+// flat (if `lay_flat`), scale by `scale` (1 = unchanged), and centre on the
+// bed (if `center`; nothing to do on an empty plate).
 //   {"ok":bool,"error":str}
-std::string place_model(Engine &engine, int plate, bool center);
+std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, bool center);
 
 // Latest progress of a running slice. libslic3r may report progress from its
 // worker threads, where no JNIEnv exists, so the engine's callback only stores

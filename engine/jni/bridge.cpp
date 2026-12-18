@@ -297,20 +297,28 @@ std::string model_info(const Engine &engine)
                    ",\"negativeVolumes\":" + std::to_string(o.negative_volumes) + ",\"fits\":" + bool_json(o.fits) + "}";
     }
     return "{\"ok\":true,\"selected\":" + std::to_string(engine.selected_plate()) + ",\"plates\":[" + plates +
-           "],\"objects\":[" + objects + "]}";
+           "],\"objects\":[" + objects + "],\"fitScale\":" + json_number(engine.fit_scale()) + "}";
 }
 
-std::string place_model(Engine &engine, int plate, bool center)
+std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, bool center)
 {
-    std::string error;
+    auto result = [](const std::string &error) {
+        return "{\"ok\":" + bool_json(error.empty()) + ",\"error\":" + json_string(error) + "}";
+    };
     if (!engine.has_model())
-        error = "No model loaded";
-    else if (!engine.select_plate(plate))
-        error = "The model has no plate " + std::to_string(plate + 1);
-    // An empty plate has nothing to centre; slicing it reports that instead.
-    else if (center && !engine.center_on_bed() && !engine.objects().empty())
-        error = "Could not centre the model on the bed";
-    return "{\"ok\":" + bool_json(error.empty()) + ",\"error\":" + json_string(error) + "}";
+        return result("No model loaded");
+    if (!engine.select_plate(plate))
+        return result("The model has no plate " + std::to_string(plate + 1));
+    // An empty plate has nothing to turn, scale or centre; slicing it reports that.
+    if (engine.objects().empty())
+        return result("");
+    if (lay_flat)
+        engine.lay_flat();
+    if (scale != 1. && !engine.scale(scale))
+        return result("Cannot scale by " + json_number(scale * 100.) + "%");
+    if (center && !engine.center_on_bed())
+        return result("Could not centre the model on the bed");
+    return result("");
 }
 
 void ProgressBox::reset()

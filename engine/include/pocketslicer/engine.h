@@ -136,6 +136,21 @@ public:
     // it. Relative placement is kept.
     // Returns false when there is no model, profile or object on the plate.
     bool center_on_bed();
+    // Turns each object of the selected plate so that the largest flat face of
+    // its convex hull lies on the bed, as the desktop's "Lay on face" does for
+    // the face it suggests. Places stay; objects are dropped onto the bed.
+    // Returns how many copies were turned (0: all already lay flat).
+    int lay_flat();
+    // Scales the selected plate's objects by `factor` (1 = unchanged), each
+    // copy about its own middle, and drops them onto the bed. False for a factor
+    // outside [MIN_SCALE, MAX_SCALE] or when there is nothing to scale.
+    bool scale(double factor);
+    static constexpr double MIN_SCALE = 0.001;
+    static constexpr double MAX_SCALE = 1000.;
+    // The largest factor for scale() at which the selected plate's objects,
+    // together, fit the printer's bed and height with room for a skirt or
+    // brim. 0 without a model, profile or object.
+    double fit_scale() const;
     // Chooses the plate slice_to_file() slices. Returns false for a bad index.
     bool select_plate(int index);
     int  selected_plate() const;

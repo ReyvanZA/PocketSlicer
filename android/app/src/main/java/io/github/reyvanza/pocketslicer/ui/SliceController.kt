@@ -1,6 +1,7 @@
 package io.github.reyvanza.pocketslicer.ui
 
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import io.github.reyvanza.pocketslicer.model.ImportedModel
 import io.github.reyvanza.pocketslicer.model.ModelFiles
@@ -40,7 +41,13 @@ data class UiState(
     val plate: Int = 0,
     /** Move the plate's objects to the middle of the bed before slicing. */
     val centerOnBed: Boolean = false,
-)
+    /** Turn each object onto its largest flat face before slicing. */
+    val layFlat: Boolean = false,
+    /** Uniform scale factor; 1 = as in the file. */
+    val scale: Double = 1.0,
+) {
+    val placement: Placement get() = Placement(plate, layFlat, scale, centerOnBed)
+}
 
 sealed interface ProfileState {
     data object NotLoaded : ProfileState
@@ -128,7 +135,7 @@ class SliceController(
         val summary = basics?.let { s.settings.summary(it) }
         val job = SliceJob(
             nextJobId++, model.file.path, gcode.path, model.displayName, overrides, profilePath(),
-            plateIndex = s.plate, centerOnBed = s.centerOnBed,
+            plateIndex = s.plate, centerOnBed = s.centerOnBed, layFlat = s.layFlat, scale = s.scale,
         )
         _state.update { it.copy(phase = Phase.Slicing(0, ""), message = null) }
         running = job
@@ -252,7 +259,7 @@ class SliceController(
         val path = profilePath()
         scope.launch {
             val inspection = try {
-                client.inspect(model.file.path, path, s.plate, s.centerOnBed)
+                client.inspect(model.file.path, path, s.placement)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -291,6 +298,51 @@ class SliceController(
         if (busy || _state.value.centerOnBed == center || _state.value.model == null) return
         _state.update { it.copy(centerOnBed = center, phase = staleResult(it.phase)) }
         inspect()
+    }
+
+    /** Turns each object onto its largest flat face before slicing, or not. */
+    fun setLayFlat(flat: Boolean) {
+        if (busy || _state.value.layFlat == flat || _state.value.model == null) return
+        _state.update { it.copy(layFlat = flat, phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    /**
+     * Sets the uniform scale, 1 = as in the file. Values outside
+     * [MIN_SCALE]..[MAX_SCALE] or not finite are ignored.
+     */
+    fun setScale(scale: Double) {
+        if (busy || _state.value.model == null) return
+        if (!scale.isFinite() || scale < MIN_SCALE || scale > MAX_SCALE) return
+        if (scale == _state.value.scale) return
+        _state.update { it.copy(scale = scale, phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    /** Multiplies the scale, e.g. by 25.4 for a model drawn in inches. */
+    fun scaleBy(factor: Double) = setScale(roundScale(_state.value.scale * factor))
+
+    /**
+     * Scales the plate's objects to the largest size that fits the bed, and
+     * centres them. Needs a finished description of the model.
+     */
+    fun scaleToFit() {
+        val s = _state.value
+        val fit = s.inspection?.info?.fitScale ?: return
+        if (busy || s.inspecting || !(fit > 0)) return
+        // Rounded down, so the rounding never makes it too big.
+        val scale = kotlin.math.floor(s.scale * fit * 1000) / 1000
+        if (scale < MIN_SCALE || scale > MAX_SCALE) return
+        _state.update { it.copy(scale = scale, centerOnBed = true, phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    companion object {
+        const val MIN_SCALE = 0.001
+        const val MAX_SCALE = 1000.0
+
+        /** To 0.1 %: 25.4 × 0.1 stays 2.54, and float noise does not pile up over repeated taps. */
+        fun roundScale(scale: Double) = Math.round(scale * 1000) / 1000.0
     }
 
     /** A G-code made with other choices is no longer the current result. */

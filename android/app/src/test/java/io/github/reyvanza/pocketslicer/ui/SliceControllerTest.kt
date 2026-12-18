@@ -7,6 +7,7 @@ import io.github.reyvanza.pocketslicer.model.ImportedModel
 import io.github.reyvanza.pocketslicer.model.ModelType
 import io.github.reyvanza.pocketslicer.engine.ModelInfo
 import io.github.reyvanza.pocketslicer.engine.ObjectSummary
+import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.service.JobResult
 import io.github.reyvanza.pocketslicer.service.ModelInspection
@@ -61,18 +62,21 @@ class SliceControllerTest {
         /** Every inspect() call: plate and centring. */
         val inspections = mutableListOf<Pair<Int, Boolean>>()
         /** Answers inspect(); the default describes two plates, falling back to the first for others. */
+        val placements = mutableListOf<Placement>()
+        var fitScale = 0.5
         var inspection: suspend (Int, Boolean) -> ModelInspection = { plate, _ ->
             val plates = listOf(PlateInfo(0, "Cubes", 2), PlateInfo(1, "Cylinder", 1))
             ModelInspection(
                 ok = true,
                 notices = listOf(EngineMessage(EngineMessage.Severity.WARNING, "1 modifier ignored")),
                 hasEmbeddedProfile = true,
-                info = ModelInfo(plates, if (plate in plates.indices) plate else 0, listOf(ObjectSummary("cube", 20.0, 20.0, 20.0))),
+                info = ModelInfo(plates, if (plate in plates.indices) plate else 0, listOf(ObjectSummary("cube", 20.0, 20.0, 20.0)), fitScale),
             )
         }
-        override suspend fun inspect(modelPath: String, profilePath: String, plateIndex: Int, centerOnBed: Boolean): ModelInspection {
-            inspections += plateIndex to centerOnBed
-            return inspection(plateIndex, centerOnBed)
+        override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement): ModelInspection {
+            inspections += placement.plate to placement.centerOnBed
+            placements += placement
+            return inspection(placement.plate, placement.centerOnBed)
         }
     }
 
@@ -542,7 +546,7 @@ class SliceControllerTest {
     @Test
     fun aClientWithoutInspectionStillSlices() = runTest {
         val plain = object : SliceClient by client {
-            override suspend fun inspect(modelPath: String, profilePath: String, plateIndex: Int, centerOnBed: Boolean) =
+            override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement) =
                 ModelInspection(false, "Not supported")
         }
         val c = SliceController(this, plain, File(tmp.root, "gcode"), StandardTestDispatcher(testScheduler)) { "" }
@@ -554,6 +558,65 @@ class SliceControllerTest {
         val job = client.jobs.single()
         assertEquals(0, job.plateIndex)
         client.reply.complete(JobResult(job.id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun anInchModelIsFixedInOneTapAndSlicedScaled() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.scaleBy(25.4)
+        advanceUntilIdle()
+        assertEquals(25.4, c.state.value.scale, 0.0)
+        assertEquals(25.4, client.placements.last().scale, 0.0)
+        c.setLayFlat(true)
+        advanceUntilIdle()
+        assertTrue(client.placements.last().layFlat)
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals(25.4, job.scale, 0.0)
+        assertTrue(job.layFlat)
+        client.reply.complete(JobResult(job.id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun scaleToFitMultipliesTheCurrentScaleRoundedDownAndCentres() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.setScale(2.0)
+        advanceUntilIdle()
+        client.fitScale = 0.33337 // relative to the 200 % now shown
+        c.setScale(2.0) // unchanged: no new inspection
+        c.setLayFlat(true)
+        advanceUntilIdle()
+        c.scaleToFit()
+        advanceUntilIdle()
+        assertEquals(0.666, c.state.value.scale, 1e-12)
+        assertTrue(c.state.value.centerOnBed)
+    }
+
+    @Test
+    fun scalesThatCannotWorkAreIgnored() = runTest {
+        val c = controller()
+        c.setScale(2.0) // no model yet
+        assertEquals(1.0, c.state.value.scale, 0.0)
+        c.import { model() }
+        advanceUntilIdle()
+        for (bad in listOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY, 2000.0)) c.setScale(bad)
+        assertEquals(1.0, c.state.value.scale, 0.0)
+        client.fitScale = 0.0 // the engine could not tell
+        c.setLayFlat(true)
+        advanceUntilIdle()
+        c.scaleToFit()
+        assertEquals(1.0, c.state.value.scale, 0.0)
+        // Repeated taps do not pile up float noise.
+        c.scaleBy(0.1)
+        c.scaleBy(10.0)
+        assertEquals(1.0, c.state.value.scale, 0.0)
         advanceUntilIdle()
     }
 }

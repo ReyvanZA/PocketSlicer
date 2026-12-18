@@ -5,6 +5,7 @@ import io.github.reyvanza.pocketslicer.engine.LoadOutcome
 import io.github.reyvanza.pocketslicer.engine.ModelInfo
 import io.github.reyvanza.pocketslicer.engine.ObjectSummary
 import io.github.reyvanza.pocketslicer.engine.PlaceOutcome
+import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.engine.OptionsOutcome
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
@@ -51,12 +52,14 @@ class FakeEngine : SlicingEngine {
 
     /** What modelInfo() reports; placeModel() calls are recorded. */
     var info = ModelInfo(listOf(PlateInfo(0, "", 1)), 0, listOf(ObjectSummary("cube", 20.0, 20.0, 20.0)))
-    val placeCalls = mutableListOf<Pair<Int, Boolean>>()
+    val placements = mutableListOf<Placement>()
+    /** Plate and centring of each placeModel() call. */
+    val placeCalls get() = placements.map { it.plate to it.centerOnBed }
     override fun modelInfo() = info
-    override fun placeModel(plate: Int, center: Boolean): PlaceOutcome {
-        placeCalls += plate to center
-        if (plate !in info.plates.indices) return PlaceOutcome(false, "The model has no plate ${plate + 1}")
-        info = info.copy(selected = plate)
+    override fun placeModel(placement: Placement): PlaceOutcome {
+        placements += placement
+        if (placement.plate !in info.plates.indices) return PlaceOutcome(false, "The model has no plate ${placement.plate + 1}")
+        info = info.copy(selected = placement.plate)
         return PlaceOutcome(true, "")
     }
     override fun validate() = validation

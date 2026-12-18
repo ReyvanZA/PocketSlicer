@@ -13,7 +13,7 @@ CPP = ROOT / "engine/jni/pocketslicer_jni.cpp"
 EXPORTS = ROOT / "engine/jni/exports.map"
 PREFIX = "Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_"
 
-KOTLIN_TO_JNI = {"String": "jstring", "Long": "jlong", "Int": "jint", "Boolean": "jboolean", "Unit": "void"}
+KOTLIN_TO_JNI = {"String": "jstring", "Long": "jlong", "Int": "jint", "Boolean": "jboolean", "Double": "jdouble", "Unit": "void"}
 
 
 def kotlin_natives(source):

@@ -54,6 +54,9 @@ class PsliceCliTests(unittest.TestCase):
             ("--profile-info",),                              # nothing to describe
             ("--save-profile", self.out),                     # no profile to save
             ("--objects",),                                   # no model
+            ("--profile", PROJECT, "--scale", "0", "--objects", CUBE),
+            ("--profile", PROJECT, "--scale", "x", "--objects", CUBE),
+            ("--profile", PROJECT, "--scale", "50", "--fit", "--objects", CUBE),
         ]
         for args in cases:
             with self.subTest(args=args):
@@ -73,7 +76,7 @@ class PsliceCliTests(unittest.TestCase):
     def test_objects_of_each_plate(self):
         proc = self.run_pslice("--profile", PROJECT, "--plate", "2", "--objects", TWO_PLATES)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(proc.stdout.splitlines(), ["cylinder\t30 x 30 x 30 mm\t1 part(s)\t0 negative\t1 instance(s)\tfits"])
+        self.assertEqual(proc.stdout.splitlines()[0], "cylinder\t30 x 30 x 30 mm\t1 part(s)\t0 negative\t1 instance(s)\tfits")
 
     def test_scope_notices_are_printed(self):
         proc = self.run_pslice("--profile", PROJECT, "--objects", PARTS)
@@ -90,6 +93,20 @@ class PsliceCliTests(unittest.TestCase):
         proc = self.run_pslice("--quiet", "--profile", PROJECT, "--center", EDGE, "-o", self.out)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertTrue(self.out.exists())
+
+    def test_model_tools(self):
+        g = CORPUS / "generated"
+        proc = self.run_pslice("--profile", PROJECT, "--lay-flat", "--objects", g / "tilted_cylinder.stl")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertRegex(proc.stdout, r"\t30(\.\d+)? x 30(\.\d+)? x 40(\.\d+)? mm\t")
+        proc = self.run_pslice("--profile", PROJECT, "--scale", "2540", "--objects", g / "cube_20mm_in_inches.stl")
+        self.assertIn("\t20 x 20 x 20 mm\t", proc.stdout)
+        proc = self.run_pslice("--profile", PROJECT, "--objects", OVERSIZED)
+        self.assertIn("does not fit", proc.stdout)
+        self.assertRegex(proc.stdout, r"fit scale 7\d(\.\d+)?%")
+        proc = self.run_pslice("--profile", PROJECT, "--fit", OVERSIZED, "-o", self.out)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertRegex(proc.stderr, r"scaled to 7\d")
 
     def test_slices_cube_with_override(self):
         proc = self.run_pslice("--quiet", "--profile", PROJECT, "--set", "layer_height=0.25",

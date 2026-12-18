@@ -839,6 +839,151 @@ bool Engine::center_on_bed()
     return true;
 }
 
+namespace {
+
+// Applies `linear` (rotation and/or scale, in bed coordinates) to an
+// instance, keeping its place on the bed.
+void transform_instance(ModelInstance &instance, const Transform3d &linear)
+{
+    const Transform3d m      = instance.get_matrix();
+    const Vec3d       offset = m.translation();
+    Transform3d       local  = m;
+    local.translation()      = Vec3d::Zero();
+    Transform3d next         = Transform3d::Identity();
+    next.translate(offset);
+    next = next * linear * local;
+    instance.set_transformation(Geometry::Transformation(next));
+}
+
+// The outward normal of the largest flat face of `mesh`'s convex hull: the
+// face the object rests on best. Hull triangles whose normals agree within
+// about 0.8 degrees count as one face. Zero when the mesh is empty or flat.
+Vec3d largest_hull_face_normal(const TriangleMesh &mesh)
+{
+    if (mesh.its.indices.empty())
+        return Vec3d::Zero();
+    const TriangleMesh hull = mesh.convex_hull_3d();
+    struct Face { Vec3d normal; double area; };
+    std::vector<Face> faces;
+    for (const auto &tri : hull.its.indices) {
+        const Vec3d a = hull.its.vertices[tri(0)].cast<double>(), b = hull.its.vertices[tri(1)].cast<double>(),
+                    c = hull.its.vertices[tri(2)].cast<double>();
+        const Vec3d  cross = (b - a).cross(c - a);
+        const double area  = 0.5 * cross.norm();
+        if (area < 1e-9)
+            continue;
+        const Vec3d n = cross.normalized();
+        auto        same = std::find_if(faces.begin(), faces.end(), [&n](const Face &f) { return f.normal.dot(n) > 0.9999; });
+        if (same != faces.end())
+            same->area += area;
+        else
+            faces.push_back({n, area});
+    }
+    if (faces.empty())
+        return Vec3d::Zero();
+    // Ties (a cube's six faces) go to the face that already points down most,
+    // so a model that already lies flat is left alone.
+    const auto best = std::max_element(faces.begin(), faces.end(), [](const Face &x, const Face &y) {
+        if (std::abs(x.area - y.area) > 1e-6 * std::max(x.area, y.area))
+            return x.area < y.area;
+        return x.normal.z() > y.normal.z();
+    });
+    return best->normal;
+}
+
+} // namespace
+
+int Engine::lay_flat()
+{
+    Impl &d = *m_impl;
+    if (!d.model_loaded)
+        return 0;
+    int turned = 0;
+    for (ModelObject *object : d.model.objects) {
+        const std::vector<size_t> here = d.instances_on_selected_plate(*object);
+        if (here.empty())
+            continue;
+        const TriangleMesh mesh = object->raw_mesh();
+        const Vec3d        face = largest_hull_face_normal(mesh);
+        if (face == Vec3d::Zero())
+            continue;
+        for (size_t i : here) {
+            ModelInstance &instance = *object->instances[i];
+            const Vec3d    down     = (instance.get_matrix().linear() * face).normalized();
+            if (down.z() < -0.99999)
+                continue; // already resting on that face
+            const Eigen::Quaterniond q = Eigen::Quaterniond::FromTwoVectors(down, -Vec3d::UnitZ());
+            Transform3d              rotation(q);
+            transform_instance(instance, rotation);
+            ++turned;
+        }
+        object->invalidate_bounding_box();
+        object->ensure_on_bed();
+    }
+    return turned;
+}
+
+bool Engine::scale(double factor)
+{
+    Impl &d = *m_impl;
+    if (!d.model_loaded || !std::isfinite(factor) || factor < MIN_SCALE || factor > MAX_SCALE)
+        return false;
+    bool any = false;
+    for (ModelObject *object : d.model.objects) {
+        const std::vector<size_t> here = d.instances_on_selected_plate(*object);
+        if (here.empty())
+            continue;
+        Transform3d scaling = Transform3d::Identity();
+        scaling.scale(factor);
+        for (size_t i : here) {
+            // About the copy's middle, not its origin (an STL's may be a corner).
+            const Vec3d before = object->instance_bounding_box(i).center();
+            transform_instance(*object->instances[i], scaling);
+            object->invalidate_bounding_box();
+            const Vec3d after = object->instance_bounding_box(i).center();
+            ModelInstance &instance = *object->instances[i];
+            instance.set_offset(instance.get_offset() + Vec3d(before.x() - after.x(), before.y() - after.y(), 0.));
+        }
+        object->invalidate_bounding_box();
+        object->ensure_on_bed();
+        any = true;
+    }
+    return any;
+}
+
+double Engine::fit_scale() const
+{
+    const Impl &d = *m_impl;
+    if (!d.model_loaded || !d.base_profile())
+        return 0.;
+    BoundingBoxf3 box;
+    for (const ModelObject *object : d.model.objects)
+        for (size_t i : d.instances_on_selected_plate(*object))
+            box.merge(object->instance_bounding_box(i));
+    if (!box.defined)
+        return 0.;
+    const DynamicPrintConfig config = d.full_config();
+    const BoundingBoxf       bed(config.option<ConfigOptionPoints>("printable_area")->values);
+    // Room for what is printed around the objects: skirt, brim, and a little more.
+    double margin = 1.;
+    if (config.opt_int("skirt_loops") > 0)
+        margin += config.opt_float("skirt_distance") + config.opt_int("skirt_loops") * 1.;
+    if (config.opt_enum<BrimType>("brim_type") != btNoBrim)
+        margin += config.opt_float("brim_width");
+    const Vec3d  size   = box.size();
+    const double height = config.opt_float("printable_height");
+    double       factor = std::numeric_limits<double>::max();
+    if (size.x() > 0)
+        factor = std::min(factor, (bed.size().x() - 2 * margin) / size.x());
+    if (size.y() > 0)
+        factor = std::min(factor, (bed.size().y() - 2 * margin) / size.y());
+    if (size.z() > 0 && height > 0)
+        factor = std::min(factor, height / size.z());
+    if (!std::isfinite(factor) || factor <= 0 || factor == std::numeric_limits<double>::max())
+        return 0.;
+    return std::clamp(factor, MIN_SCALE, MAX_SCALE);
+}
+
 bool Engine::select_plate(int index)
 {
     if (index < 0 || index >= int(m_impl->plates.size()))

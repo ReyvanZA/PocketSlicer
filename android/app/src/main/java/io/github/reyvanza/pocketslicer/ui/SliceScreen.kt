@@ -94,6 +94,10 @@ fun SliceScreen(
                                 onSelectPlate = controller::selectPlate,
                                 onCenterOnBed = controller::setCenterOnBed,
                                 onUseProjectSettings = onUseProjectSettings,
+                                onLayFlat = controller::setLayFlat,
+                                onScale = controller::setScale,
+                                onScaleBy = controller::scaleBy,
+                                onScaleToFit = controller::scaleToFit,
                             )
                         }
                     }

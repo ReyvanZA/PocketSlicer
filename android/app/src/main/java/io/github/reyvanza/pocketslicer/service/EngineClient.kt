@@ -12,6 +12,7 @@ import android.os.Message
 import android.os.Messenger
 import android.os.RemoteException
 import androidx.core.content.ContextCompat
+import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.Progress
 import kotlinx.coroutines.CancellationException
@@ -31,7 +32,7 @@ interface SliceClient {
     suspend fun profileValues(keys: List<String>, profilePath: String = ""): Map<String, String>
 
     /** Plates, objects and load notices of a model; a failure comes back as ok = false. */
-    suspend fun inspect(modelPath: String, profilePath: String, plateIndex: Int, centerOnBed: Boolean): ModelInspection =
+    suspend fun inspect(modelPath: String, profilePath: String, placement: Placement): ModelInspection =
         ModelInspection(false, "Not supported")
 }
 
@@ -167,8 +168,10 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         }
     }
 
-    override suspend fun inspect(modelPath: String, profilePath: String, plateIndex: Int, centerOnBed: Boolean): ModelInspection {
-        val request = InspectRequest(nextRequestId++, modelPath, profilePath, plateIndex, centerOnBed)
+    override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement): ModelInspection {
+        val request = InspectRequest(
+            nextRequestId++, modelPath, profilePath, placement.plate, placement.centerOnBed, placement.layFlat, placement.scale,
+        )
         val answer = CompletableDeferred<ModelInspection>()
         inspectRequests[request.id] = answer
         try {

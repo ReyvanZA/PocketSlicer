@@ -796,8 +796,8 @@ TEST_CASE("the bridge describes plates and objects and places the model")
 {
     namespace bridge = pocketslicer::bridge;
     Engine engine;
-    CHECK(bridge::model_info(engine) == "{\"ok\":true,\"selected\":0,\"plates\":[],\"objects\":[]}");
-    CHECK(bridge::place_model(engine, 0, false) == "{\"ok\":false,\"error\":\"No model loaded\"}");
+    CHECK(bridge::model_info(engine) == "{\"ok\":true,\"selected\":0,\"plates\":[],\"objects\":[],\"fitScale\":0}");
+    CHECK(bridge::place_model(engine, 0, false, 1., false) == "{\"ok\":false,\"error\":\"No model loaded\"}");
 
     REQUIRE(engine.load_profile(PROJECT).ok);
     REQUIRE(engine.load_model(TWO_PLATES).ok);
@@ -807,8 +807,8 @@ TEST_CASE("the bridge describes plates and objects and places the model")
     CHECK(first.find("{\"name\":\"cube A\",\"sizeX\":20,\"sizeY\":20,\"sizeZ\":20,\"instances\":1,\"parts\":1,"
                      "\"negativeVolumes\":0,\"fits\":true}") != std::string::npos);
 
-    CHECK(bridge::place_model(engine, 2, false) == "{\"ok\":false,\"error\":\"The model has no plate 3\"}");
-    CHECK(bridge::place_model(engine, 1, true) == "{\"ok\":true,\"error\":\"\"}");
+    CHECK(bridge::place_model(engine, 2, false, 1., false) == "{\"ok\":false,\"error\":\"The model has no plate 3\"}");
+    CHECK(bridge::place_model(engine, 1, false, 1., true) == "{\"ok\":true,\"error\":\"\"}");
     const std::string second = bridge::model_info(engine);
     CHECK(second.find("\"selected\":1") != std::string::npos);
     CHECK(second.find("\"name\":\"cylinder\"") != std::string::npos);
@@ -857,10 +857,116 @@ TEST_CASE("centring an empty plate is no error through the bridge")
     REQUIRE(engine.load_model(COPIES_3MF).ok);
     REQUIRE(engine.plates().size() == 3);
     CHECK(engine.plates()[2].object_count == 0);
-    CHECK(bridge::place_model(engine, 2, true) == "{\"ok\":true,\"error\":\"\"}");
+    CHECK(bridge::place_model(engine, 2, true, 2., true) == "{\"ok\":true,\"error\":\"\"}");
     CHECK(engine.objects().empty());
     TempFile out("empty_plate.gcode");
     auto     s = engine.slice_to_file(out.str());
     CHECK_FALSE(s.ok);
     CHECK_FALSE(s.error.empty());
+}
+
+TEST_CASE("lay flat turns a tilted cylinder onto its round face")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CORPUS + "/generated/tilted_cylinder.stl").ok);
+    CHECK(engine.objects()[0].size_z > 45.);
+    CHECK(engine.lay_flat() == 1);
+    auto o = engine.objects()[0];
+    CHECK(std::abs(o.size_x - 30.) < 0.01);
+    CHECK(std::abs(o.size_y - 30.) < 0.01);
+    CHECK(std::abs(o.size_z - 40.) < 0.01);
+    CHECK(o.fits);
+    CHECK(engine.lay_flat() == 0); // already flat
+    TempFile out("flat.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    CHECK(s.layer_count == 200); // 40 mm at 0.2 mm
+}
+
+TEST_CASE("lay flat leaves a cube that already lies flat alone")
+{
+    Engine engine;
+    REQUIRE(engine.load_model(CUBE).ok);
+    CHECK(engine.lay_flat() == 0);
+    Engine none;
+    CHECK(none.lay_flat() == 0);
+}
+
+TEST_CASE("unit mistakes are fixed by scaling")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    for (const auto &[file, factor] : {std::pair<std::string, double>{"cube_20mm_in_inches.stl", 25.4}, {"cube_20mm_in_cm.stl", 10.}}) {
+        INFO(file);
+        REQUIRE(engine.load_model(CORPUS + "/generated/" + file).ok);
+        REQUIRE(engine.scale(factor));
+        auto o = engine.objects()[0];
+        CHECK(std::abs(o.size_x - 20.) < 0.001);
+        CHECK(std::abs(o.size_z - 20.) < 0.001);
+        CHECK(o.fits);
+    }
+    TempFile out("inches.gcode");
+    REQUIRE(engine.slice_to_file(out.str()).ok);
+    Extents e = extrusion_extents(out.str());
+    CHECK(std::abs((e.min_x + e.max_x) / 2 - 110) < 0.5); // scaled about its place: still centred
+}
+
+TEST_CASE("scale to fit makes an oversized model fit with room for the skirt")
+{
+    Engine engine;
+    CHECK(engine.fit_scale() == 0.);
+    REQUIRE(engine.load_model(OVERSIZED).ok);
+    CHECK(engine.fit_scale() == 0.); // no profile, no bed
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    CHECK_FALSE(engine.objects()[0].fits);
+    const double factor = engine.fit_scale();
+    CHECK(factor > 0.6);
+    CHECK(factor < 0.733); // 220 / 300
+    REQUIRE(engine.scale(factor));
+    REQUIRE(engine.center_on_bed());
+    CHECK(engine.objects()[0].fits);
+    CHECK(std::abs(engine.fit_scale() - 1.) < 1e-6);
+    TempFile out("fit.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    CHECK(s.ok);
+}
+
+TEST_CASE("scale refuses factors it cannot use")
+{
+    Engine engine;
+    CHECK_FALSE(engine.scale(2.)); // no model
+    REQUIRE(engine.load_model(CUBE).ok);
+    CHECK_FALSE(engine.scale(0.));
+    CHECK_FALSE(engine.scale(-1.));
+    CHECK_FALSE(engine.scale(std::nan("")));
+    CHECK_FALSE(engine.scale(Engine::MAX_SCALE * 2));
+    CHECK(engine.scale(1.));
+}
+
+TEST_CASE("model tools change only the selected plate")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(COPIES_3MF).ok);
+    REQUIRE(engine.scale(2.));
+    CHECK(std::abs(engine.objects()[0].size_x - 40.) < 0.01);
+    REQUIRE(engine.select_plate(1));
+    CHECK(std::abs(engine.objects()[0].size_x - 20.) < 0.01);
+}
+
+TEST_CASE("the bridge applies lay flat, scale and centring in order")
+{
+    namespace bridge = pocketslicer::bridge;
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CORPUS + "/generated/tilted_cylinder.stl").ok);
+    CHECK(bridge::place_model(engine, 0, true, 0.5, true) == "{\"ok\":true,\"error\":\"\"}");
+    auto o = engine.objects()[0];
+    CHECK(std::abs(o.size_z - 20.) < 0.01); // laid flat (40 high), then halved
+    CHECK(std::abs(o.size_x - 15.) < 0.01);
+    CHECK(bridge::place_model(engine, 0, false, -1., false) == "{\"ok\":false,\"error\":\"Cannot scale by -100%\"}");
+    CHECK(bridge::model_info(engine).find("\"fitScale\":") != std::string::npos);
 }

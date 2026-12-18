@@ -88,17 +88,19 @@ class JobJsonTest {
 
     @Test
     fun plateAndPlacementSurviveTheTrip() {
-        val job = SliceJob(3, "/m.3mf", "/o.gcode", "m.3mf", plateIndex = 2, centerOnBed = true)
+        val job = SliceJob(3, "/m.3mf", "/o.gcode", "m.3mf", plateIndex = 2, centerOnBed = true, layFlat = true, scale = 25.4)
         assertEquals(job, JobJson.decodeJob(JobJson.encode(job)))
         // A job from before plates existed slices the first plate where it is.
         val old = JobJson.decodeJob("""{"id":1,"modelPath":"/m","gcodePath":"/g","displayName":"m"}""")
         assertEquals(0, old.plateIndex)
         assertEquals(false, old.centerOnBed)
+        assertEquals(false, old.layFlat)
+        assertEquals(1.0, old.scale, 0.0)
     }
 
     @Test
     fun inspectRequestsAndResultsSurviveTheTrip() {
-        val request = InspectRequest(9, "/m.3mf", "/p.ini", 1, true)
+        val request = InspectRequest(9, "/m.3mf", "/p.ini", 1, true, true, 0.713)
         assertEquals(request, JobJson.decodeInspectRequest(JobJson.encode(request)))
 
         val inspection = ModelInspection(
@@ -109,6 +111,7 @@ class JobJsonTest {
                 plates = listOf(PlateInfo(0, "Cubes", 2), PlateInfo(1, "Cylinder \u00e9", 1)),
                 selected = 1,
                 objects = listOf(ObjectSummary("cylinder", 30.0, 30.0, 30.5, 2, 3, 1, false)),
+                fitScale = 2.5,
             ),
         )
         assertEquals(9L to inspection, JobJson.decodeInspection(JobJson.encodeInspection(9, inspection)))

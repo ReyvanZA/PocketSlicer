@@ -120,10 +120,13 @@ JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngi
 JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativePlaceModel(JNIEnv *env, jclass,
                                                                                                    jlong    handle,
                                                                                                    jint     plate,
+                                                                                                   jboolean lay_flat,
+                                                                                                   jdouble  scale,
                                                                                                    jboolean center)
 {
     return to_java(env, bridge::guarded([&] {
-                       return bridge::place_model(session_of(handle)->engine, int(plate), center == JNI_TRUE);
+                       return bridge::place_model(session_of(handle)->engine, int(plate), lay_flat == JNI_TRUE, double(scale),
+                                                  center == JNI_TRUE);
                    }));
 }
 

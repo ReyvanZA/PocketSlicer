@@ -30,4 +30,14 @@ class FormatTest {
         assertEquals("40.5 × 0.1 × 300 mm", Format.dimensions(40.5, 0.06, 300.0))
         assertEquals("– × 1 × 1 mm", Format.dimensions(Double.NaN, 1.0, 1.0))
     }
+
+    @Test
+    fun percentShowsAndReadsScales() {
+        assertEquals("100", Format.percent(1.0))
+        assertEquals("2540", Format.percent(25.4))
+        assertEquals("71.3", Format.percent(0.7133))
+        assertEquals(0.5, Format.parsePercent(" 50 ")!!, 0.0)
+        assertEquals(0.725, Format.parsePercent("72,5")!!, 1e-12)
+        for (bad in listOf("", "abc", "0", "-5", "NaN", "Infinity")) assertEquals(bad, null, Format.parsePercent(bad))
+    }
 }
