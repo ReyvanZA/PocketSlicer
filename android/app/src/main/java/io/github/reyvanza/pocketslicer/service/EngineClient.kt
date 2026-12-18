@@ -57,19 +57,23 @@ class EngineClient(context: Context) : SliceClient {
     /** A cancel asked for before the service was connected; sent once it is. */
     private var cancelOnConnect: Long? = null
 
-    private val death = IBinder.DeathRecipient { main.post { onEngineDied() } }
+    private var death: IBinder.DeathRecipient? = null
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, b: IBinder) {
             val m = Messenger(b)
             try {
-                b.linkToDeath(death, 0)
+                // Only this connection's death counts: the report is posted, and by
+                // the time it runs a new engine may already be connected.
+                val recipient = IBinder.DeathRecipient { main.post { if (binder === b) onEngineDied() } }
+                b.linkToDeath(recipient, 0)
+                death = recipient
+                binder = b
                 m.send(Message.obtain(null, SliceProtocol.MSG_REGISTER).apply { replyTo = incoming })
             } catch (e: RemoteException) {
                 onEngineDied()
                 return
             }
-            binder = b
             service = m
             cancelOnConnect?.let { id ->
                 cancelOnConnect = null
@@ -238,9 +242,17 @@ class EngineClient(context: Context) : SliceClient {
     }
 
     private fun onEngineDied() {
-        binder?.let { runCatching { it.unlinkToDeath(death, 0) } }
+        val b = binder
+        val d = death
+        if (b != null && d != null) runCatching { b.unlinkToDeath(d, 0) }
+        death = null
         binder = null
         service = null
+        // Unbind, so the next slice binds afresh. Left bound, the app waits for
+        // Android to restart the crashed service by itself, with a back-off that
+        // grows with each crash (minutes on the S24); a new bindService() call
+        // cancels that wait and starts the engine at once.
+        unbind()
         pending?.let {
             it.result.complete(
                 JobResult(
