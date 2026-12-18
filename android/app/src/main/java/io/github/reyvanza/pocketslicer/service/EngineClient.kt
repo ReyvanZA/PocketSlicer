@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.RemoteException
+import android.util.Log
 import androidx.core.content.ContextCompat
 import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.EngineJson
@@ -70,6 +71,8 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     private class Pending(val job: SliceJob, val onProgress: (Progress) -> Unit) {
         val result = CompletableDeferred<JobResult>()
         val startedAt = System.currentTimeMillis()
+        /** The job was handed to the service; an engine death now fails it. */
+        var started = false
         /** onEngineDied() will fill in the result (a moment later, see there). */
         var engineDied = false
     }
@@ -126,18 +129,18 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         pending = p
         try {
             try {
-                ensureConnected()
+                connectForSlice()
                 ContextCompat.startForegroundService(
                     app,
                     Intent(app, SliceService::class.java)
                         .setAction(SliceProtocol.ACTION_SLICE)
                         .putExtra(SliceProtocol.EXTRA_JOB, JobJson.encode(job)),
                 )
+                p.started = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // The engine died while connecting (onEngineDied already filled in
-                // the result), or Android refused to start the service.
+                // The engine could not be reached, or Android refused to start the service.
                 if (!p.result.isCompleted && !p.engineDied) {
                     p.result.complete(JobResult(job.id, JobResult.Status.FAILED, "Could not start the slicing engine: ${e.message}"))
                 }
@@ -277,6 +280,18 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         onEngineDied()
     }
 
+    /**
+     * Connects for a slice, once more if the engine ends while connecting: that
+     * is usually the engine of a screen just closed shutting down (Android can
+     * hand its dying binder to the new connection), not a fault of this job.
+     */
+    private suspend fun connectForSlice(): Messenger = try {
+        ensureConnected()
+    } catch (e: IllegalStateException) {
+        Log.w(TAG, "Engine ended while connecting; connecting again", e)
+        ensureConnected()
+    }
+
     private suspend fun ensureConnected(): Messenger {
         service?.let { return it }
         val waiting = connected ?: CompletableDeferred<Messenger>().also { connected = it }
@@ -380,7 +395,8 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         // grows with each crash (minutes on the S24); a new bindService() call
         // cancels that wait and starts the engine at once.
         unbind()
-        pending?.let { p ->
+        // A job not yet handed over is not lost: connectForSlice() tries again.
+        pending?.takeIf { it.started }?.let { p ->
             p.engineDied = true
             // Android records why the process ended just after it has gone: ask a moment later.
             main.postDelayed({
@@ -408,6 +424,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     }
 
     private companion object {
+        const val TAG = "EngineClient"
         const val EXIT_REASON_DELAY_MS = 300L
     }
 }

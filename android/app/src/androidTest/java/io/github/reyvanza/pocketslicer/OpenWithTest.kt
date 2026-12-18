@@ -40,7 +40,14 @@ class OpenWithTest {
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("cube_20mm.stl").assertExists()
             compose.onNodeWithTag("slice").assertIsEnabled().performClick()
-            compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("result")).fetchSemanticsNodes().isNotEmpty() }
+            // Waits for the result or an error, and names the error instead of timing out.
+            compose.waitUntil(120_000) {
+                compose.onAllNodes(hasTestTag("result")).fetchSemanticsNodes().isNotEmpty() ||
+                    compose.onAllNodes(hasTestTag("error")).fetchSemanticsNodes().isNotEmpty()
+            }
+            val errors = compose.onAllNodes(hasTestTag("error")).fetchSemanticsNodes()
+                .map { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString().orEmpty() }
+            org.junit.Assert.assertTrue("Slice failed: $errors", errors.isEmpty())
             // Named like the desktop: model, filament, layer height, time.
             compose.onNode(hasText("cube_20mm_PLA_0.2mm_", substring = true)).assertExists()
             compose.onNodeWithText("Powered by the OrcaSlicer engine").assertExists()
