@@ -62,12 +62,13 @@ HWASan runs plain executables on Android 14 and later without a special system i
 
 `-DPS_ANDROID_STATIC_CLI=ON` (release builds only) also builds `pslice_static`, a fully static
 copy that qemu runs on an x86 Linux machine (`apt install qemu-user-static`). CI does this on
-every pull request; its G-code is the same as the phone's.
+every pull request; its G-code is the same as the phone's. Without `TMPDIR` the Android build
+looks for `/data/local/tmp`, which only exists on a phone.
 
 ```sh
 printf '#!/bin/sh\nexec qemu-aarch64-static %s "$@"\n' "$PWD/build/android-engine/pslice_static" > /tmp/pslice-arm64
 chmod +x /tmp/pslice-arm64
-python3 tools/golden_check.py --pslice /tmp/pslice-arm64 --last-digit 1      # about 5 min
+TMPDIR=/tmp python3 tools/golden_check.py --pslice /tmp/pslice-arm64 --last-digit 1   # about 5 min
 ```
 
 ### Running on the phone

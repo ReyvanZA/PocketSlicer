@@ -200,7 +200,9 @@ jobs:
           file build/android-engine/pslice_static | tee /dev/stderr | grep -q "ARM aarch64.*statically linked"
           printf '#!/bin/sh\nexec qemu-aarch64-static "%s" "$@"\n' "$PWD/build/android-engine/pslice_static" > "$RUNNER_TEMP/pslice-arm64"
           chmod +x "$RUNNER_TEMP/pslice-arm64"
-          python3 tools/golden_check.py --pslice "$RUNNER_TEMP/pslice-arm64" --last-digit 1
+          # An Android build of Boost falls back to /data/local/tmp without TMPDIR,
+          # and 3MF loading needs a temporary folder.
+          TMPDIR="$RUNNER_TEMP" python3 tools/golden_check.py --pslice "$RUNNER_TEMP/pslice-arm64" --last-digit 1
       - name: Add the shared C++ runtime (HWASan build)
         if: matrix.variant == 'hwasan'
         run: |
