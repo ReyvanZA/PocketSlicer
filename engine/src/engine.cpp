@@ -261,6 +261,16 @@ RawProfile read_raw_3mf(const std::string &path)
     }
 }
 
+// Lines OrcaSlicer adds to its own G-code config block for other tools
+// (GCode.cpp, "write compatible info" after append_full_config()); they copy
+// settings it has under other names, so they are not unknown.
+bool is_gcode_compatibility_key(const std::string &key)
+{
+    static const std::unordered_set<std::string> keys = {"first_layer_bed_temperature", "bed_shape",
+                                                         "first_layer_temperature", "first_layer_height"};
+    return keys.count(key) > 0;
+}
+
 RawProfile read_raw_gcode_unguarded(const std::string &path)
 {
     RawProfile              raw;
@@ -282,9 +292,11 @@ RawProfile read_raw_gcode_unguarded(const std::string &path)
             break;
         // The same "; key = value" form load_from_gcode_file() reads.
         const size_t eq = line.find('=');
-        if (in_block && eq != std::string::npos && eq > 1 && line.front() == ';')
-            raw.entries.emplace_back(boost::algorithm::trim_copy(line.substr(1, eq - 1)),
-                                     boost::algorithm::trim_copy(line.substr(eq + 1)));
+        if (in_block && eq != std::string::npos && eq > 1 && line.front() == ';') {
+            std::string key = boost::algorithm::trim_copy(line.substr(1, eq - 1));
+            if (!is_gcode_compatibility_key(key))
+                raw.entries.emplace_back(std::move(key), boost::algorithm::trim_copy(line.substr(eq + 1)));
+        }
     }
     return raw;
 }

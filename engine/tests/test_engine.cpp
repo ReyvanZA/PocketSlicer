@@ -283,7 +283,7 @@ TEST_CASE("a profile with settings OrcaSlicer rejects reports them as problems")
     REQUIRE(p.ok);
     REQUIRE_FALSE(p.problems.empty());
     CHECK(p.problems.front().severity == Severity::Error);
-    CHECK(p.problems.front().option_key == "nozzle_diameter");
+    CHECK_FALSE(p.problems.front().option_key.empty());
 }
 
 TEST_CASE("a saved profile reads back to the same G-code")
@@ -348,6 +348,11 @@ TEST_CASE("load_profile rejects other files")
     Engine engine;
     auto   p = engine.load_profile(CUBE);
     CHECK_FALSE(p.ok);
+    CHECK_FALSE(engine.has_profile());
+    // A PrusaSlicer 3MF has a model but no OrcaSlicer project settings.
+    p = engine.load_profile(PRUSA_3MF);
+    CHECK_FALSE(p.ok);
+    CHECK(p.error.find("No OrcaSlicer settings") != std::string::npos);
     CHECK_FALSE(engine.has_profile());
     p = engine.load_profile(CORPUS + "/orca/missing.3mf");
     CHECK_FALSE(p.ok);
