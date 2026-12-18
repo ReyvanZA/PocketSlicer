@@ -62,7 +62,7 @@ class ProfileImportTest {
             val importer = ModelImporter(context.contentResolver, File(context.cacheDir, "import"))
             val model = withContext(Dispatchers.IO) { importer.import(TestModels.contentUri("cube_20mm.stl")) }
             val gcode = File(dir, "cube_$ext.gcode")
-            val job = SliceJob(System.nanoTime(), model.file.path, gcode.path, model.displayName, ini.path)
+            val job = SliceJob(System.nanoTime(), model.file.path, gcode.path, model.displayName, profilePath = ini.path)
             val result = withTimeout(120_000) { client.slice(job) {} }
             assertEquals("$asset: ${result.error}", JobResult.Status.OK, result.status)
             assertTrue(gcode.readText().contains("; print_settings_id = PLA 0.20mm 0.6"))
