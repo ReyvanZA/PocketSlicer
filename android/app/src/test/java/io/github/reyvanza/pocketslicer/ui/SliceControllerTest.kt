@@ -43,6 +43,15 @@ class SliceControllerTest {
         override fun cancel(jobId: Long) {
             canceled += jobId
         }
+
+        var profileRequests = 0
+        val profilePathsRead = mutableListOf<String>()
+        var values: () -> Map<String, String> = { ENDER }
+        override suspend fun profileValues(keys: List<String>, profilePath: String): Map<String, String> {
+            profileRequests++
+            profilePathsRead += profilePath
+            return values()
+        }
     }
 
     private val client = FakeClient()
@@ -182,6 +191,8 @@ class SliceControllerTest {
             override suspend fun slice(job: SliceJob, onProgress: (Progress) -> Unit): JobResult =
                 throw IllegalStateException("Could not start the slicing engine")
             override fun cancel(jobId: Long) {}
+            override suspend fun profileValues(keys: List<String>, profilePath: String): Map<String, String> =
+                throw IllegalStateException("Could not start the slicing engine")
         }
         val c = SliceController(this, failing, File(tmp.root, "gcode"), StandardTestDispatcher(testScheduler))
         c.import { model() }
@@ -199,5 +210,198 @@ class SliceControllerTest {
         c.import { model() }
         advanceUntilIdle()
         assertTrue(!old.exists())
+    }
+
+    @Test
+    fun profileIsReadOnceAfterTheFirstImport() = runTest {
+        val c = controller()
+        assertEquals(ProfileState.NotLoaded, c.state.value.profile)
+        c.import { model() }
+        advanceUntilIdle()
+        val loaded = c.state.value.profile as ProfileState.Loaded
+        assertEquals(3, loaded.basics.walls)
+        c.import { model("b.stl") }
+        advanceUntilIdle()
+        assertEquals(1, client.profileRequests)
+    }
+
+    @Test
+    fun changedSettingsGoWithTheJobAndShowOnTheResult() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.changeSettings { it.copy(layerHeight = 0.28, walls = 2, support = SupportChoice.TREE) }
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals(
+            mapOf("layer_height" to "0.28", "wall_loops" to "2", "enable_support" to "1", "support_type" to "tree(auto)"),
+            job.overrides,
+        )
+        client.reply.complete(JobResult(job.id, JobResult.Status.OK, stats = SliceStats(60.0, 1.0, 1.0, 5)))
+        advanceUntilIdle()
+        assertEquals("0.28 mm layers, 2 walls, tree supports", (c.state.value.phase as Phase.Sliced).settingsSummary)
+    }
+
+    @Test
+    fun aFailedImportKeepsAProfileThatLoadedMeanwhile() = runTest {
+        // The profile read is still running when a second, failing import starts.
+        val gate = CompletableDeferred<Unit>()
+        val slow = object : SliceClient by client {
+            override suspend fun profileValues(keys: List<String>, profilePath: String): Map<String, String> { gate.await(); return ENDER }
+        }
+        val c2 = SliceController(this, slow, File(tmp.root, "gcode"), StandardTestDispatcher(testScheduler))
+        c2.import { model("a.stl") }
+        advanceUntilIdle()
+        assertEquals(ProfileState.Loading, c2.state.value.profile)
+        c2.import { gate.complete(Unit); throw IOException("not a model") }
+        advanceUntilIdle()
+        assertTrue(c2.state.value.profile is ProfileState.Loaded)
+        assertEquals("a.stl", c2.state.value.model!!.displayName)
+    }
+
+    @Test
+    fun settingsSurviveANewImport() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.changeSettings { it.copy(walls = 5) }
+        c.import { model("other.stl") }
+        advanceUntilIdle()
+        assertEquals(5, c.state.value.settings.walls)
+        assertTrue(c.state.value.profile is ProfileState.Loaded)
+    }
+
+    @Test
+    fun changingSettingsClearsAStaleResult() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.slice()
+        advanceUntilIdle()
+        client.reply.complete(JobResult(client.jobs.single().id, JobResult.Status.OK))
+        advanceUntilIdle()
+        assertTrue(c.state.value.phase is Phase.Sliced)
+        c.changeSettings { it } // no change keeps the result
+        assertTrue(c.state.value.phase is Phase.Sliced)
+        c.changeSettings { it.copy(layerHeight = 0.16) }
+        assertEquals(Phase.Ready, c.state.value.phase)
+    }
+
+    @Test
+    fun settingsAreFixedWhileSlicing() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.slice()
+        advanceUntilIdle()
+        c.changeSettings { it.copy(walls = 6) }
+        assertEquals(QuickSettings(), c.state.value.settings)
+        client.reply.complete(JobResult(client.jobs.single().id, JobResult.Status.CANCELED))
+    }
+
+    @Test
+    fun profileValuesAreStoredAsUnchanged() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.changeSettings { it.copy(walls = 2) }
+        c.changeSettings { it.copy(walls = 3) } // back to the profile's 3
+        assertEquals(QuickSettings(), c.state.value.settings)
+        c.changeSettings { it.copy(walls = 99) }
+        assertEquals(QuickSettings.MAX_WALLS, c.state.value.settings.walls)
+        c.changeSettings { it.copy(walls = 0) }
+        assertEquals(QuickSettings.MIN_WALLS, c.state.value.settings.walls)
+        c.resetSettings()
+        assertEquals(QuickSettings(), c.state.value.settings)
+    }
+
+    @Test
+    fun unreadableProfileStillSlicesWithItAndCanBeRetried() = runTest {
+        val c = controller()
+        client.values = { throw IllegalStateException("The engine process stopped") }
+        c.import { model() }
+        advanceUntilIdle()
+        assertEquals(ProfileState.Failed("The engine process stopped"), c.state.value.profile)
+        c.changeSettings { it.copy(walls = 5) } // nothing to change against
+        assertEquals(QuickSettings(), c.state.value.settings)
+        c.slice()
+        advanceUntilIdle()
+        assertEquals(emptyMap<String, String>(), client.jobs.single().overrides)
+        client.reply.complete(JobResult(client.jobs.single().id, JobResult.Status.OK))
+        advanceUntilIdle()
+
+        client.values = { ENDER }
+        c.loadProfile()
+        advanceUntilIdle()
+        assertTrue(c.state.value.profile is ProfileState.Loaded)
+    }
+
+    private companion object {
+        val ENDER = mapOf(
+            "layer_height" to "0.2", "min_layer_height" to "0.12", "max_layer_height" to "0.32",
+            "nozzle_diameter" to "0.6", "line_width" to "0.65", "outer_wall_line_width" to "0.65",
+            "inner_wall_line_width" to "0.65", "wall_loops" to "3", "enable_support" to "1",
+            "support_type" to "normal(auto)", "support_style" to "default", "support_on_build_plate_only" to "0",
+        )
+    }
+
+    @Test
+    fun aNewProfileStartsTheQuickSettingsOverAndReadsItsValues() = runTest {
+        val c = controller()
+        c.loadProfile()
+        advanceUntilIdle()
+        c.changeSettings { it.copy(walls = 5) }
+        assertEquals(5, c.state.value.settings.walls)
+
+        profilePath = "/files/profiles/petg.ini"
+        c.profileChanged()
+        advanceUntilIdle()
+        assertEquals(QuickSettings(), c.state.value.settings)
+        assertEquals(listOf("", "/files/profiles/petg.ini"), client.profilePathsRead)
+        assertEquals("/files/profiles/petg.ini", (c.state.value.profile as ProfileState.Loaded).profilePath)
+    }
+
+    @Test
+    fun valuesFromAnOldProfileAreNotSentWithANewOne() = runTest {
+        val c = controller()
+        c.loadProfile()
+        advanceUntilIdle()
+        c.changeSettings { it.copy(walls = 5) }
+        c.import { model() }
+        advanceUntilIdle()
+        // The profile changed, but profileChanged() has not run yet.
+        profilePath = "/files/profiles/petg.ini"
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals(emptyMap<String, String>(), job.overrides)
+        assertEquals("/files/profiles/petg.ini", job.profilePath)
+        client.reply.complete(JobResult(job.id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun aProfileChangeDuringARead() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        client.values = { ENDER }
+        val c = controller()
+        val slow = object : SliceClient by client {
+            override suspend fun profileValues(keys: List<String>, profilePath: String): Map<String, String> {
+                client.profilePathsRead += profilePath
+                gate.await()
+                return ENDER
+            }
+        }
+        val c2 = SliceController(this, slow, File(tmp.root, "gcode2"), StandardTestDispatcher(testScheduler)) { profilePath }
+        c2.loadProfile()
+        advanceUntilIdle()
+        profilePath = "/files/profiles/new.ini"
+        c2.profileChanged() // the read in flight is for the old profile
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("", "/files/profiles/new.ini"), client.profilePathsRead)
+        assertEquals("/files/profiles/new.ini", (c2.state.value.profile as ProfileState.Loaded).profilePath)
+        assertTrue(c.state.value.profile is ProfileState.NotLoaded)
     }
 }

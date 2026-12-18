@@ -25,6 +25,11 @@ object SliceProtocol {
      * MSG_PROFILE_RESULT to replyTo. Runs on the slice worker, after any slice.
      */
     const val MSG_IMPORT_PROFILE = 10
+    /**
+     * data: KEY_REQUEST_ID, KEY_KEYS. Replies MSG_PROFILE_VALUES with the profile's
+     * own values of those settings, after any running job.
+     */
+    const val MSG_GET_PROFILE_VALUES = 6
 
     // Service to client
     /** data: KEY_JOB_ID, KEY_PERCENT, KEY_STAGE. */
@@ -34,10 +39,18 @@ object SliceProtocol {
     const val MSG_PID = 103
     /** data: KEY_RESULT (ProfileRequest id and ProfileOutcome JSON). */
     const val MSG_PROFILE_RESULT = 110
+    /** data: KEY_REQUEST_ID, and KEY_VALUES (JobJson.encodeValues) or KEY_ERROR. */
+    const val MSG_PROFILE_VALUES = 104
 
     const val KEY_JOB_ID = "jobId"
     const val KEY_PERCENT = "percent"
     const val KEY_STAGE = "stage"
     const val KEY_RESULT = "result"
     const val KEY_REQUEST = "request"
+    const val KEY_REQUEST_ID = "requestId"
+    const val KEY_KEYS = "keys"
+    /** With MSG_GET_PROFILE_VALUES: the profile's .ini, or "" (or absent) for the built-in one. */
+    const val KEY_PROFILE_PATH = "profilePath"
+    const val KEY_VALUES = "values"
+    const val KEY_ERROR = "error"
 }

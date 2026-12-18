@@ -773,6 +773,25 @@ bool Engine::set_option(const std::string &key, const std::string &value, std::s
     return true;
 }
 
+std::string Engine::get_profile_option(const std::string &key) const
+{
+    if (const DynamicPrintConfig *base = m_impl->base_profile())
+        if (const ConfigOption *opt = base->option(key))
+            return opt->serialize();
+    const DynamicPrintConfig defaults = DynamicPrintConfig::full_print_config();
+    if (const ConfigOption *opt = defaults.option(key))
+        return opt->serialize();
+    return {};
+}
+
+void Engine::clear_options()
+{
+    m_impl->overrides.clear();
+    // The bed size may have been one of the changes.
+    m_impl->place_stl_on_bed();
+    m_impl->refresh_plate_counts();
+}
+
 // Applies the model and config of the selected plate to `print`, like CLI::run().
 // Returns an error message, or nothing when the plate can be sliced.
 std::optional<std::string> Engine::Impl::prepare_print(Print &print, Model &model, std::vector<Message> &messages)

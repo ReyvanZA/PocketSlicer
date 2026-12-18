@@ -13,6 +13,19 @@ interface SlicingEngine : AutoCloseable {
     fun loadModel(path: String): LoadOutcome
     fun validate(): List<EngineMessage>
 
+    /**
+     * Replaces every earlier setting change with [overrides] (OrcaSlicer keys and
+     * text values) on top of the profile. All or nothing: when one is refused,
+     * none applies. An empty map brings back the profile's own values.
+     */
+    fun setOptions(overrides: Map<String, String>): OptionsOutcome
+
+    /**
+     * The profile's own values of [keys]: without [setOptions] changes or the
+     * loaded model's plate settings. An unknown key gives "".
+     */
+    fun getProfileOptions(keys: List<String>): Map<String, String>
+
     /** Blocks until the slice ends. Writes [gcodePath] only on success. */
     fun slice(gcodePath: String): SliceOutcome
 

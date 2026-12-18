@@ -40,6 +40,20 @@ class JobJsonTest {
     }
 
     @Test
+    fun jobOverridesRoundTrip() {
+        val job = SliceJob(1L, "/m.stl", "/m.gcode", "m.stl", linkedMapOf("layer_height" to "0.28", "support_type" to "tree(auto)"))
+        assertEquals(job, JobJson.decodeJob(JobJson.encode(job)))
+        // A job from before overrides existed has none.
+        assertEquals(emptyMap<String, String>(), JobJson.decodeJob("""{"id":1,"modelPath":"a","gcodePath":"b"}""").overrides)
+    }
+
+    @Test
+    fun valuesRoundTrip() {
+        val values = mapOf("layer_height" to "0.2", "filename_format" to "{a}\"b\"", "empty" to "")
+        assertEquals(values, JobJson.decodeValues(JobJson.encodeValues(values)))
+    }
+
+    @Test
     fun resultRoundTrip() {
         val r = JobResult(
             7L,

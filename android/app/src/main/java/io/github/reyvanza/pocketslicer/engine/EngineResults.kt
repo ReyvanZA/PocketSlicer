@@ -42,6 +42,12 @@ data class ProfileOutcome(
 )
 
 data class SaveOutcome(val ok: Boolean, val error: String)
+data class OptionsOutcome(
+    val ok: Boolean,
+    val error: String = "",
+    /** The setting that was refused, if any. */
+    val optionKey: String = "",
+)
 
 data class SliceStats(
     val printTimeS: Double,
@@ -129,6 +135,40 @@ object EngineJson {
                 layerCount = o.optInt("layerCount", 0),
             ),
         )
+    }
+
+    fun optionsOutcome(json: String): OptionsOutcome {
+        val o = JSONObject(json)
+        return OptionsOutcome(o.optBoolean("ok", false), o.optString("error", ""), o.optString("optionKey", ""))
+    }
+
+    /** Setting values; a failed call (only "ok" and "error") throws, as no value can stand in for one. */
+    fun optionValues(json: String): Map<String, String> {
+        val o = JSONObject(json)
+        if (!o.optBoolean("ok", false)) throw IllegalStateException(o.optString("error", "Could not read the settings"))
+        val values = o.optJSONObject("values") ?: return emptyMap()
+        return values.keys().asSequence().associateWith { values.optString(it, "") }
+    }
+
+    /**
+     * Setting changes as the bridge reads them: one "key=value" line each
+     * (engine/jni/bridge.h). OrcaSlicer's text format never puts a line break in
+     * a value, so one there, or a key that could not be split back, is a bug.
+     */
+    fun encodeOptions(overrides: Map<String, String>): String = buildString {
+        for ((key, value) in overrides) {
+            require(key.isNotEmpty() && key.none { it == '=' || it == '\n' || it == '\r' }) { "Bad setting name: $key" }
+            require(value.none { it == '\n' || it == '\r' }) { "Line break in the value of $key" }
+            append(key).append('=').append(value).append('\n')
+        }
+    }
+
+    /** Setting names for [optionValues], one per line. */
+    fun encodeKeys(keys: List<String>): String = buildString {
+        for (key in keys) {
+            require(key.isNotEmpty() && key.none { it == '\n' || it == '\r' }) { "Bad setting name: $key" }
+            append(key).append('\n')
+        }
     }
 
     fun progress(json: String): Progress {

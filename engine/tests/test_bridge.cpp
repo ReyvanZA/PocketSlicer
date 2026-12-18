@@ -135,3 +135,17 @@ TEST_CASE("ProgressBox can be written and read from several threads", "[bridge]"
         w.join();
     CHECK(box.json().rfind("{\"percent\":100,", 0) == 0);
 }
+
+TEST_CASE("Setting changes parse from key=value lines", "[bridge]")
+{
+    CHECK(parse_options("").empty());
+    const OptionList options = parse_options("layer_height=0.28\nwall_loops=2\r\n\nno equals sign\n=no key\n"
+                                             "filename_format={input_filename_base}=x.gcode\nempty=");
+    REQUIRE(options.size() == 4);
+    CHECK(options[0] == std::make_pair(std::string("layer_height"), std::string("0.28")));
+    CHECK(options[1] == std::make_pair(std::string("wall_loops"), std::string("2"))); // CR of CRLF dropped
+    // Only the first '=' splits: values may contain more.
+    CHECK(options[2] == std::make_pair(std::string("filename_format"), std::string("{input_filename_base}=x.gcode")));
+    CHECK(options[3] == std::make_pair(std::string("empty"), std::string()));
+    CHECK(parse_options("last=1").size() == 1); // no final line break needed
+}

@@ -26,6 +26,9 @@ interface SliceClient {
 
     /** Asks the engine to stop [jobId]; [slice] then returns a CANCELED result. */
     fun cancel(jobId: Long)
+
+    /** The profile's own values of [keys] (OrcaSlicer text format). Throws when the engine cannot tell. */
+    suspend fun profileValues(keys: List<String>, profilePath: String = ""): Map<String, String>
 }
 
 /** Profile imports, which need the engine to read OrcaSlicer's files. */
@@ -60,6 +63,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     private var pending: Pending? = null
     private var pidRequest: CompletableDeferred<Int>? = null
     private val profileRequests = mutableMapOf<Long, CompletableDeferred<ProfileOutcome>>()
+    private val valueRequests = mutableMapOf<Long, CompletableDeferred<Map<String, String>>>()
     private var nextRequestId = 1L
     /** A cancel asked for before the service was connected; sent once it is. */
     private var cancelOnConnect: Long? = null
@@ -162,6 +166,30 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         return request.await()
     }
 
+    override suspend fun profileValues(keys: List<String>, profilePath: String): Map<String, String> {
+        val m = ensureConnected()
+        val id = nextRequestId++
+        val request = CompletableDeferred<Map<String, String>>()
+        valueRequests[id] = request
+        try {
+            m.send(
+                Message.obtain(null, SliceProtocol.MSG_GET_PROFILE_VALUES).apply {
+                    replyTo = incoming
+                    data = Bundle().apply {
+                        putLong(SliceProtocol.KEY_REQUEST_ID, id)
+                        putStringArrayList(SliceProtocol.KEY_KEYS, ArrayList(keys))
+                        putString(SliceProtocol.KEY_PROFILE_PATH, profilePath)
+                    }
+                },
+            )
+            return request.await()
+        } catch (e: RemoteException) {
+            throw IllegalStateException("The engine process stopped", e)
+        } finally {
+            valueRequests.remove(id)
+        }
+    }
+
     /** Debug builds: ends the engine process as a crash would (on-phone tests). */
     fun crashEngineForTest() {
         service?.send(Message.obtain(null, SliceProtocol.MSG_DEBUG_CRASH))
@@ -237,6 +265,16 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 val (id, outcome) = runCatching { JobJson.decodeProfileResult(json) }.getOrNull() ?: return
                 profileRequests[id]?.complete(outcome)
             }
+            SliceProtocol.MSG_PROFILE_VALUES -> {
+                val request = valueRequests[msg.data.getLong(SliceProtocol.KEY_REQUEST_ID)] ?: return
+                val error = msg.data.getString(SliceProtocol.KEY_ERROR)
+                val values = msg.data.getString(SliceProtocol.KEY_VALUES)?.let { runCatching { JobJson.decodeValues(it) }.getOrNull() }
+                if (values != null) {
+                    request.complete(values)
+                } else {
+                    request.completeExceptionally(IllegalStateException(error ?: "The engine sent no settings"))
+                }
+            }
             SliceProtocol.MSG_PID -> {
                 pidRequest?.complete(msg.arg1)
                 pidRequest = null
@@ -257,9 +295,13 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 ),
             )
         }
-        for (request in profileRequests.values) {
+        for (request in profileRequests.values.toList()) {
             request.complete(ProfileOutcome(false, "The slicing engine stopped unexpectedly. Please try again."))
         }
+        // Copied first: a waiter resumed at once removes its own entry.
+        val waiting = valueRequests.values.toList()
+        valueRequests.clear()
+        waiting.forEach { it.completeExceptionally(IllegalStateException("The engine process stopped")) }
         pidRequest?.completeExceptionally(IllegalStateException("The engine process stopped"))
         pidRequest = null
         connected?.completeExceptionally(IllegalStateException("The engine process stopped"))

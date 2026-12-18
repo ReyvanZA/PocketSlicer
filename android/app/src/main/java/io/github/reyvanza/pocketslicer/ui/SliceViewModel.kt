@@ -11,6 +11,10 @@ import io.github.reyvanza.pocketslicer.profile.ProfileFiles
 import io.github.reyvanza.pocketslicer.profile.ProfileStore
 import io.github.reyvanza.pocketslicer.service.EngineClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
 
@@ -26,6 +30,13 @@ class SliceViewModel(app: Application) : AndroidViewModel(app) {
         Dispatchers.IO,
         profilePath = profiles::activeProfilePath,
     )
+
+    init {
+        // A different profile means different values behind the quick settings.
+        viewModelScope.launch {
+            profiles.state.map { it.active.id }.distinctUntilChanged().drop(1).collect { controller.profileChanged() }
+        }
+    }
 
     fun open(uri: Uri) = controller.import { importer.import(uri) }
 

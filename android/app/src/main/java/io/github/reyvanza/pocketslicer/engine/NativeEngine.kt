@@ -18,6 +18,12 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
 
     override fun validate() = EngineJson.validation(nativeValidate(live()))
 
+    override fun setOptions(overrides: Map<String, String>) =
+        EngineJson.optionsOutcome(nativeSetOptions(live(), EngineJson.encodeOptions(overrides)))
+
+    override fun getProfileOptions(keys: List<String>) =
+        EngineJson.optionValues(nativeGetProfileOptions(live(), EngineJson.encodeKeys(keys)))
+
     override fun slice(gcodePath: String) = EngineJson.sliceOutcome(nativeSlice(live(), gcodePath))
 
     // progress(), cancel() and close() share a lock: the first two can come
@@ -72,6 +78,8 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
         @JvmStatic external fun nativeLoadProfile(handle: Long, path: String): String
         @JvmStatic external fun nativeSaveProfile(handle: Long, path: String): String
         @JvmStatic external fun nativeLoadModel(handle: Long, path: String): String
+        @JvmStatic external fun nativeSetOptions(handle: Long, options: String): String
+        @JvmStatic external fun nativeGetProfileOptions(handle: Long, keys: String): String
         @JvmStatic external fun nativeValidate(handle: Long): String
         @JvmStatic external fun nativeSlice(handle: Long, gcodePath: String): String
         @JvmStatic external fun nativeProgress(handle: Long): String
