@@ -23,4 +23,11 @@ class FormatTest {
         assertEquals("1.5 KB", Format.size(1536))
         assertEquals("35.0 MB", Format.size(35L * 1024 * 1024))
     }
+
+    @Test
+    fun dimensionsToATenthWithoutNeedlessDecimals() {
+        assertEquals("20 × 20 × 20 mm", Format.dimensions(20.0, 19.999, 20.04))
+        assertEquals("40.5 × 0.1 × 300 mm", Format.dimensions(40.5, 0.06, 300.0))
+        assertEquals("– × 1 × 1 mm", Format.dimensions(Double.NaN, 1.0, 1.0))
+    }
 }

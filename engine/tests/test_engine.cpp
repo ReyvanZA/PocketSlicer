@@ -789,3 +789,26 @@ TEST_CASE("objects and centring need a model; fit needs a profile")
     CHECK(engine.objects()[0].fits);
     CHECK(engine.center_on_bed());
 }
+
+TEST_CASE("the bridge describes plates and objects and places the model")
+{
+    namespace bridge = pocketslicer::bridge;
+    Engine engine;
+    CHECK(bridge::model_info(engine) == "{\"ok\":true,\"selected\":0,\"plates\":[],\"objects\":[]}");
+    CHECK(bridge::place_model(engine, 0, false) == "{\"ok\":false,\"error\":\"No model loaded\"}");
+
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(TWO_PLATES).ok);
+    const std::string first = bridge::model_info(engine);
+    CHECK(first.find("\"plates\":[{\"index\":0,\"name\":\"Cubes\",\"objectCount\":2},"
+                     "{\"index\":1,\"name\":\"Cylinder\",\"objectCount\":1}]") != std::string::npos);
+    CHECK(first.find("{\"name\":\"cube A\",\"sizeX\":20,\"sizeY\":20,\"sizeZ\":20,\"instances\":1,\"parts\":1,"
+                     "\"negativeVolumes\":0,\"fits\":true}") != std::string::npos);
+
+    CHECK(bridge::place_model(engine, 2, false) == "{\"ok\":false,\"error\":\"The model has no plate 3\"}");
+    CHECK(bridge::place_model(engine, 1, true) == "{\"ok\":true,\"error\":\"\"}");
+    const std::string second = bridge::model_info(engine);
+    CHECK(second.find("\"selected\":1") != std::string::npos);
+    CHECK(second.find("\"name\":\"cylinder\"") != std::string::npos);
+    CHECK(second.find("cube A") == std::string::npos);
+}

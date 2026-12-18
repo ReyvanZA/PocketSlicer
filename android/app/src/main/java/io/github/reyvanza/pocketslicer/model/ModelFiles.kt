@@ -122,4 +122,25 @@ object ModelFiles {
 
     /** Larger models are out of reach of the phone's memory anyway (Phase 8 adds a proper check). */
     const val MAX_MODEL_BYTES = 512L * 1024 * 1024
+
+    /**
+     * The picture the desktop saved for plate [plateIndex] (0-based) of a 3MF
+     * project, or null when there is none. Read in the app process: the engine
+     * never sees it.
+     */
+    fun plateThumbnail(file: File, plateIndex: Int, maxBytes: Long = MAX_THUMBNAIL_BYTES): ByteArray? = try {
+        java.util.zip.ZipFile(file).use { zip ->
+            val entry = zip.getEntry("Metadata/plate_${plateIndex + 1}.png") ?: return null
+            if (entry.isDirectory || entry.size > maxBytes) return null
+            zip.getInputStream(entry).use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                copyLimited(input, out, maxBytes)
+                out.toByteArray()
+            }
+        }
+    } catch (e: Exception) {
+        null // a broken or odd zip only costs the picture
+    }
+
+    const val MAX_THUMBNAIL_BYTES = 2L * 1024 * 1024
 }

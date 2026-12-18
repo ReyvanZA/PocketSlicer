@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
                         onSave = { name -> createGcode.launch(name) },
                         onShare = ::share,
                         onProfiles = { screen = Screen.PROFILES },
+                        onUseProjectSettings = viewModel::useProjectSettings,
                     )
                     Screen.PROFILES -> ProfilesScreen(
                         controller = viewModel.profiles,

@@ -64,6 +64,17 @@ std::string set_options(Engine &engine, const std::string &text);
 // An unknown key gets "".
 std::string get_profile_options(const Engine &engine, const std::string &keys);
 
+// The loaded model's plates and the selected plate's objects (Engine::plates,
+// Engine::objects), as
+//   {"ok":true,"selected":int,"plates":[{"index":int,"name":str,"objectCount":int}],
+//    "objects":[{"name":str,"sizeX":num,"sizeY":num,"sizeZ":num,"instances":int,
+//                "parts":int,"negativeVolumes":int,"fits":bool}]}
+std::string model_info(const Engine &engine);
+
+// Chooses the plate to slice and, if `center`, centres its objects on the bed.
+//   {"ok":bool,"error":str}
+std::string place_model(Engine &engine, int plate, bool center);
+
 // Latest progress of a running slice. libslic3r may report progress from its
 // worker threads, where no JNIEnv exists, so the engine's callback only stores
 // it here and the app polls with the native progress call. Thread-safe.

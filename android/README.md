@@ -15,6 +15,7 @@ layer height, the number of walls and the supports on top of the profile.
 | Engine client | `service/EngineClient.kt` | Binds to the engine process, starts jobs and profile imports, turns its death into an error |
 | Engine process | `service/SliceService.kt` | Foreground service in the `:engine` process, with a progress notification and Cancel |
 | Jobs | `service/SliceJobRunner.kt` | Loads the job's profile (kept while unchanged), then model, setting changes, validation, slice; polls progress; cancel; profile imports |
+| Plates and placement | `ui/ModelDetails.kt`, `SliceJobRunner.inspect` | After an import the engine describes the model (`MSG_INSPECT_MODEL`): plates with the project's pictures, the chosen plate's objects with size and fit, notices for what v1 drops, "Centre on bed", "Use this project's settings". The job carries `plateIndex` and `centerOnBed` |
 | Quick settings | `ui/QuickSettings.kt`, `ui/SettingsCard.kt` | Layer height, walls, supports. Only values that differ from the profile go to the engine, as OrcaSlicer settings (`SliceJob.overrides`) |
 | JNI | `engine/NativeEngine.kt` and `engine/jni/` | Strings in, JSON out; logic in `engine/jni/bridge.cpp` |
 

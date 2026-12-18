@@ -276,6 +276,42 @@ std::string get_profile_options(const Engine &engine, const std::string &keys)
     return "{\"ok\":true,\"values\":{" + values + "}}";
 }
 
+std::string model_info(const Engine &engine)
+{
+    std::string plates;
+    for (const Plate &p : engine.plates()) {
+        if (!plates.empty())
+            plates += ',';
+        plates += "{\"index\":" + std::to_string(p.index) + ",\"name\":" + json_string(p.name) +
+                  ",\"objectCount\":" + std::to_string(p.object_count) + "}";
+    }
+    // Sizes to the micrometre: float noise would only clutter the text.
+    auto mm = [](double v) { return json_number(std::round(v * 1000.) / 1000.); };
+    std::string objects;
+    for (const ObjectInfo &o : engine.objects()) {
+        if (!objects.empty())
+            objects += ',';
+        objects += "{\"name\":" + json_string(o.name) + ",\"sizeX\":" + mm(o.size_x) +
+                   ",\"sizeY\":" + mm(o.size_y) + ",\"sizeZ\":" + mm(o.size_z) +
+                   ",\"instances\":" + std::to_string(o.instances) + ",\"parts\":" + std::to_string(o.parts) +
+                   ",\"negativeVolumes\":" + std::to_string(o.negative_volumes) + ",\"fits\":" + bool_json(o.fits) + "}";
+    }
+    return "{\"ok\":true,\"selected\":" + std::to_string(engine.selected_plate()) + ",\"plates\":[" + plates +
+           "],\"objects\":[" + objects + "]}";
+}
+
+std::string place_model(Engine &engine, int plate, bool center)
+{
+    std::string error;
+    if (!engine.has_model())
+        error = "No model loaded";
+    else if (!engine.select_plate(plate))
+        error = "The model has no plate " + std::to_string(plate + 1);
+    else if (center && !engine.center_on_bed())
+        error = "Could not centre the model on the bed";
+    return "{\"ok\":" + bool_json(error.empty()) + ",\"error\":" + json_string(error) + "}";
+}
+
 void ProgressBox::reset()
 {
     std::lock_guard<std::mutex> lock(m_mutex);

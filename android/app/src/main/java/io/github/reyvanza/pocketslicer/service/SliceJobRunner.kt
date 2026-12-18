@@ -54,6 +54,8 @@ class SliceJobRunner(
 
         val load = e.loadModel(job.modelPath)
         if (!load.ok) return failed(load.error.ifEmpty { "Could not read the model" }, load.notices)
+        val place = e.placeModel(job.plateIndex, job.centerOnBed)
+        if (!place.ok) return failed(place.error.ifEmpty { "Could not place the model" }, load.notices)
 
         // Every job states all its changes; the last job's never carry over.
         val options = e.setOptions(job.overrides)
@@ -93,6 +95,29 @@ class SliceJobRunner(
         val loaded = loadProfile(e, profilePath)
         if (loaded != null && !loaded.ok) throw IllegalStateException("Could not read the profile: ${loaded.error}")
         return e.getProfileOptions(keys)
+    }
+
+    /**
+     * Loads [InspectRequest.modelPath] with its profile and describes it: plates,
+     * the chosen plate's objects and their fit, and the load's notices. Same
+     * thread as [run], never during a job. Every job loads its model afresh, so
+     * this leaves nothing behind that a job could pick up.
+     */
+    fun inspect(request: InspectRequest): ModelInspection {
+        val e = try {
+            engine()
+        } catch (t: Exception) {
+            return ModelInspection(false, "Could not start the slicing engine: ${t.message}")
+        }
+        val profile = loadProfile(e, request.profilePath)
+        if (profile != null && !profile.ok) {
+            return ModelInspection(false, "Could not read the profile: ${profile.error.ifEmpty { "unknown error" }}")
+        }
+        val load = e.loadModel(request.modelPath)
+        if (!load.ok) return ModelInspection(false, load.error.ifEmpty { "Could not read the model" }, load.notices)
+        // A plate the model does not have (a stale choice) shows the first one.
+        if (!e.placeModel(request.plateIndex, request.centerOnBed).ok) e.placeModel(0, request.centerOnBed)
+        return ModelInspection(true, "", load.notices, load.hasEmbeddedProfile, e.modelInfo())
     }
 
     /** Stops job [jobId] as soon as the engine allows: at once if it is slicing, or before it starts. */

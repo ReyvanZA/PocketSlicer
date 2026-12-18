@@ -28,6 +28,29 @@
     <string name="profiles_from">Imported from %1$s, made by %2$s</string>
     <string name="profiles_skipped_long">Skipped, because this engine version (OrcaSlicer 2.5.3) does not have them:</string>
     <string name="profiles_problems_long">OrcaSlicer\'s checks found problems. Slicing fails until they are fixed:</string>
+    <string name="plates_title">Plate</string>
+    <string name="plate_name">Plate %1$d</string>
+    <string name="center_on_bed">Centre on bed</string>
+    <string name="object_fits">fits</string>
+    <string name="object_too_big">does not fit the bed</string>
+    <string name="use_project_settings">Use this project\'s settings</string>
+    <string name="inspecting">Reading the model…</string>
+    <plurals name="plate_objects">
+        <item quantity="one">%1$d object</item>
+        <item quantity="other">%1$d objects</item>
+    </plurals>
+    <plurals name="object_parts">
+        <item quantity="one">%1$d part</item>
+        <item quantity="other">%1$d parts</item>
+    </plurals>
+    <plurals name="object_negative">
+        <item quantity="one">%1$d cut-out</item>
+        <item quantity="other">%1$d cut-outs</item>
+    </plurals>
+    <plurals name="object_copies">
+        <item quantity="one">%1$d copy</item>
+        <item quantity="other">%1$d copies</item>
+    </plurals>
     <string name="notification_channel">Slicing</string>
     <string name="notification_title">Slicing %1$s</string>
     <string name="notification_preparing">Preparing</string>

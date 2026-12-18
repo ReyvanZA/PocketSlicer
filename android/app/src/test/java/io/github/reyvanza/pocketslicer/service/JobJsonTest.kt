@@ -1,5 +1,8 @@
 package io.github.reyvanza.pocketslicer.service
 
+import io.github.reyvanza.pocketslicer.engine.PlateInfo
+import io.github.reyvanza.pocketslicer.engine.ObjectSummary
+import io.github.reyvanza.pocketslicer.engine.ModelInfo
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.ProfileInfo
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
@@ -81,5 +84,35 @@ class JobJsonTest {
             val r = JobResult(3L, s, "error text")
             assertEquals(r, JobJson.decodeResult(JobJson.encode(r)))
         }
+    }
+
+    @Test
+    fun plateAndPlacementSurviveTheTrip() {
+        val job = SliceJob(3, "/m.3mf", "/o.gcode", "m.3mf", plateIndex = 2, centerOnBed = true)
+        assertEquals(job, JobJson.decodeJob(JobJson.encode(job)))
+        // A job from before plates existed slices the first plate where it is.
+        val old = JobJson.decodeJob("""{"id":1,"modelPath":"/m","gcodePath":"/g","displayName":"m"}""")
+        assertEquals(0, old.plateIndex)
+        assertEquals(false, old.centerOnBed)
+    }
+
+    @Test
+    fun inspectRequestsAndResultsSurviveTheTrip() {
+        val request = InspectRequest(9, "/m.3mf", "/p.ini", 1, true)
+        assertEquals(request, JobJson.decodeInspectRequest(JobJson.encode(request)))
+
+        val inspection = ModelInspection(
+            ok = true,
+            notices = listOf(EngineMessage(EngineMessage.Severity.WARNING, "1 modifier ignored")),
+            hasEmbeddedProfile = true,
+            info = ModelInfo(
+                plates = listOf(PlateInfo(0, "Cubes", 2), PlateInfo(1, "Cylinder \u00e9", 1)),
+                selected = 1,
+                objects = listOf(ObjectSummary("cylinder", 30.0, 30.0, 30.5, 2, 3, 1, false)),
+            ),
+        )
+        assertEquals(9L to inspection, JobJson.decodeInspection(JobJson.encodeInspection(9, inspection)))
+        val failed = ModelInspection(false, "The slicing engine stopped")
+        assertEquals(4L to failed, JobJson.decodeInspection(JobJson.encodeInspection(4, failed)))
     }
 }

@@ -30,6 +30,11 @@ object SliceProtocol {
      * own values of those settings, after any running job.
      */
     const val MSG_GET_PROFILE_VALUES = 6
+    /**
+     * Describes a model: data KEY_REQUEST (InspectRequest JSON). Replies
+     * MSG_MODEL_INFO, after any running job.
+     */
+    const val MSG_INSPECT_MODEL = 7
 
     // Service to client
     /** data: KEY_JOB_ID, KEY_PERCENT, KEY_STAGE. */
@@ -41,6 +46,8 @@ object SliceProtocol {
     const val MSG_PROFILE_RESULT = 110
     /** data: KEY_REQUEST_ID, and KEY_VALUES (JobJson.encodeValues) or KEY_ERROR. */
     const val MSG_PROFILE_VALUES = 104
+    /** data: KEY_RESULT (JobJson.encodeInspection: request id and ModelInspection). */
+    const val MSG_MODEL_INFO = 105
 
     const val KEY_JOB_ID = "jobId"
     const val KEY_PERCENT = "percent"

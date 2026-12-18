@@ -30,4 +30,14 @@ object Format {
         bytes < 1024 * 1024 -> String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0)
         else -> String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
     }
+
+    /** An object's size, e.g. "20 × 20 × 12.5 mm": to 0.1 mm, without a needless ".0". */
+    fun dimensions(x: Double, y: Double, z: Double): String =
+        listOf(x, y, z).joinToString(" × ") { mm(it) } + " mm"
+
+    private fun mm(v: Double): String {
+        if (!v.isFinite()) return "–"
+        val tenths = (v * 10).roundToLong()
+        return if (tenths % 10 == 0L) (tenths / 10).toString() else String.format(Locale.ROOT, "%.1f", tenths / 10.0)
+    }
 }

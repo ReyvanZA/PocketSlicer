@@ -14,9 +14,11 @@ instrumentation tests in android/app/src/androidTest:
   the next slice works;
 - OpenWithTest: "Open with" and the share sheet hand a model to the app;
 - ProfileImportTest: Rey's OrcaSlicer project and G-code import as profiles
-  through the engine process and slice with them.
+  through the engine process and slice with them;
 - SliceSettingsTest: the quick settings (layer height, walls, supports) reach
-  the G-code, and the next slice goes back to the profile.
+  the G-code, and the next slice goes back to the profile;
+- PlatesTest: project plates are listed and sliced on their own, out-of-scope
+  parts are dropped with notices, and centring fixes a skirt off the bed.
 
 Prints each test's result and the memory readings the cycle test logs. Both
 APKs are uninstalled afterwards unless --keep-installed (the app itself is

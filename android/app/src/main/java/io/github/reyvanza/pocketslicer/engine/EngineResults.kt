@@ -16,7 +16,32 @@ data class LoadOutcome(
     val ok: Boolean,
     val error: String,
     val notices: List<EngineMessage> = emptyList(),
+    /** The file is an OrcaSlicer project with its own settings. */
+    val hasEmbeddedProfile: Boolean = false,
 )
+
+/** One plate of a project (an STL is one unnamed plate). */
+data class PlateInfo(val index: Int, val name: String, val objectCount: Int)
+
+/** One object of the selected plate, as placed: size in mm and whether it fits the bed. */
+data class ObjectSummary(
+    val name: String,
+    val sizeX: Double,
+    val sizeY: Double,
+    val sizeZ: Double,
+    val instances: Int = 1,
+    val parts: Int = 1,
+    val negativeVolumes: Int = 0,
+    val fits: Boolean = true,
+)
+
+data class ModelInfo(
+    val plates: List<PlateInfo> = emptyList(),
+    val selected: Int = 0,
+    val objects: List<ObjectSummary> = emptyList(),
+)
+
+data class PlaceOutcome(val ok: Boolean, val error: String)
 
 /** What a profile file holds, split into OrcaSlicer's printer, filament and process parts. */
 data class ProfileInfo(
@@ -78,7 +103,41 @@ object EngineJson {
             ok = o.optBoolean("ok", false),
             error = o.optString("error", ""),
             notices = messages(o.optJSONArray("notices")),
+            hasEmbeddedProfile = o.optBoolean("hasEmbeddedProfile", false),
         )
+    }
+
+    /** Plates and objects; a failed call (only "ok" and "error") throws, as no model can stand in for one. */
+    fun modelInfo(json: String): ModelInfo {
+        val o = JSONObject(json)
+        if (!o.optBoolean("ok", false)) throw IllegalStateException(o.optString("error", "Could not describe the model"))
+        val plates = o.optJSONArray("plates") ?: JSONArray()
+        val objects = o.optJSONArray("objects") ?: JSONArray()
+        return ModelInfo(
+            plates = List(plates.length()) { i ->
+                val p = plates.getJSONObject(i)
+                PlateInfo(p.optInt("index", i), p.optString("name", ""), p.optInt("objectCount", 0))
+            },
+            selected = o.optInt("selected", 0),
+            objects = List(objects.length()) { i ->
+                val m = objects.getJSONObject(i)
+                ObjectSummary(
+                    name = m.optString("name", ""),
+                    sizeX = number(m, "sizeX"),
+                    sizeY = number(m, "sizeY"),
+                    sizeZ = number(m, "sizeZ"),
+                    instances = m.optInt("instances", 1),
+                    parts = m.optInt("parts", 1),
+                    negativeVolumes = m.optInt("negativeVolumes", 0),
+                    fits = m.optBoolean("fits", false),
+                )
+            },
+        )
+    }
+
+    fun placeOutcome(json: String): PlaceOutcome {
+        val o = JSONObject(json)
+        return PlaceOutcome(o.optBoolean("ok", false), o.optString("error", ""))
     }
 
     fun profileOutcome(json: String): ProfileOutcome {

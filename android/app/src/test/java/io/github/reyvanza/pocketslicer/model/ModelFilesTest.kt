@@ -144,4 +144,23 @@ class ModelFilesTest {
         assertFalse("*/*" in ModelFiles.PICKER_MIME_TYPES)
         assertFalse(ModelFiles.PICKER_MIME_TYPES.any { it.startsWith("image/") || it.startsWith("text/") })
     }
+
+    @Test
+    fun plateThumbnailsComeFromTheProject() {
+        val project = File("../../test-corpus/generated/project_two_plates.3mf")
+        val second = ModelFiles.plateThumbnail(project, 1)!!
+        // A PNG signature.
+        assertArrayEquals(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte()), second.copyOf(4))
+        assertNull(ModelFiles.plateThumbnail(project, 2)) // no third plate
+        assertNull(ModelFiles.plateThumbnail(project, 0, maxBytes = 10)) // too large
+    }
+
+    @Test
+    fun filesWithoutThumbnailsGiveNone() {
+        assertNull(ModelFiles.plateThumbnail(File("../../test-corpus/generated/cube_20mm.stl"), 0))
+        assertNull(ModelFiles.plateThumbnail(File(tmp.root, "missing.3mf"), 0))
+        val zip = tmp.newFile("empty.3mf")
+        java.util.zip.ZipOutputStream(zip.outputStream()).use { it.putNextEntry(java.util.zip.ZipEntry("3D/3dmodel.model")); it.write(1) }
+        assertNull(ModelFiles.plateThumbnail(zip, 0))
+    }
 }

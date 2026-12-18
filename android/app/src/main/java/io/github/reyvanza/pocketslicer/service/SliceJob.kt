@@ -2,6 +2,7 @@ package io.github.reyvanza.pocketslicer.service
 
 import io.github.reyvanza.pocketslicer.engine.EngineJson
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.engine.ModelInfo
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import org.json.JSONArray
@@ -22,6 +23,33 @@ data class SliceJob(
     val overrides: Map<String, String> = emptyMap(),
     /** Profile to slice with: an imported .ini, or "" for the built-in profile. */
     val profilePath: String = "",
+    /** The project plate to slice, 0-based. */
+    val plateIndex: Int = 0,
+    /** Move the plate's objects to the middle of the bed first. */
+    val centerOnBed: Boolean = false,
+)
+
+/**
+ * Describe the model in [modelPath], with [profilePath] ("" = built-in) for the
+ * fit, on plate [plateIndex], centred first if [centerOnBed], as a job would slice it.
+ */
+data class InspectRequest(
+    val id: Long,
+    val modelPath: String,
+    val profilePath: String,
+    val plateIndex: Int = 0,
+    val centerOnBed: Boolean = false,
+)
+
+/** What the screen shows about a model before slicing. */
+data class ModelInspection(
+    val ok: Boolean,
+    val error: String = "",
+    /** What the engine dropped or repaired while loading (v1 scope). */
+    val notices: List<EngineMessage> = emptyList(),
+    /** An OrcaSlicer project that carries its own settings. */
+    val hasEmbeddedProfile: Boolean = false,
+    val info: ModelInfo = ModelInfo(),
 )
 
 data class JobResult(
@@ -53,6 +81,8 @@ object JobJson {
         .put("displayName", job.displayName)
         .put("overrides", JSONObject().apply { job.overrides.forEach { (k, v) -> put(k, v) } })
         .put("profilePath", job.profilePath)
+        .put("plateIndex", job.plateIndex)
+        .put("centerOnBed", job.centerOnBed)
         .toString()
 
     fun decodeJob(json: String): SliceJob {
@@ -65,6 +95,78 @@ object JobJson {
             o.optString("displayName"),
             overrides?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } }.orEmpty(),
             o.optString("profilePath"),
+            o.optInt("plateIndex", 0),
+            o.optBoolean("centerOnBed", false),
+        )
+    }
+
+    fun encode(request: InspectRequest): String = JSONObject()
+        .put("id", request.id)
+        .put("modelPath", request.modelPath)
+        .put("profilePath", request.profilePath)
+        .put("plateIndex", request.plateIndex)
+        .put("centerOnBed", request.centerOnBed)
+        .toString()
+
+    fun decodeInspectRequest(json: String): InspectRequest {
+        val o = JSONObject(json)
+        return InspectRequest(
+            o.getLong("id"),
+            o.getString("modelPath"),
+            o.optString("profilePath"),
+            o.optInt("plateIndex", 0),
+            o.optBoolean("centerOnBed", false),
+        )
+    }
+
+    /** An inspection with its request id; the model info in the bridge's JSON shape (EngineJson.modelInfo reads it). */
+    fun encodeInspection(requestId: Long, m: ModelInspection): String = JSONObject()
+        .put("requestId", requestId)
+        .put("ok", m.ok)
+        .put("error", m.error)
+        .put("notices", messages(m.notices))
+        .put("hasEmbeddedProfile", m.hasEmbeddedProfile)
+        .put(
+            "info",
+            JSONObject()
+                .put("ok", true)
+                .put("selected", m.info.selected)
+                .put(
+                    "plates",
+                    JSONArray().apply {
+                        m.info.plates.forEach { put(JSONObject().put("index", it.index).put("name", it.name).put("objectCount", it.objectCount)) }
+                    },
+                )
+                .put(
+                    "objects",
+                    JSONArray().apply {
+                        m.info.objects.forEach {
+                            put(
+                                JSONObject()
+                                    .put("name", it.name)
+                                    .put("sizeX", finite(it.sizeX))
+                                    .put("sizeY", finite(it.sizeY))
+                                    .put("sizeZ", finite(it.sizeZ))
+                                    .put("instances", it.instances)
+                                    .put("parts", it.parts)
+                                    .put("negativeVolumes", it.negativeVolumes)
+                                    .put("fits", it.fits),
+                            )
+                        }
+                    },
+                ),
+        )
+        .toString()
+
+    fun decodeInspection(json: String): Pair<Long, ModelInspection> {
+        val o = JSONObject(json)
+        val info = o.optJSONObject("info")
+        return o.getLong("requestId") to ModelInspection(
+            ok = o.optBoolean("ok", false),
+            error = o.optString("error"),
+            notices = messages(o.optJSONArray("notices")),
+            hasEmbeddedProfile = o.optBoolean("hasEmbeddedProfile", false),
+            info = if (info != null) EngineJson.modelInfo(info.toString()) else ModelInfo(),
         )
     }
 

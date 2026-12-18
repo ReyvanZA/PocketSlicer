@@ -2,6 +2,10 @@ package io.github.reyvanza.pocketslicer.service
 
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.LoadOutcome
+import io.github.reyvanza.pocketslicer.engine.ModelInfo
+import io.github.reyvanza.pocketslicer.engine.ObjectSummary
+import io.github.reyvanza.pocketslicer.engine.PlaceOutcome
+import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.engine.OptionsOutcome
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.Progress
@@ -44,6 +48,17 @@ class FakeEngine : SlicingEngine {
         return save
     }
     override fun loadModel(path: String) = load
+
+    /** What modelInfo() reports; placeModel() calls are recorded. */
+    var info = ModelInfo(listOf(PlateInfo(0, "", 1)), 0, listOf(ObjectSummary("cube", 20.0, 20.0, 20.0)))
+    val placeCalls = mutableListOf<Pair<Int, Boolean>>()
+    override fun modelInfo() = info
+    override fun placeModel(plate: Int, center: Boolean): PlaceOutcome {
+        placeCalls += plate to center
+        if (plate !in info.plates.indices) return PlaceOutcome(false, "The model has no plate ${plate + 1}")
+        info = info.copy(selected = plate)
+        return PlaceOutcome(true, "")
+    }
     override fun validate() = validation
 
     /** What getProfileOptions() reports. */

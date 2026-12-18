@@ -29,6 +29,10 @@ interface SliceClient {
 
     /** The profile's own values of [keys] (OrcaSlicer text format). Throws when the engine cannot tell. */
     suspend fun profileValues(keys: List<String>, profilePath: String = ""): Map<String, String>
+
+    /** Plates, objects and load notices of a model; a failure comes back as ok = false. */
+    suspend fun inspect(modelPath: String, profilePath: String, plateIndex: Int, centerOnBed: Boolean): ModelInspection =
+        ModelInspection(false, "Not supported")
 }
 
 /** Profile imports, which need the engine to read OrcaSlicer's files. */
@@ -64,6 +68,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     private var pidRequest: CompletableDeferred<Int>? = null
     private val profileRequests = mutableMapOf<Long, CompletableDeferred<ProfileOutcome>>()
     private val valueRequests = mutableMapOf<Long, CompletableDeferred<Map<String, String>>>()
+    private val inspectRequests = mutableMapOf<Long, CompletableDeferred<ModelInspection>>()
     private var nextRequestId = 1L
     /** A cancel asked for before the service was connected; sent once it is. */
     private var cancelOnConnect: Long? = null
@@ -159,6 +164,34 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             return answer.await()
         } finally {
             profileRequests.remove(request.id)
+        }
+    }
+
+    override suspend fun inspect(modelPath: String, profilePath: String, plateIndex: Int, centerOnBed: Boolean): ModelInspection {
+        val request = InspectRequest(nextRequestId++, modelPath, profilePath, plateIndex, centerOnBed)
+        val answer = CompletableDeferred<ModelInspection>()
+        inspectRequests[request.id] = answer
+        try {
+            val m = try {
+                ensureConnected()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return ModelInspection(false, "Could not start the slicing engine: ${e.message}")
+            }
+            try {
+                m.send(
+                    Message.obtain(null, SliceProtocol.MSG_INSPECT_MODEL).apply {
+                        replyTo = incoming
+                        data = Bundle().apply { putString(SliceProtocol.KEY_REQUEST, JobJson.encode(request)) }
+                    },
+                )
+            } catch (e: RemoteException) {
+                onEngineDied()
+            }
+            return answer.await()
+        } finally {
+            inspectRequests.remove(request.id)
         }
     }
 
@@ -269,6 +302,11 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 val (id, outcome) = runCatching { JobJson.decodeProfileResult(json) }.getOrNull() ?: return
                 profileRequests[id]?.complete(outcome)
             }
+            SliceProtocol.MSG_MODEL_INFO -> {
+                val json = msg.data.getString(SliceProtocol.KEY_RESULT) ?: return
+                val (id, inspection) = runCatching { JobJson.decodeInspection(json) }.getOrNull() ?: return
+                inspectRequests[id]?.complete(inspection)
+            }
             SliceProtocol.MSG_PROFILE_VALUES -> {
                 val request = valueRequests[msg.data.getLong(SliceProtocol.KEY_REQUEST_ID)] ?: return
                 val error = msg.data.getString(SliceProtocol.KEY_ERROR)
@@ -309,6 +347,9 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         }
         for (request in profileRequests.values.toList()) {
             request.complete(ProfileOutcome(false, "The slicing engine stopped unexpectedly. Please try again."))
+        }
+        for (request in inspectRequests.values.toList()) {
+            request.complete(ModelInspection(false, "The slicing engine stopped unexpectedly. Please try again."))
         }
         // Copied first: a waiter resumed at once removes its own entry.
         val waiting = valueRequests.values.toList()

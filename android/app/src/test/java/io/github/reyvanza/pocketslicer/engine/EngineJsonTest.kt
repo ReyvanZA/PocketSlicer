@@ -119,4 +119,35 @@ class EngineJsonTest {
         assertThrows(IllegalArgumentException::class.java) { EngineJson.encodeOptions(mapOf("a" to "1\n2")) }
         assertThrows(IllegalArgumentException::class.java) { EngineJson.encodeKeys(listOf("a\nb")) }
     }
+
+    @Test
+    fun modelInfoReadsPlatesAndObjects() {
+        val json = """{"ok":true,"selected":1,"plates":[{"index":0,"name":"Cubes","objectCount":2},""" +
+            """{"index":1,"name":"","objectCount":1}],"objects":[{"name":"cylinder","sizeX":30,"sizeY":30.25,""" +
+            """"sizeZ":null,"instances":2,"parts":1,"negativeVolumes":1,"fits":true}]}"""
+        val info = EngineJson.modelInfo(json)
+        assertEquals(listOf(PlateInfo(0, "Cubes", 2), PlateInfo(1, "", 1)), info.plates)
+        assertEquals(1, info.selected)
+        val o = info.objects.single()
+        assertEquals("cylinder", o.name)
+        assertEquals(30.25, o.sizeY, 0.0)
+        assertTrue(o.sizeZ.isNaN())
+        assertEquals(2, o.instances)
+        assertEquals(1, o.negativeVolumes)
+        assertTrue(o.fits)
+    }
+
+    @Test
+    fun aFailedModelInfoThrows() {
+        val e = assertThrows(IllegalStateException::class.java) { EngineJson.modelInfo("""{"ok":false,"error":"boom"}""") }
+        assertEquals("boom", e.message)
+    }
+
+    @Test
+    fun placeAndLoadOutcomes() {
+        assertEquals(PlaceOutcome(false, "The model has no plate 3"), EngineJson.placeOutcome("""{"ok":false,"error":"The model has no plate 3"}"""))
+        assertEquals(PlaceOutcome(true, ""), EngineJson.placeOutcome("""{"ok":true,"error":""}"""))
+        assertTrue(EngineJson.loadOutcome("""{"ok":true,"error":"","hasEmbeddedProfile":true,"notices":[]}""").hasEmbeddedProfile)
+        assertFalse(EngineJson.loadOutcome("""{"ok":false,"error":"x"}""").hasEmbeddedProfile)
+    }
 }

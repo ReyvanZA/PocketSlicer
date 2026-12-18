@@ -97,9 +97,17 @@ engine/leak_check.sh build-asan/engine/pslice                         # LeakSani
 
 ## Using pslice
 
+v1 slices with one profile and one filament: loading a project drops modifiers, support
+enforcers and blockers, per-object, per-part and per-plate settings, height ranges and colour
+painting, and prints a warning for each. Model parts and negative volumes (cut-outs) are kept.
+A slice whose skirt, brim or supports leave the bed fails, as the desktop's "toolpath outside" does.
+
 ```sh
 pslice --profile ender3pro_profile.3mf model.stl -o model.gcode   # STL with a desktop profile
 pslice project.3mf -o project.gcode                                # 3MF with its own settings
 pslice --list-plates project.3mf
+pslice --profile p.3mf --plate 2 --objects project.3mf             # objects of plate 2: size, parts, fit
+pslice --profile p.3mf --center project.3mf -o out.gcode           # centre the plate's objects first
+pslice --profile project.3mf --profile-info --save-profile mine.ini  # what a profile holds; store it
 pslice --profile p.3mf --set layer_height=0.28 model.stl -o out.gcode
 ```

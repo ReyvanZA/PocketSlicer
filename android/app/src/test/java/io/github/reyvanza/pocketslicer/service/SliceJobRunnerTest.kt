@@ -1,5 +1,6 @@
 package io.github.reyvanza.pocketslicer.service
 
+import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.LoadOutcome
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
@@ -260,5 +261,54 @@ class SliceJobRunnerTest {
         engine.profile = ProfileOutcome(false, "broken")
         val e = assertThrows(IllegalStateException::class.java) { runner.profileValues(listOf("wall_loops"), "/bad.ini") }
         assertTrue(e.message!!, e.message!!.contains("broken"))
+    }
+
+    @Test
+    fun theJobsPlateAndPlacementReachTheEngine() {
+        engine.info = engine.info.copy(plates = listOf(PlateInfo(0, "A", 1), PlateInfo(1, "B", 1)))
+        val r = runner.run(job().copy(plateIndex = 1, centerOnBed = true)) {}
+        assertEquals(JobResult.Status.OK, r.status)
+        assertEquals(listOf(1 to true), engine.placeCalls)
+    }
+
+    @Test
+    fun aPlateTheModelDoesNotHaveFailsTheJob() {
+        val r = runner.run(job().copy(plateIndex = 3)) {}
+        assertEquals(JobResult.Status.FAILED, r.status)
+        assertEquals("The model has no plate 4", r.error)
+        assertFalse(File(job().gcodePath).exists())
+    }
+
+    @Test
+    fun inspectionDescribesTheModelWithItsNotices() {
+        val notice = EngineMessage(EngineMessage.Severity.WARNING, "1 modifier ignored")
+        engine.load = LoadOutcome(true, "", listOf(notice), hasEmbeddedProfile = true)
+        engine.info = engine.info.copy(plates = listOf(PlateInfo(0, "A", 2), PlateInfo(1, "B", 1)))
+        val ini = tmp.newFile("mine.ini")
+        val r = runner.inspect(InspectRequest(7, "/model.3mf", ini.path, plateIndex = 1, centerOnBed = true))
+        assertTrue(r.ok)
+        assertEquals(listOf(notice), r.notices)
+        assertTrue(r.hasEmbeddedProfile)
+        assertEquals(1, r.info.selected)
+        assertEquals(listOf(ini.path), engine.profilesLoaded)
+        assertEquals(listOf(1 to true), engine.placeCalls)
+    }
+
+    @Test
+    fun inspectionOfAPlateThatIsGoneShowsTheFirst() {
+        val r = runner.inspect(InspectRequest(1, "/model.stl", "", plateIndex = 5))
+        assertTrue(r.ok)
+        assertEquals(0, r.info.selected)
+        assertEquals(listOf(5 to false, 0 to false), engine.placeCalls)
+    }
+
+    @Test
+    fun inspectionReportsLoadAndProfileFailures() {
+        engine.load = LoadOutcome(false, "Not a 3MF")
+        assertEquals(ModelInspection(false, "Not a 3MF"), runner.inspect(InspectRequest(1, "/x.3mf", "")))
+        engine.profile = ProfileOutcome(false, "bad")
+        val r = runner.inspect(InspectRequest(2, "/x.3mf", "/other.ini"))
+        assertFalse(r.ok)
+        assertEquals("Could not read the profile: bad", r.error)
     }
 }

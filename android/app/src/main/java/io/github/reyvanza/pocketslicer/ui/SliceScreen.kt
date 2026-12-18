@@ -42,6 +42,7 @@ fun SliceScreen(
     onShare: (File) -> Unit,
     profiles: ProfilesController,
     onProfiles: () -> Unit,
+    onUseProjectSettings: () -> Unit,
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val profileState by profiles.state.collectAsStateWithLifecycle()
@@ -50,6 +51,13 @@ fun SliceScreen(
         state.message?.let {
             snackbar.showSnackbar(it)
             controller.messageShown()
+        }
+    }
+    // "Use this project's settings" imports from here, so its outcome shows here too.
+    LaunchedEffect(profileState.message) {
+        profileState.message?.let {
+            snackbar.showSnackbar(it)
+            profiles.messageShown()
         }
     }
 
@@ -80,6 +88,13 @@ fun SliceScreen(
                         } else {
                             Text(model.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("modelName"))
                             Text("${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}")
+                            ModelDetails(
+                                state = state,
+                                enabled = !busy && !profileState.busy,
+                                onSelectPlate = controller::selectPlate,
+                                onCenterOnBed = controller::setCenterOnBed,
+                                onUseProjectSettings = onUseProjectSettings,
+                            )
                         }
                     }
                 }

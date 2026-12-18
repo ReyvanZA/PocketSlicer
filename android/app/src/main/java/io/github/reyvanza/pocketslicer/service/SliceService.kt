@@ -177,6 +177,23 @@ class SliceService : Service() {
                     main.post { trySend(reply, Message.obtain(null, SliceProtocol.MSG_PROFILE_VALUES).apply { this.data = data }) }
                 }
             }
+            SliceProtocol.MSG_INSPECT_MODEL -> msg.replyTo?.let { reply ->
+                val json = msg.data.getString(SliceProtocol.KEY_REQUEST) ?: return@let
+                val request = runCatching { JobJson.decodeInspectRequest(json) }.getOrNull() ?: return@let
+                if (worker.isShutdown) return@let
+                worker.execute {
+                    val inspection = try {
+                        runner.inspect(request)
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "Model inspection failed", t)
+                        ModelInspection(false, t.message ?: t.javaClass.simpleName)
+                    }
+                    val result = Message.obtain(null, SliceProtocol.MSG_MODEL_INFO).apply {
+                        data = Bundle().apply { putString(SliceProtocol.KEY_RESULT, JobJson.encodeInspection(request.id, inspection)) }
+                    }
+                    main.post { trySend(reply, result) }
+                }
+            }
             SliceProtocol.MSG_DEBUG_CRASH -> if (BuildConfig.DEBUG) Process.killProcess(Process.myPid())
         }
     }

@@ -63,6 +63,19 @@ class SliceViewModel(app: Application) : AndroidViewModel(app) {
         PickedProfileFile(name, target)
     }
 
+    /** Imports the open project's own settings as a profile, which then becomes the active one. */
+    fun useProjectSettings() {
+        val model = controller.state.value.model ?: return
+        profiles.import {
+            // The import deletes its source afterwards, so it gets a copy.
+            val dir = File(getApplication<Application>().cacheDir, "profile-import")
+            dir.deleteRecursively()
+            val target = File(dir, "source.3mf")
+            model.file.inputStream().use { ModelFiles.copyAtomically(it, target) }
+            PickedProfileFile(model.displayName, target)
+        }
+    }
+
     override fun onCleared() {
         client.close()
     }

@@ -18,6 +18,10 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
 
     override fun validate() = EngineJson.validation(nativeValidate(live()))
 
+    override fun modelInfo() = EngineJson.modelInfo(nativeModelInfo(live()))
+
+    override fun placeModel(plate: Int, center: Boolean) = EngineJson.placeOutcome(nativePlaceModel(live(), plate, center))
+
     override fun setOptions(overrides: Map<String, String>) =
         EngineJson.optionsOutcome(nativeSetOptions(live(), EngineJson.encodeOptions(overrides)))
 
@@ -78,6 +82,8 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
         @JvmStatic external fun nativeLoadProfile(handle: Long, path: String): String
         @JvmStatic external fun nativeSaveProfile(handle: Long, path: String): String
         @JvmStatic external fun nativeLoadModel(handle: Long, path: String): String
+        @JvmStatic external fun nativeModelInfo(handle: Long): String
+        @JvmStatic external fun nativePlaceModel(handle: Long, plate: Int, center: Boolean): String
         @JvmStatic external fun nativeSetOptions(handle: Long, options: String): String
         @JvmStatic external fun nativeGetProfileOptions(handle: Long, keys: String): String
         @JvmStatic external fun nativeValidate(handle: Long): String

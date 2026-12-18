@@ -5,6 +5,7 @@ import io.github.reyvanza.pocketslicer.engine.SliceStats
 import io.github.reyvanza.pocketslicer.model.ImportedModel
 import io.github.reyvanza.pocketslicer.model.ModelFiles
 import io.github.reyvanza.pocketslicer.service.JobResult
+import io.github.reyvanza.pocketslicer.service.ModelInspection
 import io.github.reyvanza.pocketslicer.service.SliceClient
 import io.github.reyvanza.pocketslicer.service.SliceJob
 import kotlinx.coroutines.CancellationException
@@ -31,6 +32,14 @@ data class UiState(
     val profile: ProfileState = ProfileState.NotLoaded,
     /** The user's quick setting changes; kept across imports. */
     val settings: QuickSettings = QuickSettings(),
+    /** Plates, objects and load notices; null until the engine has described the model. */
+    val inspection: ModelInspection? = null,
+    /** An inspection is running. */
+    val inspecting: Boolean = false,
+    /** The plate to slice, 0-based. */
+    val plate: Int = 0,
+    /** Move the plate's objects to the middle of the bed before slicing. */
+    val centerOnBed: Boolean = false,
 )
 
 sealed interface ProfileState {
@@ -74,6 +83,8 @@ class SliceController(
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var running: SliceJob? = null
+    /** Only the newest inspection's answer counts: plate and profile can change while one runs. */
+    private var inspectGeneration = 0
     private var nextJobId = System.currentTimeMillis()
 
     val busy: Boolean get() = _state.value.phase.let { it is Phase.Importing || it is Phase.Slicing }
@@ -89,6 +100,7 @@ class SliceController(
                 withContext(io) { gcodeDir.listFiles()?.forEach { it.delete() } }
                 _state.update { UiState(model = model, phase = Phase.Ready, profile = it.profile, settings = it.settings) }
                 loadProfile()
+                inspect()
             }.onFailure { e ->
                 // A failed import keeps the model that was loaded before. Only the
                 // import's own fields go back: the profile may have loaded meanwhile.
@@ -114,7 +126,10 @@ class SliceController(
         // Without the profile's values the screen offers no changes, so there are none to send.
         val overrides = basics?.let { s.settings.overrides(it) }.orEmpty()
         val summary = basics?.let { s.settings.summary(it) }
-        val job = SliceJob(nextJobId++, model.file.path, gcode.path, model.displayName, overrides, profilePath())
+        val job = SliceJob(
+            nextJobId++, model.file.path, gcode.path, model.displayName, overrides, profilePath(),
+            plateIndex = s.plate, centerOnBed = s.centerOnBed,
+        )
         _state.update { it.copy(phase = Phase.Slicing(0, ""), message = null) }
         running = job
         scope.launch {
@@ -139,7 +154,8 @@ class SliceController(
             }
             _state.update { st ->
                 st.copy(
-                    notices = result.notices,
+                    // A job that failed before loading reports no notices: keep the inspection's.
+                    notices = result.notices.ifEmpty { st.notices },
                     phase = when (result.status) {
                         JobResult.Status.OK -> Phase.Sliced(gcode, name, result.stats, result.warnings, summary)
                         JobResult.Status.CANCELED -> Phase.Ready
@@ -215,7 +231,65 @@ class SliceController(
         }
         // A read in flight notices the change when it ends and calls this again.
         if (!loading) loadProfile()
+        // The fit depends on the printer's bed.
+        inspect()
     }
+
+    /**
+     * Asks the engine for the model's plates, objects and notices, for the plate
+     * and placement the next slice would use. Slicing does not wait for it.
+     */
+    fun inspect() {
+        val s = _state.value
+        val model = s.model ?: return
+        val generation = ++inspectGeneration
+        _state.update { it.copy(inspecting = true) }
+        val path = profilePath()
+        scope.launch {
+            val inspection = try {
+                client.inspect(model.file.path, path, s.plate, s.centerOnBed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ModelInspection(false, e.message ?: e.javaClass.simpleName)
+            }
+            if (generation != inspectGeneration) return@launch
+            _state.update { st ->
+                if (st.model != model) return@update st.copy(inspecting = false)
+                st.copy(
+                    inspecting = false,
+                    inspection = inspection.takeIf { it.ok } ?: st.inspection,
+                    // The engine falls back to the first plate when the choice no longer exists.
+                    plate = if (inspection.ok) inspection.info.selected else st.plate,
+                    notices = when {
+                        st.phase is Phase.Sliced -> st.notices
+                        inspection.ok -> inspection.notices
+                        else -> inspection.notices + EngineMessage(EngineMessage.Severity.ERROR, inspection.error)
+                    },
+                )
+            }
+        }
+    }
+
+    /** Chooses the project plate to slice. Not while busy. */
+    fun selectPlate(index: Int) {
+        if (busy) return
+        val s = _state.value
+        val plates = s.inspection?.info?.plates ?: return
+        if (index !in plates.indices || index == s.plate) return
+        _state.update { it.copy(plate = index, phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    /** Centres the plate's objects on the bed before slicing (or keeps the file's placement). */
+    fun setCenterOnBed(center: Boolean) {
+        if (busy || _state.value.centerOnBed == center || _state.value.model == null) return
+        _state.update { it.copy(centerOnBed = center, phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    /** A G-code made with other choices is no longer the current result. */
+    private fun staleResult(phase: Phase) = if (phase is Phase.Sliced || phase is Phase.Failed) Phase.Ready else phase
 
     /**
      * Changes the quick settings. Not while importing or slicing. A G-code made
