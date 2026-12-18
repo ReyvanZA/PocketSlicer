@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
@@ -39,7 +40,10 @@ class OpenWithTest {
         launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "model/stl")).use {
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("cube_20mm.stl").assertExists()
-            compose.onNodeWithTag("slice").assertIsEnabled().performClick()
+            // The model check's result lengthens the screen and can push Slice below
+            // the bottom edge, where a tap lands outside the window: wait for it, then scroll.
+            compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("slice").performScrollTo().assertIsEnabled().performClick()
             // Waits for the result or an error, and names the error instead of timing out.
             compose.waitUntil(120_000) {
                 compose.onAllNodes(hasTestTag("result")).fetchSemanticsNodes().isNotEmpty() ||
