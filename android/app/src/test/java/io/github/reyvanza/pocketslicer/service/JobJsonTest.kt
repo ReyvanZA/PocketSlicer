@@ -1,0 +1,45 @@
+package io.github.reyvanza.pocketslicer.service
+
+import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.engine.SliceStats
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class JobJsonTest {
+    @Test
+    fun jobRoundTrip() {
+        val job = SliceJob(42L, "/data/cache/import/model.stl", "/data/cache/gcode/cube \"1\".gcode", "cube \"1\".stl")
+        assertEquals(job, JobJson.decodeJob(JobJson.encode(job)))
+    }
+
+    @Test
+    fun resultRoundTrip() {
+        val r = JobResult(
+            7L,
+            JobResult.Status.OK,
+            "",
+            notices = listOf(EngineMessage(EngineMessage.Severity.WARNING, "w", "k")),
+            warnings = listOf(EngineMessage(EngineMessage.Severity.INFO, "i")),
+            stats = SliceStats(60.0, 1234.5, 3.5, 100),
+        )
+        assertEquals(r, JobJson.decodeResult(JobJson.encode(r)))
+    }
+
+    @Test
+    fun nonFiniteStatsSurvive() {
+        val r = JobResult(1L, JobResult.Status.OK, stats = SliceStats(Double.NaN, Double.POSITIVE_INFINITY, 1.0, 1))
+        val back = JobJson.decodeResult(JobJson.encode(r))
+        assertTrue(back.stats!!.printTimeS.isNaN())
+        assertTrue(back.stats!!.filamentMm.isNaN())
+        assertEquals(1.0, back.stats!!.filamentG, 0.0)
+    }
+
+    @Test
+    fun everyStatusRoundTrips() {
+        for (s in JobResult.Status.entries) {
+            val r = JobResult(3L, s, "error text")
+            assertEquals(r, JobJson.decodeResult(JobJson.encode(r)))
+        }
+    }
+}

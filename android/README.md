@@ -1,0 +1,57 @@
+# PocketSlicer Android app
+
+Kotlin and Jetpack Compose. Phase 3 is the end-to-end skeleton: open an STL or 3MF, slice it with
+the one built-in profile (Rey's Ender 3 Pro desktop project, `test-corpus/orca/ender3pro_profile.3mf`),
+save or share the G-code.
+
+## How it fits together
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Screen | `ui/MainActivity.kt`, `ui/SliceScreen.kt` | File picker, "Open with", share sheet in; save dialog and share sheet out |
+| Flow | `ui/SliceController.kt` | Import, slice, cancel, save. No Android types, so JVM-tested |
+| Engine client | `service/EngineClient.kt` | Binds to the engine process, starts jobs, turns its death into an error |
+| Engine process | `service/SliceService.kt` | Foreground service in the `:engine` process, with a progress notification and Cancel |
+| Jobs | `service/SliceJobRunner.kt` | Loads the profile once, then model, validation, slice; polls progress; cancel |
+| JNI | `engine/NativeEngine.kt` and `engine/jni/` | Strings in, JSON out; logic in `engine/jni/bridge.cpp` |
+
+Only file paths cross between the two processes, never meshes: the model is copied into the app's
+cache (`cache/import/`), the engine writes G-code to `cache/gcode/`, and both processes share the
+cache folder. A native crash ends only the engine process; the app shows "The slicing engine stopped
+unexpectedly" and the next slice starts a new engine process.
+
+## Building
+
+The native library is built by `engine/CMakeLists.txt`, not by Gradle, because the engine takes
+over an hour to compile and CI already builds it. Build the Android engine as in
+`engine/README.md`, then:
+
+```sh
+ndk=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
+cmake --build build/android-engine --target pocketslicer_jni
+mkdir -p build/android-app-jni/arm64-v8a
+$ndk/llvm-strip --strip-unneeded -o build/android-app-jni/arm64-v8a/libpocketslicer_jni.so \
+    build/android-engine/libpocketslicer_jni.so
+cd android
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest   # needs Android SDK platform 37.2
+```
+
+Gradle also needs the pinned OrcaSlicer source (`engine/fetch_orca.sh`): it packs the engine's data
+files (`resources/info`, `resources/flush`) and the built-in profile into the APK's assets. Pass
+`-Ppocketslicer.jniLibsDir=<dir>` to take the library from elsewhere (CI does this with its
+artifact).
+
+## Tests
+
+```sh
+cd android
+./gradlew :app:testDebugUnitTest :app:lintDebug              # JVM unit tests and lint, no phone
+python3 tools/app_gate.py --apk app-debug.apk --test-apk app-debug-androidTest.apk   # on the S24
+```
+
+`tools/app_gate.py` (from the repository root) installs both APKs over adb and runs the on-phone
+tests: 20 import, slice and save cycles with the engine process's memory checked for growth and
+LeakCanary checking the app for leaks, an engine crash in the middle of a slice, and "Open with"
+and share-sheet input. CI builds the APKs on every pull request (artifact `pocketslicer-apks`).
+
+The debug build carries LeakCanary, which also shows its own launcher icon on the phone.

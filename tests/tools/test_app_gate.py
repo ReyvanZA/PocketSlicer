@@ -1,0 +1,146 @@
+"""Unit tests for tools/app_gate.py (adb is replaced by a fake)."""
+import contextlib
+import importlib.util
+import io
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+_spec = importlib.util.spec_from_file_location("app_gate", ROOT / "tools" / "app_gate.py")
+gate = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(gate)
+
+
+def status_block(cls, test, code, stack=None):
+    lines = [f"INSTRUMENTATION_STATUS: class={cls}", f"INSTRUMENTATION_STATUS: test={test}",
+             "INSTRUMENTATION_STATUS_CODE: 1"]
+    end = [f"INSTRUMENTATION_STATUS: class={cls}", f"INSTRUMENTATION_STATUS: test={test}"]
+    if stack:
+        end.append(f"INSTRUMENTATION_STATUS: stack={stack}")
+    end.append(f"INSTRUMENTATION_STATUS_CODE: {code}")
+    return lines + end
+
+
+FINISHED = ["INSTRUMENTATION_RESULT: stream=", "OK (2 tests)", "INSTRUMENTATION_CODE: -1"]
+CLS = "io.github.reyvanza.pocketslicer.RepeatedSliceTest"
+
+
+class ParseTests(unittest.TestCase):
+    def test_all_pass(self):
+        out = "\n".join(status_block(CLS, "a", 0) + status_block(CLS, "b", 0) + FINISHED)
+        results, ok, summary = gate.parse_instrumentation(out)
+        self.assertTrue(ok)
+        self.assertEqual([r[1] for r in results], ["pass", "pass"])
+        self.assertEqual(summary, "2 of 2 tests passed")
+
+    def test_failure_keeps_multiline_stack(self):
+        stack = "java.lang.AssertionError: engine memory grew 40000 KiB\n\tat RepeatedSliceTest.kt:70"
+        out = "\n".join(status_block(CLS, "a", 0) + status_block(CLS, "b", -2, stack) + FINISHED)
+        results, ok, _ = gate.parse_instrumentation(out)
+        self.assertFalse(ok)
+        self.assertEqual(results[1][0], f"{CLS}#b")
+        self.assertEqual(results[1][1], "fail")
+        self.assertIn("RepeatedSliceTest.kt:70", results[1][2])
+
+    def test_ignored_test_is_not_a_failure(self):
+        out = "\n".join(status_block(CLS, "a", 0) + status_block(CLS, "b", -3) + FINISHED)
+        results, ok, _ = gate.parse_instrumentation(out)
+        self.assertTrue(ok)
+        self.assertEqual(len(results), 1)
+
+    def test_crash_or_unfinished_run_fails(self):
+        crashed = status_block(CLS, "a", 0) + ["INSTRUMENTATION_RESULT: shortMsg=Process crashed.",
+                                               "INSTRUMENTATION_CODE: 0"]
+        self.assertFalse(gate.parse_instrumentation("\n".join(crashed))[1])
+        unfinished = status_block(CLS, "a", 0)
+        _, ok, summary = gate.parse_instrumentation("\n".join(unfinished))
+        self.assertFalse(ok)
+        self.assertIn("did not finish", summary)
+
+    def test_no_tests_is_a_failure(self):
+        self.assertFalse(gate.parse_instrumentation("\n".join(FINISHED))[1])
+
+    def test_windows_line_endings(self):
+        out = "\r\n".join(status_block(CLS, "a", 0) + FINISHED)
+        self.assertTrue(gate.parse_instrumentation(out)[1])
+
+    def test_memory_lines(self):
+        logcat = ("12-18 16:00:00.000  123  456 I RepeatedSliceTest: cycle 1: engine pid 9 rss 100 KiB\n"
+                  "12-18 16:00:01.000  123  456 I OtherTag: noise\n")
+        self.assertEqual(gate.memory_lines(logcat), ["cycle 1: engine pid 9 rss 100 KiB"])
+
+
+class FakeAdb:
+    def __init__(self, installed=False, instrument=None):
+        self.calls = []
+        self.installed = installed
+        self.instrument = instrument or "\n".join(status_block(CLS, "a", 0) + FINISHED)
+
+    def __call__(self, cmd, capture_output, text):
+        self.calls.append(cmd)
+        args = cmd[1:]
+        if args[0] == "-s":
+            args = args[2:]
+        out = ""
+        if args[0] == "shell" and args[1].startswith("pm list packages"):
+            out = f"package:{gate.PACKAGE}\npackage:{gate.PACKAGE}.other\n" if self.installed else ""
+        elif args[0] == "shell" and args[1].startswith("am instrument"):
+            out = self.instrument
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+
+
+class MainTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.apk = Path(tmp.name, "app.apk")
+        self.test_apk = Path(tmp.name, "test.apk")
+        self.apk.write_bytes(b"PK")
+        self.test_apk.write_bytes(b"PK")
+
+    def main(self, fake, *extra):
+        args = ["--apk", str(self.apk), "--test-apk", str(self.test_apk), *extra]
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            rc = gate.main(args, adb_factory=lambda adb, serial: gate.Adb(adb, serial, run=fake))
+        return rc, out.getvalue()
+
+    def test_pass_installs_runs_and_removes_what_it_installed(self):
+        fake = FakeAdb(installed=False)
+        rc, out = self.main(fake)
+        self.assertEqual(rc, 0, out)
+        self.assertIn(["adb", "install", "-r", "-t", str(self.apk)], fake.calls)
+        self.assertIn(["adb", "shell", f"am instrument -w -r {gate.RUNNER}"], fake.calls)
+        self.assertIn(["adb", "uninstall", gate.TEST_PACKAGE], fake.calls)
+        self.assertIn(["adb", "uninstall", gate.PACKAGE], fake.calls)
+
+    def test_an_app_that_was_installed_is_kept(self):
+        fake = FakeAdb(installed=True)
+        self.main(fake)
+        self.assertNotIn(["adb", "uninstall", gate.PACKAGE], fake.calls)
+        self.assertIn(["adb", "uninstall", gate.TEST_PACKAGE], fake.calls)
+
+    def test_one_class_and_serial(self):
+        fake = FakeAdb()
+        self.main(fake, "--class", "RepeatedSliceTest", "--serial", "R5CX")
+        self.assertIn(["adb", "-s", "R5CX", "shell",
+                       f"am instrument -w -r -e class {gate.PACKAGE}.RepeatedSliceTest {gate.RUNNER}"], fake.calls)
+
+    def test_failing_test_fails_the_gate(self):
+        fake = FakeAdb(instrument="\n".join(status_block(CLS, "a", -2, "boom") + FINISHED))
+        rc, out = self.main(fake)
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL", out)
+
+    def test_missing_apk(self):
+        self.apk.unlink()
+        with contextlib.redirect_stderr(io.StringIO()):
+            rc, _ = self.main(FakeAdb())
+        self.assertEqual(rc, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

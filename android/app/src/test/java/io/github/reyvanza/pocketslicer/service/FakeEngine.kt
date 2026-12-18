@@ -1,0 +1,60 @@
+package io.github.reyvanza.pocketslicer.service
+
+import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.engine.LoadOutcome
+import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
+import io.github.reyvanza.pocketslicer.engine.Progress
+import io.github.reyvanza.pocketslicer.engine.SliceOutcome
+import io.github.reyvanza.pocketslicer.engine.SliceStats
+import io.github.reyvanza.pocketslicer.engine.SlicingEngine
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Scriptable engine for SliceJobRunner tests. */
+class FakeEngine : SlicingEngine {
+    var profile = ProfileOutcome(true, "")
+    var load = LoadOutcome(true, "")
+    var validation = emptyList<EngineMessage>()
+    /** Progress steps the slice walks through, one per [stepMs]. */
+    var steps = listOf(10, 50, 99)
+    var stepMs = 30L
+    /** When set, slice() waits for cancel() (ignoring a cancel before it started, like the real engine). */
+    var waitForCancel = false
+    var sliceThrows: RuntimeException? = null
+    /** Runs at the start of slice(), before the engine's cancel flag is cleared. */
+    var beforeSlice: () -> Unit = {}
+
+    val profilesLoaded = mutableListOf<String>()
+    var closed = false
+    @Volatile var cancelCalls = 0
+    @Volatile private var progress = Progress(-1, "")
+    @Volatile private var cancelLatch = CountDownLatch(1)
+    val sliceStarted = CountDownLatch(1)
+
+    override fun loadProfile(path: String): ProfileOutcome { profilesLoaded += path; return profile }
+    override fun loadModel(path: String) = load
+    override fun validate() = validation
+
+    override fun slice(gcodePath: String): SliceOutcome {
+        beforeSlice()
+        progress = Progress(-1, "")
+        cancelLatch = CountDownLatch(1) // the real engine clears its cancel flag here
+        sliceStarted.countDown()
+        sliceThrows?.let { throw it }
+        if (waitForCancel) {
+            cancelLatch.await(5, TimeUnit.SECONDS)
+            return SliceOutcome(false, true, "Canceled")
+        }
+        for (p in steps) {
+            progress = Progress(p, "step $p")
+            Thread.sleep(stepMs)
+        }
+        File(gcodePath).writeText("G28\n")
+        return SliceOutcome(true, false, "", stats = SliceStats(60.0, 1000.0, 3.0, 10))
+    }
+
+    override fun progress() = progress
+    override fun cancel() { cancelCalls++; cancelLatch.countDown() }
+    override fun close() { closed = true }
+}

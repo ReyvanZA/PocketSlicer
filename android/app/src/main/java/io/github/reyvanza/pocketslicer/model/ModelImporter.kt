@@ -1,0 +1,49 @@
+package io.github.reyvanza.pocketslicer.model
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.IOException
+
+data class ImportedModel(
+    val displayName: String,
+    val type: ModelType,
+    /** The app's own copy, which the engine process reads. */
+    val file: File,
+    val sizeBytes: Long,
+)
+
+/**
+ * Copies a model the user picked or shared into the app's cache. The engine
+ * process cannot read another app's content URI, and a copy also stays
+ * readable if the other app revokes access while slicing.
+ */
+class ModelImporter(private val resolver: ContentResolver, private val importDir: File) {
+
+    fun import(uri: Uri): ImportedModel {
+        var name: String? = null
+        var size = -1L
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val s = c.getColumnIndex(OpenableColumns.SIZE)
+                if (n >= 0 && !c.isNull(n)) name = c.getString(n)
+                if (s >= 0 && !c.isNull(s)) size = c.getLong(s)
+            }
+        }
+        if (name == null) name = uri.lastPathSegment
+
+        val header = open(uri).use { ModelFiles.readHeader(it) }
+        val type = ModelFiles.detect(name, header, size)
+            ?: throw IOException("This is not an STL or 3MF file")
+
+        // One model at a time: the previous copy goes.
+        importDir.listFiles()?.forEach { it.delete() }
+        val target = File(importDir, "model." + type.extension) // the engine needs a lower-case extension
+        val copied = open(uri).use { ModelFiles.copyAtomically(it, target) }
+        return ImportedModel(name ?: target.name, type, target, copied)
+    }
+
+    private fun open(uri: Uri) = resolver.openInputStream(uri) ?: throw IOException("Could not open the file")
+}

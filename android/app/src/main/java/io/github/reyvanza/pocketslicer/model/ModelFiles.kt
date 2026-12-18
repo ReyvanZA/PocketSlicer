@@ -1,0 +1,104 @@
+package io.github.reyvanza.pocketslicer.model
+
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+
+enum class ModelType(val extension: String) { STL("stl"), THREE_MF("3mf") }
+
+/** Recognising models and naming files. No Android types, so it is unit-tested on the JVM. */
+object ModelFiles {
+    /** Bytes [detect] needs from the start of the file. */
+    const val HEADER_BYTES = 84
+
+    /** Up to [HEADER_BYTES] from the start of [input]; fewer only for a shorter file. */
+    fun readHeader(input: InputStream): ByteArray {
+        val header = ByteArray(HEADER_BYTES)
+        var filled = 0
+        while (filled < header.size) {
+            val n = input.read(header, filled, header.size - filled)
+            if (n < 0) break
+            filled += n
+        }
+        return header.copyOf(filled)
+    }
+
+    /**
+     * The model type from the file's first bytes, or from its name when the
+     * bytes allow either. Other apps often label STL and 3MF files
+     * application/octet-stream, so the MIME type is not trusted.
+     */
+    fun detect(displayName: String?, header: ByteArray, fileSize: Long): ModelType? {
+        val ext = displayName?.substringAfterLast('.', "")?.lowercase()
+        val isZip = header.size >= 4 && header[0] == 'P'.code.toByte() && header[1] == 'K'.code.toByte() &&
+            header[2] == 3.toByte() && header[3] == 4.toByte()
+        if (isZip) return if (ext == null || ext == "3mf" || ext.isEmpty()) ModelType.THREE_MF else null
+        if (looksLikeAsciiStl(header)) return ModelType.STL
+        if (looksLikeBinaryStl(header, fileSize)) return ModelType.STL
+        // A binary STL whose size we could not learn: trust the name.
+        if (fileSize < 0 && ext == "stl" && header.size >= HEADER_BYTES) return ModelType.STL
+        return null
+    }
+
+    private fun looksLikeAsciiStl(header: ByteArray): Boolean {
+        val text = String(header, Charsets.ISO_8859_1).trimStart()
+        return text.startsWith("solid", ignoreCase = true) && text.contains("facet", ignoreCase = true)
+    }
+
+    /** 80-byte header, a little-endian triangle count, 50 bytes per triangle. */
+    private fun looksLikeBinaryStl(header: ByteArray, fileSize: Long): Boolean {
+        if (header.size < HEADER_BYTES || fileSize < HEADER_BYTES) return false
+        val count = (header[80].toLong() and 0xFF) or ((header[81].toLong() and 0xFF) shl 8) or
+            ((header[82].toLong() and 0xFF) shl 16) or ((header[83].toLong() and 0xFF) shl 24)
+        return count > 0 && fileSize == HEADER_BYTES + 50 * count
+    }
+
+    /**
+     * A display name without its extension, safe as a file name: path
+     * separators, control characters and characters FAT/Windows refuse become
+     * "_". Never empty.
+     */
+    fun baseName(displayName: String?): String {
+        val name = displayName.orEmpty().substringAfterLast('/').substringAfterLast('\\')
+        val stem = if ('.' in name.drop(1)) name.substringBeforeLast('.') else name
+        val cleaned = stem.map { c -> if (c.code < 0x20 || c in "<>:\"/\\|?*") '_' else c }
+            .joinToString("").trim().trimStart('.')
+        return cleaned.take(100).ifEmpty { "model" }
+    }
+
+    /** Suggested name for the G-code of a model. */
+    fun gcodeName(displayName: String?): String = baseName(displayName) + ".gcode"
+
+    /**
+     * Copies [input] to [target] through a temporary file, so [target] only
+     * ever holds a complete copy. Stops with an IOException past [maxBytes].
+     */
+    fun copyAtomically(input: InputStream, target: File, maxBytes: Long = MAX_MODEL_BYTES): Long {
+        target.parentFile?.mkdirs()
+        val tmp = File(target.path + ".part")
+        var total = 0L
+        try {
+            tmp.outputStream().use { out -> total = copyLimited(input, out, maxBytes) }
+            if (!tmp.renameTo(target)) throw IOException("Could not write $target")
+        } finally {
+            tmp.delete()
+        }
+        return total
+    }
+
+    private fun copyLimited(input: InputStream, out: OutputStream, maxBytes: Long): Long {
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) return total
+            total += n
+            if (total > maxBytes) throw IOException("The file is larger than ${maxBytes / (1024 * 1024)} MB")
+            out.write(buf, 0, n)
+        }
+    }
+
+    /** Larger models are out of reach of the phone's memory anyway (Phase 8 adds a proper check). */
+    const val MAX_MODEL_BYTES = 512L * 1024 * 1024
+}

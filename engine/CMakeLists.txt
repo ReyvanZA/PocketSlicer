@@ -162,6 +162,26 @@ target_link_libraries(pocketslicer_engine PRIVATE libslic3r boost_libs TBB::tbb 
 target_compile_definitions(pocketslicer_engine PRIVATE
     PS_ORCA_VERSION="${SoftFever_VERSION}")
 
+# Helpers for the app's JNI layer; no JNI or libslic3r types, so engine_tests
+# covers them on Linux too.
+add_library(pocketslicer_bridge STATIC jni/bridge.cpp)
+target_include_directories(pocketslicer_bridge PUBLIC include jni)
+
+if (ANDROID)
+    # The library the app loads (System.loadLibrary("pocketslicer_jni")). It
+    # exports only the JNI entry points (jni/exports.map), so the linker drops
+    # the rest of libslic3r it does not need.
+    add_library(pocketslicer_jni SHARED jni/pocketslicer_jni.cpp)
+    target_link_libraries(pocketslicer_jni PRIVATE pocketslicer_bridge pocketslicer_engine)
+    target_link_options(pocketslicer_jni PRIVATE
+        "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/jni/exports.map"
+        -Wl,--gc-sections
+        # 16 KB pages: required by Android 15+ devices that use them; works on 4 KB ones.
+        -Wl,-z,max-page-size=16384
+        -Wl,--no-undefined)
+    set_target_properties(pocketslicer_jni PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/jni/exports.map")
+endif ()
+
 add_executable(pslice cli/pslice.cpp)
 target_link_libraries(pslice PRIVATE pocketslicer_engine)
 # Development default for --resources; an installed app passes its own folder.

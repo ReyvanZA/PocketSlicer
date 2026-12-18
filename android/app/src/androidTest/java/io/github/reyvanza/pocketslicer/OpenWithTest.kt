@@ -1,0 +1,59 @@
+package io.github.reyvanza.pocketslicer
+
+import android.content.Intent
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.reyvanza.pocketslicer.ui.MainActivity
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** "Open with" and the share sheet hand a model to the app, which slices it. */
+@RunWith(AndroidJUnit4::class)
+class OpenWithTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private fun launch(intent: Intent) = ActivityScenario.launch<MainActivity>(
+        intent.setClass(TestModels.target, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+    )
+
+    @Test
+    fun openWithThenSlice() {
+        val uri = TestModels.contentUri("cube_20mm.stl")
+        launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "model/stl")).use {
+            compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("cube_20mm.stl").assertExists()
+            compose.onNodeWithTag("slice").assertIsEnabled().performClick()
+            compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("result")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("cube_20mm.gcode").assertExists()
+            compose.onNodeWithText("Powered by the OrcaSlicer engine").assertExists()
+        }
+    }
+
+    @Test
+    fun shareSheet() {
+        val uri = TestModels.contentUri("tilted_cylinder.stl")
+        launch(Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, uri)).use {
+            compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("tilted_cylinder.stl").assertExists()
+        }
+    }
+
+    @Test
+    fun notAModelShowsAnError() {
+        val dir = java.io.File(TestModels.target.cacheDir, "gcode").apply { mkdirs() }
+        val junk = java.io.File(dir, "notes.txt").apply { writeText("hello") }
+        val uri = androidx.core.content.FileProvider.getUriForFile(TestModels.target, "${TestModels.target.packageName}.files", junk)
+        launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream")).use {
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(androidx.compose.ui.test.hasText("not an STL or 3MF", substring = true)).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
+}

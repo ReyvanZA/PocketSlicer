@@ -194,6 +194,23 @@ jobs:
             "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug \
               -o "build/phone/$(basename "$bin")" "$bin"
           done
+      - name: Strip the app's native library
+        if: matrix.variant == 'release'
+        run: |
+          lib=build/android-engine/libpocketslicer_jni.so
+          file "$lib" | tee /dev/stderr | grep -q "ARM aarch64.*shared object"
+          mkdir -p build/android-app-jni/arm64-v8a
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded \
+            -o build/android-app-jni/arm64-v8a/libpocketslicer_jni.so "$lib"
+          ls -l build/android-app-jni/arm64-v8a
+      - name: Upload the app's native library
+        if: matrix.variant == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-app-jni
+          path: build/android-app-jni/
+          if-no-files-found: error
+          retention-days: 14
       - name: Golden G-code from the arm64 build (under qemu)
         if: matrix.variant == 'release'
         run: |
@@ -214,4 +231,79 @@ jobs:
           name: android-arm64-${{ matrix.variant }}
           path: build/phone/
           if-no-files-found: warn
+          retention-days: 14
+
+  app-unit-tests:
+    # The app's JVM unit tests and Android lint. Needs no native library, so it
+    # reports without waiting for the engine build.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK platform
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+      - name: Unit tests
+        run: ./gradlew --console=plain :app:testDebugUnitTest
+      - name: Lint
+        run: ./gradlew --console=plain :app:lintDebug
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-reports
+          path: |
+            android/app/build/reports/
+            android/app/build/test-results/
+          retention-days: 14
+
+  app-apk:
+    # Builds the APKs for the phone with the native library from the android
+    # job. The on-phone tests (20 slice cycles, LeakCanary, engine crash) run
+    # with tools/app_gate.py on the S24.
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK platform
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+      - name: Fetch pinned OrcaSlicer source (engine data files)
+        run: engine/fetch_orca.sh
+      - name: Download the native library
+        uses: actions/download-artifact@v4
+        with:
+          name: android-app-jni
+          path: build/android-app-jni
+      - name: Build APKs
+        working-directory: android
+        run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+      - name: Check the APK carries the engine and its data
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$apk" | tee /dev/stderr | grep -q "lib/arm64-v8a/libpocketslicer_jni.so"
+          unzip -l "$apk" | grep -q "assets/engine/builtin_profile.3mf"
+          unzip -l "$apk" | grep -q "assets/engine/resources/info/"
+          unzip -l "$apk" | grep -q "assets/engine/resources/flush/"
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketslicer-apks
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
           retention-days: 14
