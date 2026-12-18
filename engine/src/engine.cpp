@@ -1422,7 +1422,9 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
         result.filament_g  = stats.total_weight;
         result.print_time_s =
             gcode_result.print_statistics.modes[static_cast<size_t>(PrintEstimatedStatistics::ETimeMode::Normal)].time;
-        result.cost        = stats.total_cost;
+        // Orca's total adds the printer's hourly cost (time_cost); the result
+        // shows the filament's own cost, so that part is taken off again.
+        result.cost = std::max(0., stats.total_cost - config.opt_float("time_cost") * result.print_time_s / 3600.);
         result.layer_count = count_layers(print);
         if (const auto *types = config.option<ConfigOptionStrings>("filament_type"); types && !types->values.empty())
             result.filament_type = types->values.front();

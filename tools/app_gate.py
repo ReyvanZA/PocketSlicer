@@ -18,7 +18,10 @@ instrumentation tests in android/app/src/androidTest:
 - SliceSettingsTest: the quick settings (layer height, walls, supports) reach
   the G-code, and the next slice goes back to the profile;
 - PlatesTest: project plates are listed and sliced on their own, out-of-scope
-  parts are dropped with notices, and centring fixes a skirt off the bed.
+  parts are dropped with notices, and centring fixes a skirt off the bed;
+- AdvancedSettingsTest: the All settings list and every profile value cross
+  from the engine process, a changed setting reaches the G-code, and the
+  result reports the filament cost and its file name.
 
 Prints each test's result and the memory readings the cycle test logs. Both
 APKs are uninstalled afterwards unless --keep-installed (the app itself is

@@ -92,7 +92,7 @@ data class SliceStats(
     val filamentMm: Double,
     val filamentG: Double,
     val layerCount: Int,
-    /** Filament cost in the profile's currency; 0 when the profile has no price, NaN when unknown. */
+    /** Filament cost (not the printer's hourly cost) in the profile's currency; 0 without a price, NaN when unknown. */
     val cost: Double = Double.NaN,
     /** E.g. "PLA"; "" when unknown. */
     val filamentType: String = "",

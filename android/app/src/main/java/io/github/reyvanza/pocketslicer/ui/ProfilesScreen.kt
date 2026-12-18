@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -134,14 +135,14 @@ private fun ProfileRow(
                 Text(partsLine(profile), style = MaterialTheme.typography.bodySmall)
                 if (profile.unknownKeys.isNotEmpty()) {
                     Text(
-                        stringResource(R.string.profiles_skipped, profile.unknownKeys.size),
+                        pluralStringResource(R.plurals.profiles_skipped, profile.unknownKeys.size, profile.unknownKeys.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.tertiary,
                     )
                 }
                 if (profile.problems.isNotEmpty()) {
                     Text(
-                        stringResource(R.string.profiles_problems, profile.problems.size),
+                        pluralStringResource(R.plurals.profiles_problems, profile.problems.size, profile.problems.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -176,9 +177,9 @@ private fun ProfileDetailsDialog(p: StoredProfile, onDismiss: () -> Unit) {
         title = { Text(p.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.profiles_printer, p.info.printerName.ifBlank { "–" }, p.info.printerKeys))
-                Text(stringResource(R.string.profiles_filament, p.info.filamentName.ifBlank { "–" }, p.info.filamentKeys))
-                Text(stringResource(R.string.profiles_process, p.info.processName.ifBlank { "–" }, p.info.processKeys))
+                Text(pluralStringResource(R.plurals.profiles_printer, p.info.printerKeys, p.info.printerName.ifBlank { "–" }, p.info.printerKeys))
+                Text(pluralStringResource(R.plurals.profiles_filament, p.info.filamentKeys, p.info.filamentName.ifBlank { "–" }, p.info.filamentKeys))
+                Text(pluralStringResource(R.plurals.profiles_process, p.info.processKeys, p.info.processName.ifBlank { "–" }, p.info.processKeys))
                 if (p.importedFrom.isNotBlank()) Text(stringResource(R.string.profiles_from, p.importedFrom, p.info.source.ifBlank { "?" }))
                 if (p.unknownKeys.isNotEmpty()) {
                     Text(stringResource(R.string.profiles_skipped_long), color = MaterialTheme.colorScheme.tertiary)

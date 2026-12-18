@@ -1,5 +1,6 @@
 package io.github.reyvanza.pocketslicer.service
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -83,11 +85,15 @@ class SliceService : Service() {
             SliceProtocol.ACTION_SLICE -> {
                 val job = intent.getStringExtra(SliceProtocol.EXTRA_JOB)?.let { runCatching { JobJson.decodeJob(it) }.getOrNull() }
                 // startForegroundService() requires startForeground() even for a job we turn down.
-                goForeground(job?.displayName ?: "")
-                if (job == null) {
-                    finishForeground()
-                } else {
-                    start(job)
+                val foreground = goForeground(job?.displayName ?: "")
+                when {
+                    job == null -> finishForeground()
+                    foreground != null -> {
+                        // Android refused the foreground service: report it instead of crashing.
+                        send(result(JobResult(job.id, JobResult.Status.FAILED, getString(R.string.error_foreground_refused))))
+                        stopSelf()
+                    }
+                    else -> start(job)
                 }
             }
             SliceProtocol.ACTION_CANCEL -> currentJob?.let { runner.cancel(it.id) }
@@ -174,7 +180,7 @@ class SliceService : Service() {
                         Log.e(TAG, "Could not read the profile", t)
                         data.putString(SliceProtocol.KEY_ERROR, t.message ?: t.javaClass.simpleName)
                     }
-                    main.post { trySend(reply, Message.obtain(null, SliceProtocol.MSG_PROFILE_VALUES).apply { this.data = data }) }
+                    main.post { sendReply(reply, SliceProtocol.MSG_PROFILE_VALUES, data) }
                 }
             }
             SliceProtocol.MSG_INSPECT_MODEL -> msg.replyTo?.let { reply ->
@@ -205,7 +211,7 @@ class SliceService : Service() {
                         Log.e(TAG, "Could not list the settings", t)
                         data.putString(SliceProtocol.KEY_ERROR, t.message ?: t.javaClass.simpleName)
                     }
-                    main.post { trySend(reply, Message.obtain(null, SliceProtocol.MSG_SETTING_DEFS).apply { this.data = data }) }
+                    main.post { sendReply(reply, SliceProtocol.MSG_SETTING_DEFS, data) }
                 }
             }
             SliceProtocol.MSG_DEBUG_CRASH -> if (BuildConfig.DEBUG) Process.killProcess(Process.myPid())
@@ -223,6 +229,22 @@ class SliceService : Service() {
         msg.recycle()
     }
 
+    /**
+     * Sends a reply carrying KEY_REQUEST_ID. A reply too large for Binder fails
+     * like a dead client; when the client is still there it gets an error instead,
+     * so its request does not wait forever.
+     */
+    private fun sendReply(reply: Messenger, what: Int, data: Bundle) {
+        if (trySend(reply, Message.obtain(null, what).apply { this.data = data })) return
+        if (!reply.binder.isBinderAlive) return
+        Log.e(TAG, "Reply $what could not be sent")
+        val error = Bundle().apply {
+            putLong(SliceProtocol.KEY_REQUEST_ID, data.getLong(SliceProtocol.KEY_REQUEST_ID))
+            putString(SliceProtocol.KEY_ERROR, "The engine's reply was too large to send")
+        }
+        trySend(reply, Message.obtain(null, what).apply { this.data = error })
+    }
+
     private fun trySend(client: Messenger, msg: Message): Boolean = try {
         client.send(msg)
         true
@@ -230,13 +252,17 @@ class SliceService : Service() {
         false // the app process is gone
     }
 
-    private fun goForeground(name: String) {
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            notification(name, null),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-        )
+    /** Returns null once the service is in the foreground, or what Android refused it with. */
+    private fun goForeground(name: String): Exception? = try {
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(name, null), foregroundType(Build.VERSION.SDK_INT))
+        null
+    } catch (e: IllegalStateException) {
+        // ForegroundServiceStartNotAllowedException (Android 12+) is an IllegalStateException.
+        Log.e(TAG, "Foreground service refused", e)
+        e
+    } catch (e: SecurityException) {
+        Log.e(TAG, "Foreground service refused", e)
+        e
     }
 
     private fun finishForeground() {
@@ -272,7 +298,7 @@ class SliceService : Service() {
             .build()
     }
 
-    /** Android 15+ limits dataSync services to 6 hours a day; stop cleanly if reached. */
+    /** Only time-limited service types get this (not specialUse); stop cleanly if it comes. */
     override fun onTimeout(startId: Int, fgsType: Int) {
         currentJob?.let { runner.cancel(it.id) }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -293,6 +319,19 @@ class SliceService : Service() {
     }
 
     companion object {
+        /**
+         * Slicing is not a data transfer, and Android 15 limits dataSync services to
+         * six hours a day, after which every slice was refused. Android 14+ gets
+         * specialUse, which has no daily limit; older versions have no limit on dataSync.
+         */
+        @SuppressLint("InlinedApi") // SPECIAL_USE is only returned for sdk >= 34
+        fun foregroundType(sdk: Int): Int =
+            if (sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            }
+
         private const val TAG = "SliceService"
         private const val CHANNEL = "slicing"
         private const val NOTIFICATION_ID = 1

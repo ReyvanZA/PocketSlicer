@@ -99,7 +99,7 @@ struct SliceResult
     double               print_time_s = 0.;   // normal mode estimate
     double               filament_mm = 0.;
     double               filament_g = 0.;
-    double               cost = 0.;           // filament cost, in the profile's currency (0 when it has no price)
+    double               cost = 0.;           // filament cost only (not the printer's time_cost), in the profile's currency; 0 without a price
     int                  layer_count = 0;
     std::string          filament_type;       // e.g. "PLA", for the file name
     double               layer_height = 0.;   // mm, with setting changes

@@ -164,6 +164,8 @@ class SliceController(
             } finally {
                 running = null
             }
+            // Renamed once, off the main thread and outside update {}, which may run its lambda again.
+            val finished = if (result.status == JobResult.Status.OK) withContext(io) { named(gcode, model.displayName, result.stats) } else gcode
             _state.update { st ->
                 st.copy(
                     // A job that stopped before loading reports no notices: keep the
@@ -174,10 +176,7 @@ class SliceController(
                         result.notices.ifEmpty { st.notices.filter { it.severity != EngineMessage.Severity.ERROR } }
                     },
                     phase = when (result.status) {
-                        JobResult.Status.OK -> {
-                            val named = named(gcode, model.displayName, result.stats)
-                            Phase.Sliced(named, named.name, result.stats, result.warnings, summary)
-                        }
+                        JobResult.Status.OK -> Phase.Sliced(finished, finished.name, result.stats, result.warnings, summary)
                         JobResult.Status.CANCELED -> Phase.Ready
                         JobResult.Status.FAILED, JobResult.Status.ENGINE_CRASHED -> Phase.Failed(result.error)
                     },

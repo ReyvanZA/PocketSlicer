@@ -1092,11 +1092,16 @@ TEST_CASE("a slice reports cost, filament type and layer height for the result")
     auto     s = engine.slice_to_file(out.str());
     REQUIRE(s.ok);
     CHECK(s.cost > 0.);
+    CHECK(std::abs(s.cost - s.filament_g * 20. / 1000.) < 1e-6); // 20 per kg
     CHECK_FALSE(s.filament_type.empty());
     CHECK(s.layer_height > 0.);
+    // The printer's hourly cost is not filament cost.
+    REQUIRE(engine.set_option("time_cost", "100"));
+    REQUIRE(engine.set_option("filament_cost", "0"));
     REQUIRE(engine.set_option("layer_height", "0.28"));
     TempFile out2("cost2.gcode");
     auto     s2 = engine.slice_to_file(out2.str());
     REQUIRE(s2.ok);
     CHECK(std::abs(s2.layer_height - 0.28) < 1e-9);
+    CHECK(s2.cost < 1e-9);
 }

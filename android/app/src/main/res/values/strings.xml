@@ -18,13 +18,28 @@
     <string name="profiles_title">Profiles</string>
     <string name="profiles_import">Import from OrcaSlicer</string>
     <string name="profiles_import_hint">Import your OrcaSlicer desktop settings from a project (.3mf) saved by OrcaSlicer, or from G-code it sliced.</string>
-    <string name="profiles_skipped">%1$d settings skipped (not in this engine version)</string>
-    <string name="profiles_problems">%1$d problems found by OrcaSlicer\'s checks</string>
+    <plurals name="profiles_skipped">
+        <item quantity="one">%1$d setting skipped (not in this engine version)</item>
+        <item quantity="other">%1$d settings skipped (not in this engine version)</item>
+    </plurals>
+    <plurals name="profiles_problems">
+        <item quantity="one">%1$d problem found by OrcaSlicer\'s checks</item>
+        <item quantity="other">%1$d problems found by OrcaSlicer\'s checks</item>
+    </plurals>
     <string name="profiles_details">Details</string>
     <string name="profiles_delete_title">Delete this profile?</string>
-    <string name="profiles_printer">Printer: %1$s (%2$d settings)</string>
-    <string name="profiles_filament">Filament: %1$s (%2$d settings)</string>
-    <string name="profiles_process">Process: %1$s (%2$d settings)</string>
+    <plurals name="profiles_printer">
+        <item quantity="one">Printer: %1$s (%2$d setting)</item>
+        <item quantity="other">Printer: %1$s (%2$d settings)</item>
+    </plurals>
+    <plurals name="profiles_filament">
+        <item quantity="one">Filament: %1$s (%2$d setting)</item>
+        <item quantity="other">Filament: %1$s (%2$d settings)</item>
+    </plurals>
+    <plurals name="profiles_process">
+        <item quantity="one">Process: %1$s (%2$d setting)</item>
+        <item quantity="other">Process: %1$s (%2$d settings)</item>
+    </plurals>
     <string name="profiles_from">Imported from %1$s, made by %2$s</string>
     <string name="profiles_skipped_long">Skipped, because this engine version (OrcaSlicer 2.5.3) does not have them:</string>
     <string name="profiles_problems_long">OrcaSlicer\'s checks found problems. Slicing fails until they are fixed:</string>
@@ -75,4 +90,5 @@
     <string name="notification_channel">Slicing</string>
     <string name="notification_title">Slicing %1$s</string>
     <string name="notification_preparing">Preparing</string>
+    <string name="error_foreground_refused">Android did not let the slice run right now. Nothing was saved; please try again.</string>
 </resources>
