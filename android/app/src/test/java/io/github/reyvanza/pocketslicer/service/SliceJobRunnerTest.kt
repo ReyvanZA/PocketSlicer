@@ -145,4 +145,41 @@ class SliceJobRunnerTest {
         engine.sliceThrows = null
         assertEquals(JobResult.Status.OK, runner.run(job()) {}.status)
     }
+
+    @Test
+    fun eachJobSetsExactlyItsOwnOverrides() {
+        val changed = job(1).copy(overrides = mapOf("layer_height" to "0.28"))
+        assertEquals(JobResult.Status.OK, runner.run(changed) {}.status)
+        assertEquals(mapOf("layer_height" to "0.28"), engine.options)
+        // The next job without changes slices with the profile, not the last job's settings.
+        assertEquals(JobResult.Status.OK, runner.run(job(2)) {}.status)
+        assertEquals(emptyMap<String, String>(), engine.options)
+        assertEquals(listOf(mapOf("layer_height" to "0.28"), emptyMap()), engine.optionCalls)
+    }
+
+    @Test
+    fun refusedOverrideFailsTheJobBeforeSlicing() {
+        engine.refuseKey = "support_type"
+        val r = runner.run(job().copy(overrides = mapOf("support_type" to "sideways"))) {}
+        assertEquals(JobResult.Status.FAILED, r.status)
+        assertTrue(r.error, r.error.contains("support_type"))
+        assertEquals(1L, engine.sliceStarted.count) // never started
+        assertFalse(File(job().gcodePath).exists())
+    }
+
+    @Test
+    fun profileValuesIgnoreTheLastJobsChanges() {
+        runner.run(job().copy(overrides = mapOf("layer_height" to "0.28"))) {}
+        assertEquals(mapOf("layer_height" to "0.2", "wall_loops" to "3"), runner.profileValues(listOf("layer_height", "wall_loops")))
+        assertEquals(1, created)
+    }
+
+    @Test
+    fun profileValuesStartTheEngineWhenNeeded() {
+        assertEquals(mapOf("wall_loops" to "3"), runner.profileValues(listOf("wall_loops")))
+        assertEquals(listOf("/profile.3mf"), engine.profilesLoaded)
+        // A later job reuses that engine.
+        assertEquals(JobResult.Status.OK, runner.run(job()) {}.status)
+        assertEquals(1, created)
+    }
 }

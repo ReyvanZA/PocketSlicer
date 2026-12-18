@@ -506,6 +506,14 @@ bool Engine::set_option(const std::string &key, const std::string &value, std::s
     return true;
 }
 
+void Engine::clear_options()
+{
+    m_impl->overrides.clear();
+    // The bed size may have been one of the changes.
+    m_impl->place_stl_on_bed();
+    m_impl->refresh_plate_counts();
+}
+
 // Applies the model and config of the selected plate to `print`, like CLI::run().
 // Returns an error message, or nothing when the plate can be sliced.
 std::optional<std::string> Engine::Impl::prepare_print(Print &print, Model &model, std::vector<Message> &messages)

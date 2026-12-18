@@ -99,6 +99,22 @@ JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngi
     return to_java(env, bridge::guarded([&] { return bridge::to_json(session_of(handle)->engine.load_model(p)); }));
 }
 
+JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeSetOptions(JNIEnv *env, jclass,
+                                                                                                   jlong   handle,
+                                                                                                   jstring options)
+{
+    const std::string text = from_java(env, options);
+    return to_java(env, bridge::guarded([&] { return bridge::set_options(session_of(handle)->engine, text); }));
+}
+
+JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeGetOptions(JNIEnv *env, jclass,
+                                                                                                   jlong   handle,
+                                                                                                   jstring keys)
+{
+    const std::string text = from_java(env, keys);
+    return to_java(env, bridge::guarded([&] { return bridge::get_options(session_of(handle)->engine, text); }));
+}
+
 JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeValidate(JNIEnv *env, jclass,
                                                                                                  jlong handle)
 {

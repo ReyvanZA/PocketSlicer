@@ -143,6 +143,21 @@ class SliceService : Service() {
             SliceProtocol.MSG_GET_PID -> msg.replyTo?.let { reply ->
                 trySend(reply, Message.obtain(null, SliceProtocol.MSG_PID, Process.myPid(), 0))
             }
+            SliceProtocol.MSG_GET_PROFILE_VALUES -> msg.replyTo?.let { reply ->
+                val requestId = msg.data.getLong(SliceProtocol.KEY_REQUEST_ID)
+                val keys = msg.data.getStringArrayList(SliceProtocol.KEY_KEYS).orEmpty()
+                // On the worker: the engine is single-threaded, so this waits for a running job.
+                worker.execute {
+                    val data = Bundle().apply { putLong(SliceProtocol.KEY_REQUEST_ID, requestId) }
+                    try {
+                        data.putString(SliceProtocol.KEY_VALUES, JobJson.encodeValues(runner.profileValues(keys)))
+                    } catch (t: Exception) {
+                        Log.e(TAG, "Could not read the profile", t)
+                        data.putString(SliceProtocol.KEY_ERROR, t.message ?: t.javaClass.simpleName)
+                    }
+                    main.post { trySend(reply, Message.obtain(null, SliceProtocol.MSG_PROFILE_VALUES).apply { this.data = data }) }
+                }
+            }
             SliceProtocol.MSG_DEBUG_CRASH -> if (BuildConfig.DEBUG) Process.killProcess(Process.myPid())
         }
     }

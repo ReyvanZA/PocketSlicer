@@ -1,6 +1,8 @@
 // Unit tests for the PocketSlicer engine API (engine/include/pocketslicer/engine.h).
 #include "pocketslicer/engine.h"
 
+#include "bridge.h"
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
@@ -232,6 +234,51 @@ TEST_CASE("set_option validates keys and values")
     CHECK(engine.get_option("wall_loops") != "4");
 }
 
+TEST_CASE("clear_options brings back the profile's values")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    const std::string walls = engine.get_option("wall_loops");
+    const std::string layer = engine.get_option("layer_height");
+    REQUIRE(engine.set_option("wall_loops", "7"));
+    REQUIRE(engine.set_option("layer_height", "0.28"));
+    engine.clear_options();
+    CHECK(engine.get_option("wall_loops") == walls);
+    CHECK(engine.get_option("layer_height") == layer);
+    engine.clear_options(); // nothing to clear is harmless
+    CHECK(engine.get_option("wall_loops") == walls);
+}
+
+TEST_CASE("the app's setting changes replace each other, all or nothing")
+{
+    namespace bridge = pocketslicer::bridge;
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    const std::string layer = engine.get_option("layer_height");
+
+    CHECK(bridge::set_options(engine, "layer_height=0.28\nwall_loops=5\n") ==
+          "{\"ok\":true,\"error\":\"\",\"optionKey\":\"\"}");
+    CHECK(engine.get_option("wall_loops") == "5");
+    // The next call replaces the earlier changes instead of adding to them.
+    REQUIRE(bridge::set_options(engine, "wall_loops=2").find("\"ok\":true") != std::string::npos);
+    CHECK(engine.get_option("wall_loops") == "2");
+    CHECK(engine.get_option("layer_height") == layer);
+
+    // A bad value drops every change, also the good ones before it.
+    const std::string bad = bridge::set_options(engine, "wall_loops=4\nsupport_type=sideways\n");
+    CHECK(bad.find("\"ok\":false") != std::string::npos);
+    CHECK(bad.find("\"optionKey\":\"support_type\"") != std::string::npos);
+    CHECK(engine.get_option("wall_loops") == "3");
+    const std::string unknown = bridge::set_options(engine, "no_such_setting=1");
+    CHECK(unknown.find("Unknown setting") != std::string::npos);
+
+    REQUIRE(bridge::set_options(engine, "").find("\"ok\":true") != std::string::npos);
+    CHECK(bridge::get_options(engine, "layer_height\nwall_loops\nsupport_type\nno_such_setting\n") ==
+          "{\"ok\":true,\"values\":{\"layer_height\":\"0.2\",\"wall_loops\":\"3\","
+          "\"support_type\":\"normal(auto)\",\"no_such_setting\":\"\"}}");
+    CHECK(bridge::get_options(engine, "") == "{\"ok\":true,\"values\":{}}");
+}
+
 TEST_CASE("a 20 mm cube slices with the desktop profile")
 {
     TempFile out("cube.gcode");
@@ -295,6 +342,34 @@ TEST_CASE("a changed setting reaches the G-code")
     auto r = engine.slice_to_file(out.str());
     REQUIRE(r.ok);
     CHECK(read_file(out.str()).find("; layer_height = 0.25") != std::string::npos);
+}
+
+TEST_CASE("the app's quick settings reach the G-code")
+{
+    TempFile out("quick.gcode");
+    Engine   engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.set_option("layer_height", "0.28"));
+    REQUIRE(engine.set_option("wall_loops", "2"));
+    REQUIRE(engine.set_option("enable_support", "1"));
+    REQUIRE(engine.set_option("support_type", "tree(auto)"));
+    REQUIRE(engine.set_option("support_on_build_plate_only", "1"));
+    auto r = engine.slice_to_file(out.str());
+    REQUIRE(r.ok);
+    const std::string gcode = read_file(out.str());
+    CHECK(gcode.find("; layer_height = 0.28") != std::string::npos);
+    CHECK(gcode.find("; wall_loops = 2") != std::string::npos);
+    CHECK(gcode.find("; support_type = tree(auto)") != std::string::npos);
+    CHECK(gcode.find("; support_on_build_plate_only = 1") != std::string::npos);
+
+    // Cleared, the next slice uses the profile again.
+    engine.clear_options();
+    r = engine.slice_to_file(out.str());
+    REQUIRE(r.ok);
+    const std::string again = read_file(out.str());
+    CHECK(again.find("; layer_height = 0.2\n") != std::string::npos);
+    CHECK(again.find("; wall_loops = 3") != std::string::npos);
 }
 
 TEST_CASE("cancel stops a running slice and leaves no file")

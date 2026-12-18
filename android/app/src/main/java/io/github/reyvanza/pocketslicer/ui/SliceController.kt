@@ -27,14 +27,32 @@ data class UiState(
     val notices: List<EngineMessage> = emptyList(),
     /** A one-off message, e.g. "Saved cube.gcode"; cleared with [SliceController.messageShown]. */
     val message: String? = null,
+    /** The profile's values behind the quick settings. */
+    val profile: ProfileState = ProfileState.NotLoaded,
+    /** The user's quick setting changes; kept across imports. */
+    val settings: QuickSettings = QuickSettings(),
 )
+
+sealed interface ProfileState {
+    data object NotLoaded : ProfileState
+    data object Loading : ProfileState
+    data class Loaded(val basics: ProfileBasics) : ProfileState
+    data class Failed(val error: String) : ProfileState
+}
 
 sealed interface Phase {
     data object NoModel : Phase
     data object Importing : Phase
     data object Ready : Phase
     data class Slicing(val percent: Int, val stage: String, val canceling: Boolean = false) : Phase
-    data class Sliced(val gcode: File, val gcodeName: String, val stats: SliceStats?, val warnings: List<EngineMessage>) : Phase
+    data class Sliced(
+        val gcode: File,
+        val gcodeName: String,
+        val stats: SliceStats?,
+        val warnings: List<EngineMessage>,
+        /** The settings it was sliced with, e.g. "0.2 mm layers, 3 walls, normal supports". */
+        val settingsSummary: String? = null,
+    ) : Phase
     data class Failed(val error: String) : Phase
 }
 
@@ -66,7 +84,8 @@ class SliceController(
             val result = runCatching { withContext(io) { read() } }
             result.onSuccess { model ->
                 withContext(io) { gcodeDir.listFiles()?.forEach { it.delete() } }
-                _state.value = UiState(model = model, phase = Phase.Ready)
+                _state.update { UiState(model = model, phase = Phase.Ready, profile = it.profile, settings = it.settings) }
+                loadProfile()
             }.onFailure { e ->
                 // A failed import keeps the model that was loaded before.
                 _state.value = previous.copy(
@@ -83,7 +102,11 @@ class SliceController(
         if (busy) return
         val name = ModelFiles.gcodeName(model.displayName)
         val gcode = File(gcodeDir, name)
-        val job = SliceJob(nextJobId++, model.file.path, gcode.path, model.displayName)
+        val basics = (s.profile as? ProfileState.Loaded)?.basics
+        // Without the profile's values the screen offers no changes, so there are none to send.
+        val overrides = basics?.let { s.settings.overrides(it) }.orEmpty()
+        val summary = basics?.let { s.settings.summary(it) }
+        val job = SliceJob(nextJobId++, model.file.path, gcode.path, model.displayName, overrides)
         _state.update { it.copy(phase = Phase.Slicing(0, ""), message = null) }
         running = job
         scope.launch {
@@ -110,7 +133,7 @@ class SliceController(
                 st.copy(
                     notices = result.notices,
                     phase = when (result.status) {
-                        JobResult.Status.OK -> Phase.Sliced(gcode, name, result.stats, result.warnings)
+                        JobResult.Status.OK -> Phase.Sliced(gcode, name, result.stats, result.warnings, summary)
                         JobResult.Status.CANCELED -> Phase.Ready
                         JobResult.Status.FAILED, JobResult.Status.ENGINE_CRASHED -> Phase.Failed(result.error)
                     },
@@ -144,6 +167,54 @@ class SliceController(
             }
         }
     }
+
+    /**
+     * Reads the profile's values for the quick settings, once; again after a
+     * failure. Slicing does not wait for it: without them it uses the profile as is.
+     */
+    fun loadProfile() {
+        val st = _state.value.profile
+        if (st is ProfileState.Loaded || st is ProfileState.Loading) return
+        _state.update { it.copy(profile = ProfileState.Loading) }
+        scope.launch {
+            val loaded = try {
+                ProfileState.Loaded(ProfileBasics.from(client.profileValues(ProfileBasics.KEYS)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ProfileState.Failed(e.message ?: e.javaClass.simpleName)
+            }
+            _state.update { it.copy(profile = loaded) }
+        }
+    }
+
+    /**
+     * Changes the quick settings. Not while importing or slicing. A G-code made
+     * with the old settings no longer matches them, so its result is cleared.
+     */
+    fun changeSettings(change: (QuickSettings) -> QuickSettings) {
+        if (busy) return
+        val s = _state.value
+        val basics = (s.profile as? ProfileState.Loaded)?.basics ?: return
+        val next = normalized(change(s.settings), basics)
+        if (next == s.settings) return
+        _state.update {
+            it.copy(
+                settings = next,
+                phase = if (it.phase is Phase.Sliced || it.phase is Phase.Failed) Phase.Ready else it.phase,
+            )
+        }
+    }
+
+    fun resetSettings() = changeSettings { QuickSettings() }
+
+    /** A value equal to the profile's is stored as "unchanged", so the profile keeps deciding it. */
+    private fun normalized(q: QuickSettings, p: ProfileBasics) = QuickSettings(
+        layerHeight = q.layerHeight?.takeUnless { QuickSettings.same(it, p.layerHeight) },
+        walls = q.walls?.coerceIn(QuickSettings.MIN_WALLS, QuickSettings.MAX_WALLS)?.takeUnless { it == p.walls },
+        support = q.support?.takeUnless { it == p.support },
+        buildPlateOnly = q.buildPlateOnly?.takeUnless { it == p.buildPlateOnly },
+    )
 
     fun messageShown() = _state.update { it.copy(message = null) }
 }

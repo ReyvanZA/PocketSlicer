@@ -47,6 +47,12 @@ class SliceJobRunner(
         val load = e.loadModel(job.modelPath)
         if (!load.ok) return failed(load.error.ifEmpty { "Could not read the model" }, load.notices)
 
+        // Every job states all its changes; the last job's never carry over.
+        val options = e.setOptions(job.overrides)
+        if (!options.ok) {
+            return failed("Setting not accepted: ${options.error.ifEmpty { options.optionKey }}", load.notices)
+        }
+
         val problems = e.validate()
         val errors = problems.filter { it.severity == EngineMessage.Severity.ERROR }
         if (errors.isNotEmpty()) return failed(errors.joinToString("\n") { it.text }, load.notices + problems)
@@ -67,6 +73,17 @@ class SliceJobRunner(
             outcome.canceled || cancelRequested() -> canceled(notices)
             else -> JobResult(job.id, JobResult.Status.FAILED, outcome.error.ifEmpty { "Slicing failed" }, notices, outcome.warnings)
         }
+    }
+
+    /**
+     * The profile's own values of [keys], without any job's changes, for the
+     * settings screen. Same thread as [run], never during a job.
+     */
+    fun profileValues(keys: List<String>): Map<String, String> {
+        val e = engine ?: createWithProfile().also { engine = it }
+        val cleared = e.setOptions(emptyMap())
+        check(cleared.ok) { cleared.error }
+        return e.getOptions(keys)
     }
 
     /** Stops job [jobId] as soon as the engine allows: at once if it is slicing, or before it starts. */

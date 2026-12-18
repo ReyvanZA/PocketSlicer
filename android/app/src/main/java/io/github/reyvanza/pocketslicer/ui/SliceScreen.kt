@@ -71,6 +71,17 @@ fun SliceScreen(
                     }
                 }
 
+                if (state.model != null) {
+                    SettingsCard(
+                        profile = state.profile,
+                        settings = state.settings,
+                        enabled = !busy,
+                        onChange = controller::changeSettings,
+                        onReset = controller::resetSettings,
+                        onRetry = controller::loadProfile,
+                    )
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onOpen, enabled = !busy) { Text(stringResource(R.string.open_model)) }
                     Button(onClick = onSlice, enabled = !busy && state.model != null, modifier = Modifier.testTag("slice")) {
@@ -94,6 +105,7 @@ fun SliceScreen(
                         Card(Modifier.fillMaxWidth().testTag("result")) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(phase.gcodeName, style = MaterialTheme.typography.titleMedium)
+                                phase.settingsSummary?.let { Text(it, modifier = Modifier.testTag("resultSettings")) }
                                 phase.stats?.let { s ->
                                     Text("Print time: ${Format.duration(s.printTimeS)}")
                                     Text("Filament: ${Format.filament(s.filamentMm, s.filamentG)}")
