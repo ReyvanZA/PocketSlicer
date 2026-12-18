@@ -47,9 +47,25 @@ class SliceControllerTest {
 
     private val client = FakeClient()
 
+    private var profilePath = ""
+
     private fun TestScope.controller(): SliceController {
         val d = StandardTestDispatcher(testScheduler)
-        return SliceController(this, client, File(tmp.root, "gcode"), d)
+        return SliceController(this, client, File(tmp.root, "gcode"), d) { profilePath }
+    }
+
+    @Test
+    fun theJobNamesTheActiveProfile() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        profilePath = "/files/profiles/mine.ini"
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals("/files/profiles/mine.ini", job.profilePath)
+        client.reply.complete(JobResult(job.id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
     }
 
     private fun model(name: String = "Cube 20.STL") =

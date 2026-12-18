@@ -2,23 +2,55 @@ package io.github.reyvanza.pocketslicer.ui
 
 import android.app.Application
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.reyvanza.pocketslicer.model.ModelFiles
 import io.github.reyvanza.pocketslicer.model.ModelImporter
+import io.github.reyvanza.pocketslicer.profile.ProfileFiles
+import io.github.reyvanza.pocketslicer.profile.ProfileStore
 import io.github.reyvanza.pocketslicer.service.EngineClient
 import kotlinx.coroutines.Dispatchers
 import java.io.File
+import java.io.IOException
 
-/** Holds the [SliceController] across screen rotations; owns the engine connection. */
+/** Holds the controllers across screen rotations; owns the engine connection. */
 class SliceViewModel(app: Application) : AndroidViewModel(app) {
     private val client = EngineClient(app)
     private val importer = ModelImporter(app.contentResolver, File(app.cacheDir, "import"))
-    val controller = SliceController(viewModelScope, client, File(app.cacheDir, "gcode"), Dispatchers.IO)
+    val profiles = ProfilesController(viewModelScope, ProfileStore(File(app.filesDir, "profiles")), client, Dispatchers.IO)
+    val controller = SliceController(
+        viewModelScope,
+        client,
+        File(app.cacheDir, "gcode"),
+        Dispatchers.IO,
+        profilePath = profiles::activeProfilePath,
+    )
 
     fun open(uri: Uri) = controller.import { importer.import(uri) }
 
     fun save(uri: Uri, name: String) =
         controller.save({ getApplication<Application>().contentResolver.openOutputStream(uri, "wt") }, name)
+
+    /** Copies a picked OrcaSlicer file into the cache, named so the engine knows its kind. */
+    fun importProfile(uri: Uri) = profiles.import {
+        val resolver = getApplication<Application>().contentResolver
+        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
+        } ?: uri.lastPathSegment ?: "profile"
+        val header = (resolver.openInputStream(uri) ?: throw IOException("Could not open the file")).use {
+            ProfileFiles.readHeader(it)
+        }
+        val kind = ProfileFiles.detect(name, header)
+            ?: throw IOException("This is not an OrcaSlicer project (.3mf) or G-code file")
+        val dir = File(getApplication<Application>().cacheDir, "profile-import")
+        dir.deleteRecursively()
+        val target = File(dir, "source." + kind.extension)
+        (resolver.openInputStream(uri) ?: throw IOException("Could not open the file")).use {
+            ModelFiles.copyAtomically(it, target)
+        }
+        PickedProfileFile(name, target)
+    }
 
     override fun onCleared() {
         client.close()

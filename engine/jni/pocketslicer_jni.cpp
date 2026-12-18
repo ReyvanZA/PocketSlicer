@@ -88,6 +88,18 @@ JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngi
     return to_java(env, bridge::guarded([&] { return bridge::to_json(session_of(handle)->engine.load_profile(p)); }));
 }
 
+JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeSaveProfile(JNIEnv *env, jclass,
+                                                                                                    jlong   handle,
+                                                                                                    jstring path)
+{
+    const std::string p = from_java(env, path);
+    return to_java(env, bridge::guarded([&] {
+                       std::string error;
+                       const bool  ok = session_of(handle)->engine.save_profile(p, &error);
+                       return "{\"ok\":" + std::string(ok ? "true" : "false") + ",\"error\":" + bridge::json_string(error) + "}";
+                   }));
+}
+
 JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeLoadModel(JNIEnv *env, jclass,
                                                                                                   jlong   handle,
                                                                                                   jstring path)

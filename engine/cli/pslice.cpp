@@ -3,6 +3,7 @@
 //   pslice [--profile FILE] [--plate N] [--set KEY=VALUE]... [--repeat N]
 //          [--resources DIR] [--quiet] [--time] MODEL -o OUT.gcode
 //   pslice --list-plates MODEL
+//   pslice --profile FILE [--profile-info] [--save-profile OUT.ini]
 //   pslice --version
 //
 // MODEL is an STL or 3MF. Without --profile, a project 3MF's own settings are
@@ -10,6 +11,9 @@
 // process and prints resident memory after each run (the soak test). --time
 // prints how long loading (resources, profile, model) and each slice took, in
 // seconds of wall-clock time (the Phase 2 speed gate on the phone).
+// --profile-info prints the profile's names, its parts and the settings that
+// were skipped or failed validation; --save-profile writes it as an .ini that
+// --profile reads back. Neither needs a model.
 //
 // Exit status: 0 ok, 1 slicing or validation failed, 2 bad arguments or input.
 #include "pocketslicer/engine.h"
@@ -32,6 +36,7 @@ void usage(std::ostream &out)
            "              [--resources DIR] [--quiet] [--time]\n"
            "              MODEL -o OUT.gcode\n"
            "       pslice --list-plates MODEL\n"
+           "       pslice --profile FILE [--profile-info] [--save-profile OUT.ini]\n"
            "       pslice --version\n";
 }
 
@@ -70,11 +75,11 @@ bool parse_int(const char *text, int &out)
 
 int main(int argc, char **argv)
 {
-    std::string                                      model_path, out_path, profile_path;
+    std::string                                      model_path, out_path, profile_path, save_profile_path;
     std::string                                      resources = PS_DEFAULT_RESOURCES_DIR;
     std::vector<std::pair<std::string, std::string>> settings;
     int                                              plate = 1, repeat = 1;
-    bool                                             list_plates = false, quiet = false, timing = false;
+    bool list_plates = false, quiet = false, timing = false, profile_info = false;
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -115,6 +120,10 @@ int main(int argc, char **argv)
                 return 2;
             }
             settings.emplace_back(kv.substr(0, eq), kv.substr(eq + 1));
+        } else if (arg == "--save-profile") {
+            save_profile_path = next("a file");
+        } else if (arg == "--profile-info") {
+            profile_info = true;
         } else if (arg == "--list-plates") {
             list_plates = true;
         } else if (arg == "--quiet") {
@@ -132,7 +141,8 @@ int main(int argc, char **argv)
             return 2;
         }
     }
-    if (model_path.empty() || (!list_plates && out_path.empty())) {
+    const bool profile_only = (profile_info || !save_profile_path.empty()) && model_path.empty();
+    if (profile_only ? profile_path.empty() : (model_path.empty() || (!list_plates && out_path.empty()))) {
         usage(std::cerr);
         return 2;
     }
@@ -153,6 +163,27 @@ int main(int argc, char **argv)
         }
         for (const std::string &key : profile.substituted_keys)
             std::cerr << "warning: profile value for " << key << " was replaced by a default\n";
+        for (const std::string &key : profile.unknown_keys)
+            std::cerr << "warning: profile setting " << key << " is not known to this engine and was skipped\n";
+        if (profile_info) {
+            const auto &i = profile.info;
+            std::cout << "printer\t" << i.printer_name << "\nfilament\t" << i.filament_name << "\nprocess\t"
+                      << i.process_name << "\nsource\t" << i.source << "\nparts\tprinter=" << i.printer_keys
+                      << " filament=" << i.filament_keys << " process=" << i.process_keys << "\n";
+            for (const std::string &key : profile.unknown_keys)
+                std::cout << "unknown\t" << key << "\n";
+            for (const auto &p : profile.problems)
+                std::cout << "problem\t" << p.option_key << "\t" << p.text << "\n";
+        }
+        if (!save_profile_path.empty()) {
+            std::string error;
+            if (!engine.save_profile(save_profile_path, &error)) {
+                std::cerr << "pslice: --save-profile: " << error << "\n";
+                return 1;
+            }
+        }
+        if (profile_only)
+            return 0;
     }
     auto loaded = engine.load_model(model_path);
     if (!loaded.ok) {

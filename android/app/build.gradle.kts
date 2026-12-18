@@ -65,9 +65,10 @@ android {
         getByName("main") {
             jniLibs.directories += jniLibsDir.get().path
         }
-        // The generated test models, used by the on-phone tests.
+        // The generated test models and the OrcaSlicer files, used by the on-phone tests.
         getByName("androidTest") {
             assets.directories += repoRoot.dir("test-corpus/generated").asFile.path
+            assets.directories += repoRoot.dir("test-corpus/orca").asFile.path
         }
     }
     packaging {

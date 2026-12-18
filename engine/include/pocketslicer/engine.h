@@ -57,11 +57,26 @@ struct LoadResult
     std::vector<Message> notices;
 };
 
+// What a profile file holds, split the way OrcaSlicer splits presets.
+struct ProfileInfo
+{
+    std::string printer_name;  // the printer, filament and process preset names
+    std::string filament_name; // the file recorded (first filament only)
+    std::string process_name;
+    std::string source;        // program and version that wrote the file, e.g. "OrcaSlicer 2.5.3"; may be empty
+    int         printer_keys  = 0; // settings of each part in the profile
+    int         filament_keys = 0;
+    int         process_keys  = 0;
+};
+
 struct ProfileResult
 {
     bool                     ok = false;
     std::string              error;
     std::vector<std::string> substituted_keys; // values the engine could not read and replaced
+    std::vector<std::string> unknown_keys;     // settings this engine version does not have: skipped
+    ProfileInfo              info;
+    std::vector<Message>     problems;         // OrcaSlicer's config validation of the loaded settings
 };
 
 struct SliceResult
@@ -100,10 +115,19 @@ public:
     int  selected_plate() const;
 
     // Loads printer, filament and process settings from an OrcaSlicer project
-    // 3MF (Metadata/project_settings.config) or from OrcaSlicer G-code (its
-    // config block). Replaces the previous profile.
+    // 3MF (Metadata/project_settings.config), from OrcaSlicer G-code (its
+    // config block) or from a profile written by save_profile() (.ini).
+    // Replaces the previous profile and drops set_option() changes. Settings
+    // this engine does not know are skipped and listed in unknown_keys.
     ProfileResult load_profile(const std::string &path);
     bool          has_profile() const;
+    // Writes the active profile (loaded, or the model's embedded one), without
+    // set_option() changes, as an OrcaSlicer .ini config that load_profile()
+    // reads back to the same settings. Returns false with `error` filled when
+    // there is no profile or the file cannot be written.
+    bool save_profile(const std::string &path, std::string *error = nullptr) const;
+    // The active profile's names and parts, as load_profile() reported them.
+    ProfileInfo profile_info() const;
 
     // Reads or changes one setting of the active profile (the loaded profile, or
     // the model's embedded one). Values use OrcaSlicer's text format.

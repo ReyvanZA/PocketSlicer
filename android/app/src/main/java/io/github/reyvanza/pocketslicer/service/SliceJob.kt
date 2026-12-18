@@ -1,6 +1,8 @@
 package io.github.reyvanza.pocketslicer.service
 
+import io.github.reyvanza.pocketslicer.engine.EngineJson
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,6 +18,8 @@ data class SliceJob(
     val gcodePath: String,
     /** Shown in the notification. */
     val displayName: String,
+    /** Profile to slice with: an imported .ini, or "" for the built-in profile. */
+    val profilePath: String = "",
 )
 
 data class JobResult(
@@ -35,6 +39,9 @@ data class JobResult(
     }
 }
 
+/** Import the profile in [sourcePath] ("" = built-in) and store it as [targetPath]. */
+data class ProfileRequest(val id: Long, val sourcePath: String, val targetPath: String)
+
 /** Jobs and results as JSON strings, the only payload the IPC messages carry. */
 object JobJson {
     fun encode(job: SliceJob): String = JSONObject()
@@ -42,11 +49,18 @@ object JobJson {
         .put("modelPath", job.modelPath)
         .put("gcodePath", job.gcodePath)
         .put("displayName", job.displayName)
+        .put("profilePath", job.profilePath)
         .toString()
 
     fun decodeJob(json: String): SliceJob {
         val o = JSONObject(json)
-        return SliceJob(o.getLong("id"), o.getString("modelPath"), o.getString("gcodePath"), o.optString("displayName"))
+        return SliceJob(
+            o.getLong("id"),
+            o.getString("modelPath"),
+            o.getString("gcodePath"),
+            o.optString("displayName"),
+            o.optString("profilePath"),
+        )
     }
 
     fun encode(result: JobResult): String {
@@ -88,6 +102,48 @@ object JobJson {
             },
         )
     }
+
+    fun encode(request: ProfileRequest): String = JSONObject()
+        .put("id", request.id)
+        .put("sourcePath", request.sourcePath)
+        .put("targetPath", request.targetPath)
+        .toString()
+
+    fun decodeProfileRequest(json: String): ProfileRequest {
+        val o = JSONObject(json)
+        return ProfileRequest(o.getLong("id"), o.getString("sourcePath"), o.getString("targetPath"))
+    }
+
+    /** A profile import's outcome, in the bridge's JSON shape (EngineJson reads it) plus the request id. */
+    fun encodeProfileResult(requestId: Long, p: ProfileOutcome): String = JSONObject()
+        .put("requestId", requestId)
+        .put("ok", p.ok)
+        .put("error", p.error)
+        .put("substitutedKeys", JSONArray(p.substitutedKeys))
+        .put("unknownKeys", JSONArray(p.unknownKeys))
+        .put(
+            "info",
+            JSONObject()
+                .put("printerName", p.info.printerName)
+                .put("filamentName", p.info.filamentName)
+                .put("processName", p.info.processName)
+                .put("source", p.info.source)
+                .put("printerKeys", p.info.printerKeys)
+                .put("filamentKeys", p.info.filamentKeys)
+                .put("processKeys", p.info.processKeys),
+        )
+        .put(
+            "problems",
+            JSONArray().apply {
+                p.problems.forEach {
+                    put(JSONObject().put("severity", it.severity.name.lowercase()).put("text", it.text).put("optionKey", it.optionKey))
+                }
+            },
+        )
+        .toString()
+
+    fun decodeProfileResult(json: String): Pair<Long, ProfileOutcome> =
+        JSONObject(json).getLong("requestId") to EngineJson.profileOutcome(json)
 
     // org.json refuses NaN and infinities.
     private fun finite(v: Double): Any = if (v.isFinite()) v else JSONObject.NULL

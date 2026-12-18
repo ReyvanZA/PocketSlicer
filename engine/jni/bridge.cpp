@@ -190,15 +190,29 @@ std::string to_json(const LoadResult &r)
            ",\"hasEmbeddedProfile\":" + bool_json(r.has_embedded_profile) + ",\"notices\":" + to_json(r.notices) + "}";
 }
 
+std::string to_json(const std::vector<std::string> &strings)
+{
+    std::string out = "[";
+    for (size_t i = 0; i < strings.size(); ++i) {
+        if (i) out += ',';
+        out += json_string(strings[i]);
+    }
+    return out + "]";
+}
+
+std::string to_json(const ProfileInfo &i)
+{
+    return "{\"printerName\":" + json_string(i.printer_name) + ",\"filamentName\":" + json_string(i.filament_name) +
+           ",\"processName\":" + json_string(i.process_name) + ",\"source\":" + json_string(i.source) +
+           ",\"printerKeys\":" + std::to_string(i.printer_keys) + ",\"filamentKeys\":" + std::to_string(i.filament_keys) +
+           ",\"processKeys\":" + std::to_string(i.process_keys) + "}";
+}
+
 std::string to_json(const ProfileResult &r)
 {
-    std::string keys = "[";
-    for (size_t i = 0; i < r.substituted_keys.size(); ++i) {
-        if (i) keys += ',';
-        keys += json_string(r.substituted_keys[i]);
-    }
-    keys += "]";
-    return "{\"ok\":" + bool_json(r.ok) + ",\"error\":" + json_string(r.error) + ",\"substitutedKeys\":" + keys + "}";
+    return "{\"ok\":" + bool_json(r.ok) + ",\"error\":" + json_string(r.error) +
+           ",\"substitutedKeys\":" + to_json(r.substituted_keys) + ",\"unknownKeys\":" + to_json(r.unknown_keys) +
+           ",\"info\":" + to_json(r.info) + ",\"problems\":" + to_json(r.problems) + "}";
 }
 
 std::string to_json(const SliceResult &r)

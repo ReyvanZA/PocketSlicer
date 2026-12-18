@@ -12,6 +12,7 @@ import android.os.Message
 import android.os.Messenger
 import android.os.RemoteException
 import androidx.core.content.ContextCompat
+import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.Progress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -27,13 +28,22 @@ interface SliceClient {
     fun cancel(jobId: Long)
 }
 
+/** Profile imports, which need the engine to read OrcaSlicer's files. */
+interface ProfileImporter {
+    /**
+     * Reads the OrcaSlicer project 3MF or G-code at [sourcePath] ("" = the
+     * built-in profile) and stores its settings at [targetPath].
+     */
+    suspend fun importProfile(sourcePath: String, targetPath: String): ProfileOutcome
+}
+
 /**
  * The app-process side of SliceService. Binds to the service, starts jobs and
  * turns the engine process dying into an [JobResult.Status.ENGINE_CRASHED]
  * result, so a native crash shows as an error instead of closing the app.
  * Main thread only.
  */
-class EngineClient(context: Context) : SliceClient {
+class EngineClient(context: Context) : SliceClient, ProfileImporter {
 
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
@@ -49,6 +59,8 @@ class EngineClient(context: Context) : SliceClient {
     }
     private var pending: Pending? = null
     private var pidRequest: CompletableDeferred<Int>? = null
+    private val profileRequests = mutableMapOf<Long, CompletableDeferred<ProfileOutcome>>()
+    private var nextRequestId = 1L
     /** A cancel asked for before the service was connected; sent once it is. */
     private var cancelOnConnect: Long? = null
 
@@ -111,6 +123,34 @@ class EngineClient(context: Context) : SliceClient {
             throw e
         } finally {
             if (pending === p) pending = null
+        }
+    }
+
+    override suspend fun importProfile(sourcePath: String, targetPath: String): ProfileOutcome {
+        val request = ProfileRequest(nextRequestId++, sourcePath, targetPath)
+        val answer = CompletableDeferred<ProfileOutcome>()
+        profileRequests[request.id] = answer
+        try {
+            val m = try {
+                ensureConnected()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return ProfileOutcome(false, "Could not start the slicing engine: ${e.message}")
+            }
+            try {
+                m.send(
+                    Message.obtain(null, SliceProtocol.MSG_IMPORT_PROFILE).apply {
+                        replyTo = incoming
+                        data = Bundle().apply { putString(SliceProtocol.KEY_REQUEST, JobJson.encode(request)) }
+                    },
+                )
+            } catch (e: RemoteException) {
+                onEngineDied()
+            }
+            return answer.await()
+        } finally {
+            profileRequests.remove(request.id)
         }
     }
 
@@ -192,6 +232,11 @@ class EngineClient(context: Context) : SliceClient {
                 val p = pending ?: return
                 if (result.jobId == p.job.id) p.result.complete(result)
             }
+            SliceProtocol.MSG_PROFILE_RESULT -> {
+                val json = msg.data.getString(SliceProtocol.KEY_RESULT) ?: return
+                val (id, outcome) = runCatching { JobJson.decodeProfileResult(json) }.getOrNull() ?: return
+                profileRequests[id]?.complete(outcome)
+            }
             SliceProtocol.MSG_PID -> {
                 pidRequest?.complete(msg.arg1)
                 pidRequest = null
@@ -211,6 +256,9 @@ class EngineClient(context: Context) : SliceClient {
                     "The slicing engine stopped unexpectedly. Nothing was saved; you can slice again.",
                 ),
             )
+        }
+        for (request in profileRequests.values) {
+            request.complete(ProfileOutcome(false, "The slicing engine stopped unexpectedly. Please try again."))
         }
         pidRequest?.completeExceptionally(IllegalStateException("The engine process stopped"))
         pidRequest = null

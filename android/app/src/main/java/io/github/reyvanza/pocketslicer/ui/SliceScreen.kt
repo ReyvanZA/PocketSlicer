@@ -17,6 +17,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +32,7 @@ import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import java.io.File
 
-/** The one screen of the Phase 3 skeleton: open, slice, save. */
+/** The main screen: profile, open, slice, save. */
 @Composable
 fun SliceScreen(
     controller: SliceController,
@@ -38,8 +40,11 @@ fun SliceScreen(
     onSlice: () -> Unit,
     onSave: (suggestedName: String) -> Unit,
     onShare: (File) -> Unit,
+    profiles: ProfilesController,
+    onProfiles: () -> Unit,
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
+    val profileState by profiles.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -48,17 +53,25 @@ fun SliceScreen(
         }
     }
 
-    MaterialTheme {
+    run {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
             Column(
                 Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-                Text(stringResource(R.string.profile_label), style = MaterialTheme.typography.bodyMedium)
-
                 val phase = state.phase
                 val busy = phase is Phase.Importing || phase is Phase.Slicing
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.profile_label, profileState.active.name),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f).testTag("activeProfile"),
+                    )
+                    TextButton(onClick = onProfiles, enabled = !busy, modifier = Modifier.testTag("profiles")) {
+                        Text(stringResource(R.string.change))
+                    }
+                }
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         val model = state.model

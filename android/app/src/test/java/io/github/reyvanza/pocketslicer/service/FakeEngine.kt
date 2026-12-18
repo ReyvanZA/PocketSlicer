@@ -4,6 +4,7 @@ import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.LoadOutcome
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.Progress
+import io.github.reyvanza.pocketslicer.engine.SaveOutcome
 import io.github.reyvanza.pocketslicer.engine.SliceOutcome
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import io.github.reyvanza.pocketslicer.engine.SlicingEngine
@@ -32,7 +33,15 @@ class FakeEngine : SlicingEngine {
     @Volatile private var cancelLatch = CountDownLatch(1)
     val sliceStarted = CountDownLatch(1)
 
+    var save = SaveOutcome(true, "")
+    val profilesSaved = mutableListOf<String>()
+
     override fun loadProfile(path: String): ProfileOutcome { profilesLoaded += path; return profile }
+    override fun saveProfile(path: String): SaveOutcome {
+        profilesSaved += path
+        if (save.ok) File(path).writeText("layer_height = 0.2\n")
+        return save
+    }
     override fun loadModel(path: String) = load
     override fun validate() = validation
 

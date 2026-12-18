@@ -48,6 +48,8 @@ class SliceController(
     private val client: SliceClient,
     private val gcodeDir: File,
     private val io: CoroutineDispatcher,
+    /** Settings file of the profile to slice with ("" = built-in). */
+    private val profilePath: () -> String = { "" },
 ) {
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -83,7 +85,7 @@ class SliceController(
         if (busy) return
         val name = ModelFiles.gcodeName(model.displayName)
         val gcode = File(gcodeDir, name)
-        val job = SliceJob(nextJobId++, model.file.path, gcode.path, model.displayName)
+        val job = SliceJob(nextJobId++, model.file.path, gcode.path, model.displayName, profilePath())
         _state.update { it.copy(phase = Phase.Slicing(0, ""), message = null) }
         running = job
         scope.launch {

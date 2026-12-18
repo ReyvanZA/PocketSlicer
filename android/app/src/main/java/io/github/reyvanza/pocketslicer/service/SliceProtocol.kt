@@ -20,6 +20,11 @@ object SliceProtocol {
     const val MSG_DEBUG_CRASH = 4
     /** Replies MSG_PID with arg1 = the engine process id (on-phone memory test). */
     const val MSG_GET_PID = 5
+    /**
+     * Imports a profile. data: KEY_REQUEST (ProfileRequest JSON). Replies
+     * MSG_PROFILE_RESULT to replyTo. Runs on the slice worker, after any slice.
+     */
+    const val MSG_IMPORT_PROFILE = 10
 
     // Service to client
     /** data: KEY_JOB_ID, KEY_PERCENT, KEY_STAGE. */
@@ -27,9 +32,12 @@ object SliceProtocol {
     /** data: KEY_RESULT (JobJson). */
     const val MSG_RESULT = 102
     const val MSG_PID = 103
+    /** data: KEY_RESULT (ProfileRequest id and ProfileOutcome JSON). */
+    const val MSG_PROFILE_RESULT = 110
 
     const val KEY_JOB_ID = "jobId"
     const val KEY_PERCENT = "percent"
     const val KEY_STAGE = "stage"
     const val KEY_RESULT = "result"
+    const val KEY_REQUEST = "request"
 }

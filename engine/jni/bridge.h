@@ -29,13 +29,18 @@ std::string json_string(const std::string &text);
 
 // The JSON documents the app parses (app/.../engine/EngineJson.kt).
 //   LoadResult:    {"ok":bool,"error":str,"hasEmbeddedProfile":bool,"notices":[Message]}
-//   ProfileResult: {"ok":bool,"error":str,"substitutedKeys":[str]}
+//   ProfileResult: {"ok":bool,"error":str,"substitutedKeys":[str],"unknownKeys":[str],
+//                   "info":ProfileInfo,"problems":[Message]}
+//   ProfileInfo:   {"printerName":str,"filamentName":str,"processName":str,"source":str,
+//                   "printerKeys":int,"filamentKeys":int,"processKeys":int}
 //   SliceResult:   {"ok":bool,"canceled":bool,"error":str,"warnings":[Message],
 //                   "printTimeS":num,"filamentMm":num,"filamentG":num,"layerCount":int}
 //   Message:       {"severity":"info"|"warning"|"error","text":str,"optionKey":str}
 // A number that is not finite is written as null.
 std::string to_json(const LoadResult &result);
 std::string to_json(const ProfileResult &result);
+std::string to_json(const ProfileInfo &info);
+std::string to_json(const std::vector<std::string> &strings);
 std::string to_json(const SliceResult &result);
 std::string to_json(const std::vector<Message> &messages);
 

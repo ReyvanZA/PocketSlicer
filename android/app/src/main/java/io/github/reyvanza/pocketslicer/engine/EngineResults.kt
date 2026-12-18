@@ -18,11 +18,30 @@ data class LoadOutcome(
     val notices: List<EngineMessage> = emptyList(),
 )
 
+/** What a profile file holds, split into OrcaSlicer's printer, filament and process parts. */
+data class ProfileInfo(
+    val printerName: String = "",
+    val filamentName: String = "",
+    val processName: String = "",
+    /** Program that wrote the file, e.g. "OrcaSlicer 2.5.3"; may be empty. */
+    val source: String = "",
+    val printerKeys: Int = 0,
+    val filamentKeys: Int = 0,
+    val processKeys: Int = 0,
+)
+
 data class ProfileOutcome(
     val ok: Boolean,
     val error: String,
     val substitutedKeys: List<String> = emptyList(),
+    /** Settings this engine version does not have; skipped. */
+    val unknownKeys: List<String> = emptyList(),
+    val info: ProfileInfo = ProfileInfo(),
+    /** OrcaSlicer's config validation of the settings. */
+    val problems: List<EngineMessage> = emptyList(),
 )
+
+data class SaveOutcome(val ok: Boolean, val error: String)
 
 data class SliceStats(
     val printTimeS: Double,
@@ -58,12 +77,32 @@ object EngineJson {
 
     fun profileOutcome(json: String): ProfileOutcome {
         val o = JSONObject(json)
-        val keys = o.optJSONArray("substitutedKeys")
         return ProfileOutcome(
             ok = o.optBoolean("ok", false),
             error = o.optString("error", ""),
-            substitutedKeys = if (keys == null) emptyList() else List(keys.length()) { keys.optString(it) },
+            substitutedKeys = strings(o.optJSONArray("substitutedKeys")),
+            unknownKeys = strings(o.optJSONArray("unknownKeys")),
+            info = profileInfo(o.optJSONObject("info")),
+            problems = messages(o.optJSONArray("problems")),
         )
+    }
+
+    fun profileInfo(o: JSONObject?): ProfileInfo {
+        if (o == null) return ProfileInfo()
+        return ProfileInfo(
+            printerName = o.optString("printerName", ""),
+            filamentName = o.optString("filamentName", ""),
+            processName = o.optString("processName", ""),
+            source = o.optString("source", ""),
+            printerKeys = o.optInt("printerKeys", 0),
+            filamentKeys = o.optInt("filamentKeys", 0),
+            processKeys = o.optInt("processKeys", 0),
+        )
+    }
+
+    fun saveOutcome(json: String): SaveOutcome {
+        val o = JSONObject(json)
+        return SaveOutcome(o.optBoolean("ok", false), o.optString("error", ""))
     }
 
     /** Validation messages; a failed call becomes one error message. */
@@ -96,6 +135,9 @@ object EngineJson {
         val o = JSONObject(json)
         return Progress(o.optInt("percent", -1), o.optString("stage", ""))
     }
+
+    private fun strings(array: JSONArray?): List<String> =
+        if (array == null) emptyList() else List(array.length()) { array.optString(it) }
 
     private fun number(o: JSONObject, key: String): Double =
         if (o.isNull(key)) Double.NaN else o.optDouble(key, Double.NaN)

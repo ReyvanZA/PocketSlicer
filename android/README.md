@@ -1,8 +1,8 @@
 # PocketSlicer Android app
 
-Kotlin and Jetpack Compose. Phase 3 is the end-to-end skeleton: open an STL or 3MF, slice it with
-the one built-in profile (Rey's Ender 3 Pro desktop project, `test-corpus/orca/ender3pro_profile.3mf`),
-save or share the G-code.
+Kotlin and Jetpack Compose. Open an STL or 3MF, slice it with a profile, save or share the G-code.
+The built-in profile is Rey's Ender 3 Pro desktop project (`test-corpus/orca/ender3pro_profile.3mf`);
+more are imported from OrcaSlicer desktop files (Phase 4).
 
 ## How it fits together
 
@@ -10,10 +10,16 @@ save or share the G-code.
 | --- | --- | --- |
 | Screen | `ui/MainActivity.kt`, `ui/SliceScreen.kt` | File picker, "Open with", share sheet in; save dialog and share sheet out |
 | Flow | `ui/SliceController.kt` | Import, slice, cancel, save. No Android types, so JVM-tested |
-| Engine client | `service/EngineClient.kt` | Binds to the engine process, starts jobs, turns its death into an error |
+| Profiles | `profile/ProfileStore.kt`, `ui/ProfilesController.kt`, `ui/ProfilesScreen.kt` | Import from an OrcaSlicer project 3MF or G-code, choose, rename, duplicate, delete |
+| Engine client | `service/EngineClient.kt` | Binds to the engine process, starts jobs and profile imports, turns its death into an error |
 | Engine process | `service/SliceService.kt` | Foreground service in the `:engine` process, with a progress notification and Cancel |
-| Jobs | `service/SliceJobRunner.kt` | Loads the profile once, then model, validation, slice; polls progress; cancel |
+| Jobs | `service/SliceJobRunner.kt` | Loads the job's profile (kept while unchanged), then model, validation, slice; polls progress; cancel; profile imports |
 | JNI | `engine/NativeEngine.kt` and `engine/jni/` | Strings in, JSON out; logic in `engine/jni/bridge.cpp` |
+
+A profile import copies the picked file to `cache/profile-import/`; the engine reads it, lists the
+settings it does not know (skipped) and OrcaSlicer's validation problems, and writes the settings as
+an OrcaSlicer `.ini` to `files/profiles/<id>.ini`, which `profiles.json` describes. A slice job names
+that `.ini` (or nothing, for the built-in profile).
 
 Only file paths cross between the two processes, never meshes: the model is copied into the app's
 cache (`cache/import/`), the engine writes G-code to `cache/gcode/`, and both processes share the

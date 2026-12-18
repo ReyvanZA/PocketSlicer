@@ -7,6 +7,9 @@ package io.github.reyvanza.pocketslicer.engine
  */
 interface SlicingEngine : AutoCloseable {
     fun loadProfile(path: String): ProfileOutcome
+
+    /** Writes the loaded profile, without changes, as an .ini that [loadProfile] reads back. */
+    fun saveProfile(path: String): SaveOutcome
     fun loadModel(path: String): LoadOutcome
     fun validate(): List<EngineMessage>
 

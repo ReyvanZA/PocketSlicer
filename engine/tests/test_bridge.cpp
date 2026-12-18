@@ -61,7 +61,21 @@ TEST_CASE("LoadResult and ProfileResult as JSON", "[bridge]")
     ProfileResult profile;
     profile.error            = "bad";
     profile.substituted_keys = {"a", "b\"c"};
-    CHECK(to_json(profile) == "{\"ok\":false,\"error\":\"bad\",\"substitutedKeys\":[\"a\",\"b\\\"c\"]}");
+    profile.unknown_keys     = {"future_key"};
+    profile.info.printer_name  = "Ender-3 Pro 0.6 nozzle";
+    profile.info.filament_name = "PLA";
+    profile.info.process_name  = "PLA 0.20mm 0.6";
+    profile.info.source        = "OrcaSlicer 2.5.3";
+    profile.info.printer_keys  = 1;
+    profile.info.filament_keys = 2;
+    profile.info.process_keys  = 3;
+    profile.problems.push_back({Severity::Error, "too thin", "wall_loops"});
+    CHECK(to_json(profile) ==
+          "{\"ok\":false,\"error\":\"bad\",\"substitutedKeys\":[\"a\",\"b\\\"c\"],\"unknownKeys\":[\"future_key\"],"
+          "\"info\":{\"printerName\":\"Ender-3 Pro 0.6 nozzle\",\"filamentName\":\"PLA\",\"processName\":\"PLA 0.20mm 0.6\","
+          "\"source\":\"OrcaSlicer 2.5.3\",\"printerKeys\":1,\"filamentKeys\":2,\"processKeys\":3},"
+          "\"problems\":[{\"severity\":\"error\",\"text\":\"too thin\",\"optionKey\":\"wall_loops\"}]}");
+    CHECK(to_json(std::vector<std::string>{}) == "[]");
 }
 
 TEST_CASE("SliceResult as JSON, with non-finite numbers as null", "[bridge]")

@@ -12,6 +12,8 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
 
     override fun loadProfile(path: String) = EngineJson.profileOutcome(nativeLoadProfile(live(), path))
 
+    override fun saveProfile(path: String) = EngineJson.saveOutcome(nativeSaveProfile(live(), path))
+
     override fun loadModel(path: String) = EngineJson.loadOutcome(nativeLoadModel(live(), path))
 
     override fun validate() = EngineJson.validation(nativeValidate(live()))
@@ -68,6 +70,7 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
         @JvmStatic external fun nativeCreate(): Long
         @JvmStatic external fun nativeDestroy(handle: Long)
         @JvmStatic external fun nativeLoadProfile(handle: Long, path: String): String
+        @JvmStatic external fun nativeSaveProfile(handle: Long, path: String): String
         @JvmStatic external fun nativeLoadModel(handle: Long, path: String): String
         @JvmStatic external fun nativeValidate(handle: Long): String
         @JvmStatic external fun nativeSlice(handle: Long, gcodePath: String): String

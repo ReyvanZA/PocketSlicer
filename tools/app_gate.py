@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 3 gate: install the app on a phone over adb and run its on-phone tests.
+"""App gate: install the app on a phone over adb and run its on-phone tests.
 
 Usage:
     python3 tools/app_gate.py --apk app-debug.apk --test-apk app-debug-androidTest.apk
@@ -12,7 +12,9 @@ instrumentation tests in android/app/src/androidTest:
   process; its memory must stay flat and LeakCanary must find no leaks;
 - EngineCrashTest: a crash of the engine process is reported as an error and
   the next slice works;
-- OpenWithTest: "Open with" and the share sheet hand a model to the app.
+- OpenWithTest: "Open with" and the share sheet hand a model to the app;
+- ProfileImportTest: Rey's OrcaSlicer project and G-code import as profiles
+  through the engine process and slice with them.
 
 Prints each test's result and the memory readings the cycle test logs. Both
 APKs are uninstalled afterwards unless --keep-installed (the app itself is

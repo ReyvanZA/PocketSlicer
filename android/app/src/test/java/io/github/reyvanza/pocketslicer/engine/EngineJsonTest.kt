@@ -64,4 +64,25 @@ class EngineJsonTest {
         val r = EngineJson.profileOutcome("""{"ok":false,"error":"bad","substitutedKeys":["a","b\"c"]}""")
         assertEquals(listOf("a", "b\"c"), r.substitutedKeys)
     }
+
+    @Test
+    fun profileInfoUnknownKeysAndProblems() {
+        val r = EngineJson.profileOutcome(
+            """{"ok":true,"error":"","substitutedKeys":[],"unknownKeys":["future_key"],
+            "info":{"printerName":"Ender-3 Pro 0.6 nozzle","filamentName":"PLA","processName":"PLA 0.20mm 0.6",
+            "source":"OrcaSlicer 2.5.3","printerKeys":120,"filamentKeys":90,"processKeys":300},
+            "problems":[{"severity":"error","text":"too thin","optionKey":"wall_loops"}]}""",
+        )
+        assertEquals(listOf("future_key"), r.unknownKeys)
+        assertEquals(ProfileInfo("Ender-3 Pro 0.6 nozzle", "PLA", "PLA 0.20mm 0.6", "OrcaSlicer 2.5.3", 120, 90, 300), r.info)
+        assertEquals(listOf(EngineMessage(EngineMessage.Severity.ERROR, "too thin", "wall_loops")), r.problems)
+        // A failure built from an exception has none of them.
+        assertEquals(ProfileInfo(), EngineJson.profileOutcome("""{"ok":false,"error":"x"}""").info)
+    }
+
+    @Test
+    fun saveOutcome() {
+        assertEquals(SaveOutcome(true, ""), EngineJson.saveOutcome("""{"ok":true,"error":""}"""))
+        assertEquals(SaveOutcome(false, "No profile loaded"), EngineJson.saveOutcome("""{"ok":false,"error":"No profile loaded"}"""))
+    }
 }

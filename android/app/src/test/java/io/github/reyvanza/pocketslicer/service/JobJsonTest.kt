@@ -1,6 +1,8 @@
 package io.github.reyvanza.pocketslicer.service
 
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.engine.ProfileInfo
+import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -11,6 +13,30 @@ class JobJsonTest {
     fun jobRoundTrip() {
         val job = SliceJob(42L, "/data/cache/import/model.stl", "/data/cache/gcode/cube \"1\".gcode", "cube \"1\".stl")
         assertEquals(job, JobJson.decodeJob(JobJson.encode(job)))
+        val withProfile = job.copy(profilePath = "/data/files/profiles/abc.ini")
+        assertEquals(withProfile, JobJson.decodeJob(JobJson.encode(withProfile)))
+    }
+
+    @Test
+    fun jobFromAnOlderAppUsesTheBuiltInProfile() {
+        val json = """{"id":1,"modelPath":"/m.stl","gcodePath":"/o.gcode","displayName":"m.stl"}"""
+        assertEquals("", JobJson.decodeJob(json).profilePath)
+    }
+
+    @Test
+    fun profileRequestAndResultRoundTrip() {
+        val request = ProfileRequest(3L, "/cache/profile-import/source.3mf", "/files/profiles/x.ini")
+        assertEquals(request, JobJson.decodeProfileRequest(JobJson.encode(request)))
+
+        val outcome = ProfileOutcome(
+            ok = true,
+            error = "",
+            substitutedKeys = listOf("a"),
+            unknownKeys = listOf("future \"key\""),
+            info = ProfileInfo("Ender", "PLA", "0.2mm", "OrcaSlicer 2.5.3", 10, 20, 30),
+            problems = listOf(EngineMessage(EngineMessage.Severity.ERROR, "bad", "nozzle_diameter")),
+        )
+        assertEquals(3L to outcome, JobJson.decodeProfileResult(JobJson.encodeProfileResult(3L, outcome)))
     }
 
     @Test

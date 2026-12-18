@@ -23,6 +23,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import io.github.reyvanza.pocketslicer.BuildConfig
 import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.engine.NativeEngine
+import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.Progress
 import io.github.reyvanza.pocketslicer.ui.MainActivity
 import java.io.File
@@ -71,7 +72,7 @@ class SliceService : Service() {
                 NativeEngine.setDirectories(assets.resourcesDir.path, scratch.path)
                 NativeEngine.create()
             },
-            profilePath = { assets.profile.path },
+            builtInProfilePath = { assets.profile.path },
         )
     }
 
@@ -140,6 +141,23 @@ class SliceService : Service() {
             // The cancel can overtake its job's start intent; the runner keeps it
             // for that job, so it is passed on even before the job is current.
             SliceProtocol.MSG_CANCEL -> runner.cancel(msg.data.getLong(SliceProtocol.KEY_JOB_ID, -1))
+            SliceProtocol.MSG_IMPORT_PROFILE -> msg.replyTo?.let { reply ->
+                val json = msg.data.getString(SliceProtocol.KEY_REQUEST) ?: return@let
+                val request = runCatching { JobJson.decodeProfileRequest(json) }.getOrNull() ?: return@let
+                if (worker.isShutdown) return@let
+                worker.execute {
+                    val outcome = try {
+                        runner.importProfile(request.sourcePath, request.targetPath)
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "Profile import failed", t)
+                        ProfileOutcome(false, t.message ?: t.javaClass.simpleName)
+                    }
+                    val result = Message.obtain(null, SliceProtocol.MSG_PROFILE_RESULT).apply {
+                        data = Bundle().apply { putString(SliceProtocol.KEY_RESULT, JobJson.encodeProfileResult(request.id, outcome)) }
+                    }
+                    main.post { trySend(reply, result) }
+                }
+            }
             SliceProtocol.MSG_GET_PID -> msg.replyTo?.let { reply ->
                 trySend(reply, Message.obtain(null, SliceProtocol.MSG_PID, Process.myPid(), 0))
             }

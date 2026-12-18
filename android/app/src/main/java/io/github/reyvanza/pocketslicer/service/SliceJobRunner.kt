@@ -1,26 +1,30 @@
 package io.github.reyvanza.pocketslicer.service
 
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.Progress
 import io.github.reyvanza.pocketslicer.engine.SlicingEngine
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Runs slice jobs on one engine, in the engine process. [run] is called from a
- * single worker thread; [cancel] from any thread, also before its job's [run]
- * has begun.
+ * Runs slice jobs and profile imports on one engine, in the engine process.
+ * [run] and [importProfile] are called from a single worker thread; [cancel]
+ * from any thread, also before its job's [run] has begun.
  *
- * The engine is created and the built-in profile loaded on the first job, then
- * kept for later jobs, so a slice after the first one starts at once.
+ * The engine is created on the first request and kept, and so is the last
+ * profile loaded: a job with the same, unchanged profile file starts at once.
  */
 class SliceJobRunner(
     private val createEngine: () -> SlicingEngine,
-    private val profilePath: () -> String,
+    /** The built-in profile, used by jobs whose profilePath is empty. */
+    private val builtInProfilePath: () -> String,
     private val pollIntervalMs: Long = 200,
 ) : AutoCloseable {
 
     private var engine: SlicingEngine? = null
+    /** The profile the engine holds: path, modification time and size, or null. */
+    private var loadedProfile: String? = null
     /** Id of the job to cancel. Ids are unique, so an old request never stops a new job. */
     private val canceledJobId = AtomicLong(NO_JOB)
 
@@ -38,9 +42,13 @@ class SliceJobRunner(
         File(job.gcodePath).apply { delete(); parentFile?.mkdirs() }
 
         val e = try {
-            engine ?: createWithProfile().also { engine = it }
+            engine()
         } catch (t: Exception) {
             return failed("Could not start the slicing engine: ${t.message}")
+        }
+        val profile = loadProfile(e, job.profilePath)
+        if (profile != null && !profile.ok) {
+            return failed("Could not read the profile: ${profile.error.ifEmpty { "unknown error" }}")
         }
         if (cancelRequested()) return canceled()
 
@@ -85,19 +93,43 @@ class SliceJobRunner(
         const val NO_JOB = Long.MIN_VALUE
     }
 
-    private fun createWithProfile(): SlicingEngine {
-        val e = createEngine()
-        val profile = try {
-            e.loadProfile(profilePath())
+    /**
+     * Reads a profile from an OrcaSlicer project 3MF or G-code ([source]; "" for
+     * the built-in one) and stores it at [target] as an .ini that jobs can name.
+     * Nothing is left at [target] unless the result is ok.
+     */
+    fun importProfile(source: String, target: String): ProfileOutcome {
+        val e = try {
+            engine()
         } catch (t: Exception) {
-            e.close()
-            throw t
+            return ProfileOutcome(false, "Could not start the slicing engine: ${t.message}")
         }
-        if (!profile.ok) {
-            e.close()
-            throw IllegalStateException("the built-in profile did not load: ${profile.error}")
+        val outcome = loadProfile(e, source, force = true) ?: error("unreachable: a forced load always reports")
+        if (!outcome.ok) return outcome
+        File(target).parentFile?.mkdirs()
+        val saved = e.saveProfile(target)
+        if (!saved.ok) {
+            File(target).delete()
+            return outcome.copy(ok = false, error = "Could not store the profile: ${saved.error}")
         }
-        return e
+        return outcome
+    }
+
+    private fun engine(): SlicingEngine = engine ?: createEngine().also { engine = it }
+
+    /**
+     * Loads [path] ("" = built-in) unless the engine already holds that file
+     * unchanged. Returns null when nothing had to be loaded.
+     */
+    private fun loadProfile(e: SlicingEngine, path: String, force: Boolean = false): ProfileOutcome? {
+        val resolved = path.ifEmpty { builtInProfilePath() }
+        val f = File(resolved)
+        val key = "$resolved|${f.lastModified()}|${f.length()}"
+        if (!force && key == loadedProfile) return null
+        loadedProfile = null
+        val outcome = e.loadProfile(resolved)
+        if (outcome.ok) loadedProfile = key
+        return outcome
     }
 
     /**
