@@ -93,6 +93,9 @@ JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngi
                                                                                                   jstring path)
 {
     const std::string p = from_java(env, path);
+    // A new job starts with a model load: clear the last job's progress now, so
+    // a progress poll before nativeSlice() starts does not show the old 100%.
+    session_of(handle)->progress.reset();
     return to_java(env, bridge::guarded([&] { return bridge::to_json(session_of(handle)->engine.load_model(p)); }));
 }
 
