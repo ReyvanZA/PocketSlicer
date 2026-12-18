@@ -1,0 +1,67 @@
+package io.github.reyvanza.pocketslicer.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+// The JSON strings here are what engine/tests/test_bridge.cpp checks the native side writes.
+class EngineJsonTest {
+    @Test
+    fun loadOutcomeWithNotices() {
+        val r = EngineJson.loadOutcome(
+            """{"ok":true,"error":"","hasEmbeddedProfile":true,"notices":[{"severity":"warning","text":"Modifier ignored","optionKey":"brim_width"}]}""",
+        )
+        assertTrue(r.ok)
+        assertEquals(listOf(EngineMessage(EngineMessage.Severity.WARNING, "Modifier ignored", "brim_width")), r.notices)
+    }
+
+    @Test
+    fun guardedErrorParsesAsFailure() {
+        // bridge::guarded() writes only ok and error.
+        val json = """{"ok":false,"error":"Engine error: bad_alloc"}"""
+        assertEquals(LoadOutcome(false, "Engine error: bad_alloc"), EngineJson.loadOutcome(json))
+        assertEquals(ProfileOutcome(false, "Engine error: bad_alloc"), EngineJson.profileOutcome(json))
+        val slice = EngineJson.sliceOutcome(json)
+        assertFalse(slice.ok)
+        assertFalse(slice.canceled)
+        assertNull(slice.stats)
+        assertEquals(listOf(EngineMessage(EngineMessage.Severity.ERROR, "Engine error: bad_alloc")), EngineJson.validation(json))
+    }
+
+    @Test
+    fun sliceOutcomeWithNullNumber() {
+        val r = EngineJson.sliceOutcome(
+            """{"ok":true,"canceled":false,"error":"","warnings":[{"severity":"error","text":"x","optionKey":""},""" +
+                """{"severity":"info","text":"y","optionKey":""}],"printTimeS":1234.5,"filamentMm":0.1,"filamentG":null,"layerCount":100}""",
+        )
+        assertTrue(r.ok)
+        assertEquals(1234.5, r.stats!!.printTimeS, 0.0)
+        assertEquals(0.1, r.stats!!.filamentMm, 0.0)
+        assertTrue(r.stats!!.filamentG.isNaN())
+        assertEquals(100, r.stats!!.layerCount)
+        assertEquals(listOf(EngineMessage.Severity.ERROR, EngineMessage.Severity.INFO), r.warnings.map { it.severity })
+    }
+
+    @Test
+    fun canceledSlice() {
+        val r = EngineJson.sliceOutcome("""{"ok":false,"canceled":true,"error":"Canceled","warnings":[],"printTimeS":0,"filamentMm":0,"filamentG":0,"layerCount":0}""")
+        assertTrue(r.canceled)
+        assertNull(r.stats)
+    }
+
+    @Test
+    fun validationMessagesAndProgress() {
+        val v = EngineJson.validation("""{"ok":true,"messages":[{"severity":"error","text":"Too big","optionKey":"bed"}]}""")
+        assertEquals(listOf(EngineMessage(EngineMessage.Severity.ERROR, "Too big", "bed")), v)
+        assertEquals(Progress(10, "Generating \"skirt\""), EngineJson.progress("""{"percent":10,"stage":"Generating \"skirt\""}"""))
+        assertEquals(Progress(-1, ""), EngineJson.progress("""{"percent":-1,"stage":""}"""))
+    }
+
+    @Test
+    fun profileSubstitutedKeys() {
+        val r = EngineJson.profileOutcome("""{"ok":false,"error":"bad","substitutedKeys":["a","b\"c"]}""")
+        assertEquals(listOf("a", "b\"c"), r.substitutedKeys)
+    }
+}

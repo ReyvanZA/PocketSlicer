@@ -8,3 +8,4 @@ local.properties
 __pycache__/
 *.pyc
 engine/third_party/
+.kotlin/

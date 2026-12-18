@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only finished G-code is shared with other apps (Share button). -->
+<paths>
+    <cache-path name="gcode" path="gcode/" />
+</paths>

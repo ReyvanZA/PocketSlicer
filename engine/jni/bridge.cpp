@@ -1,0 +1,258 @@
+#include "bridge.h"
+
+#include <charconv>
+#include <cmath>
+#include <exception>
+
+namespace pocketslicer::bridge {
+
+namespace {
+
+constexpr char16_t REPLACEMENT = 0xFFFD;
+
+// Number of continuation bytes after a lead byte, or -1 for a byte that cannot start a sequence.
+int continuation_count(unsigned char lead)
+{
+    if (lead < 0x80) return 0;
+    if (lead >= 0xC2 && lead <= 0xDF) return 1; // 0xC0, 0xC1 only make overlong forms
+    if (lead >= 0xE0 && lead <= 0xEF) return 2;
+    if (lead >= 0xF0 && lead <= 0xF4) return 3; // above 0xF4 exceeds U+10FFFF
+    return -1;
+}
+
+void append_utf8(std::string &out, char32_t cp)
+{
+    if (cp < 0x80) {
+        out += char(cp);
+    } else if (cp < 0x800) {
+        out += char(0xC0 | (cp >> 6));
+        out += char(0x80 | (cp & 0x3F));
+    } else if (cp < 0x10000) {
+        out += char(0xE0 | (cp >> 12));
+        out += char(0x80 | ((cp >> 6) & 0x3F));
+        out += char(0x80 | (cp & 0x3F));
+    } else {
+        out += char(0xF0 | (cp >> 18));
+        out += char(0x80 | ((cp >> 12) & 0x3F));
+        out += char(0x80 | ((cp >> 6) & 0x3F));
+        out += char(0x80 | (cp & 0x3F));
+    }
+}
+
+std::string json_number(double value)
+{
+    if (!std::isfinite(value))
+        return "null";
+    // to_chars ignores the C locale, unlike printf, and prints the shortest
+    // text that reads back as the same double.
+    char buf[64];
+    auto [end, ec] = std::to_chars(buf, buf + sizeof(buf), value);
+    if (ec != std::errc())
+        return "null";
+    return std::string(buf, end);
+}
+
+const char *severity_name(Severity s)
+{
+    switch (s) {
+    case Severity::Info: return "info";
+    case Severity::Warning: return "warning";
+    case Severity::Error: return "error";
+    }
+    return "info";
+}
+
+std::string message_json(const Message &m)
+{
+    return std::string("{\"severity\":\"") + severity_name(m.severity) + "\",\"text\":" + json_string(m.text) +
+           ",\"optionKey\":" + json_string(m.option_key) + "}";
+}
+
+std::string bool_json(bool b) { return b ? "true" : "false"; }
+
+} // namespace
+
+std::u16string utf8_to_utf16(const std::string &utf8)
+{
+    std::u16string out;
+    out.reserve(utf8.size());
+    const size_t n = utf8.size();
+    size_t       i = 0;
+    while (i < n) {
+        const unsigned char lead  = static_cast<unsigned char>(utf8[i]);
+        const int           extra = continuation_count(lead);
+        if (extra == 0) {
+            out += char16_t(lead);
+            ++i;
+            continue;
+        }
+        if (extra < 0) {
+            out += REPLACEMENT;
+            ++i;
+            continue;
+        }
+        char32_t cp = lead & (0x3F >> extra);
+        size_t   j  = 1;
+        bool     ok = true;
+        for (; j <= size_t(extra); ++j) {
+            if (i + j >= n) { ok = false; break; }
+            const unsigned char c = static_cast<unsigned char>(utf8[i + j]);
+            if ((c & 0xC0) != 0x80) { ok = false; break; }
+            // The second byte's range rules out overlong forms, surrogates and
+            // values above U+10FFFF (RFC 3629 table).
+            if (j == 1) {
+                if ((lead == 0xE0 && c < 0xA0) || (lead == 0xED && c > 0x9F) || (lead == 0xF0 && c < 0x90) ||
+                    (lead == 0xF4 && c > 0x8F)) {
+                    ok = false;
+                    break;
+                }
+            }
+            cp = (cp << 6) | (c & 0x3F);
+        }
+        if (!ok) {
+            // Replace the maximal valid prefix with one U+FFFD and resume at the
+            // byte that broke it (the Unicode "substitution of maximal subparts").
+            out += REPLACEMENT;
+            i += j;
+            continue;
+        }
+        if (cp >= 0x10000) {
+            cp -= 0x10000;
+            out += char16_t(0xD800 + (cp >> 10));
+            out += char16_t(0xDC00 + (cp & 0x3FF));
+        } else {
+            out += char16_t(cp);
+        }
+        i += size_t(extra) + 1;
+    }
+    return out;
+}
+
+std::string utf16_to_utf8(const std::u16string &utf16)
+{
+    std::string out;
+    out.reserve(utf16.size());
+    for (size_t i = 0; i < utf16.size(); ++i) {
+        const char16_t u = utf16[i];
+        if (u >= 0xD800 && u <= 0xDBFF && i + 1 < utf16.size() && utf16[i + 1] >= 0xDC00 && utf16[i + 1] <= 0xDFFF) {
+            append_utf8(out, 0x10000 + ((char32_t(u) - 0xD800) << 10) + (char32_t(utf16[i + 1]) - 0xDC00));
+            ++i;
+        } else if (u >= 0xD800 && u <= 0xDFFF) {
+            append_utf8(out, REPLACEMENT);
+        } else {
+            append_utf8(out, u);
+        }
+    }
+    return out;
+}
+
+std::string json_string(const std::string &text)
+{
+    static const char hex[] = "0123456789abcdef";
+    std::string       out;
+    out.reserve(text.size() + 2);
+    out += '"';
+    for (const char ch : text) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        switch (c) {
+        case '"': out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\n': out += "\\n"; break;
+        case '\r': out += "\\r"; break;
+        case '\t': out += "\\t"; break;
+        default:
+            if (c < 0x20 || c == 0x7F) {
+                out += "\\u00";
+                out += hex[c >> 4];
+                out += hex[c & 0xF];
+            } else {
+                out += ch;
+            }
+        }
+    }
+    out += '"';
+    return out;
+}
+
+std::string to_json(const std::vector<Message> &messages)
+{
+    std::string out = "[";
+    for (size_t i = 0; i < messages.size(); ++i) {
+        if (i) out += ',';
+        out += message_json(messages[i]);
+    }
+    return out + "]";
+}
+
+std::string to_json(const LoadResult &r)
+{
+    return "{\"ok\":" + bool_json(r.ok) + ",\"error\":" + json_string(r.error) +
+           ",\"hasEmbeddedProfile\":" + bool_json(r.has_embedded_profile) + ",\"notices\":" + to_json(r.notices) + "}";
+}
+
+std::string to_json(const ProfileResult &r)
+{
+    std::string keys = "[";
+    for (size_t i = 0; i < r.substituted_keys.size(); ++i) {
+        if (i) keys += ',';
+        keys += json_string(r.substituted_keys[i]);
+    }
+    keys += "]";
+    return "{\"ok\":" + bool_json(r.ok) + ",\"error\":" + json_string(r.error) + ",\"substitutedKeys\":" + keys + "}";
+}
+
+std::string to_json(const SliceResult &r)
+{
+    return "{\"ok\":" + bool_json(r.ok) + ",\"canceled\":" + bool_json(r.canceled) +
+           ",\"error\":" + json_string(r.error) + ",\"warnings\":" + to_json(r.warnings) +
+           ",\"printTimeS\":" + json_number(r.print_time_s) + ",\"filamentMm\":" + json_number(r.filament_mm) +
+           ",\"filamentG\":" + json_number(r.filament_g) + ",\"layerCount\":" + std::to_string(r.layer_count) + "}";
+}
+
+void ProgressBox::reset()
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_percent = -1;
+    m_stage.clear();
+}
+
+void ProgressBox::set(int percent, const std::string &stage)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (percent < m_percent)
+        return;
+    m_percent = percent;
+    m_stage   = stage;
+}
+
+std::string ProgressBox::json() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return "{\"percent\":" + std::to_string(m_percent) + ",\"stage\":" + json_string(m_stage) + "}";
+}
+
+ProgressFn ProgressBox::callback()
+{
+    return [this](int percent, const std::string &stage) { set(percent, stage); };
+}
+
+std::string guarded(const std::function<std::string()> &call)
+{
+    std::string error;
+    try {
+        return call();
+    } catch (const std::exception &e) {
+        error = std::string("Engine error: ") + e.what();
+    } catch (...) {
+        error = "Engine error: unknown exception";
+    }
+    try {
+        return "{\"ok\":false,\"error\":" + json_string(error) + "}";
+    } catch (...) {
+        // Out of memory while reporting: a fixed text needs no allocation by us
+        // beyond the return value itself.
+        return "{\"ok\":false,\"error\":\"Engine error\"}";
+    }
+}
+
+} // namespace pocketslicer::bridge

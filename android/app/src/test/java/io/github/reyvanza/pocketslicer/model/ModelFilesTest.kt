@@ -1,0 +1,125 @@
+package io.github.reyvanza.pocketslicer.model
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+
+class ModelFilesTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private fun binaryStlHeader(triangles: Int) = ByteArray(84).also {
+        it[80] = (triangles and 0xFF).toByte()
+        it[81] = ((triangles shr 8) and 0xFF).toByte()
+        it[82] = ((triangles shr 16) and 0xFF).toByte()
+        it[83] = ((triangles shr 24) and 0xFF).toByte()
+    }
+
+    private val corpus = File("../../test-corpus/generated")
+
+    @Test
+    fun detectsTheCorpusStls() {
+        for (f in corpus.listFiles { _, n -> n.endsWith(".stl") }!!) {
+            val header = f.readBytes().copyOf(ModelFiles.HEADER_BYTES)
+            assertEquals(f.name, ModelType.STL, ModelFiles.detect(f.name, header, f.length()))
+        }
+    }
+
+    @Test
+    fun detectsTheCorpus3mf() {
+        val f = File("../../test-corpus/orca/ender3pro_profile.3mf")
+        val header = f.readBytes().copyOf(ModelFiles.HEADER_BYTES)
+        assertEquals(ModelType.THREE_MF, ModelFiles.detect(f.name, header, f.length()))
+        // A 3MF shared without a name (or with an unknown extension) is still a zip.
+        assertEquals(ModelType.THREE_MF, ModelFiles.detect(null, header, f.length()))
+        // A zip that says it is something else is refused.
+        assertNull(ModelFiles.detect("photos.zip", header, f.length()))
+    }
+
+    @Test
+    fun binaryStlSizeMustMatchTriangleCount() {
+        val header = binaryStlHeader(12)
+        assertEquals(ModelType.STL, ModelFiles.detect("x.bin", header, 84L + 50 * 12))
+        assertNull(ModelFiles.detect("x.bin", header, 84L + 50 * 12 + 1))
+        // Size unknown: the name decides.
+        assertEquals(ModelType.STL, ModelFiles.detect("x.STL", header, -1))
+        assertNull(ModelFiles.detect("x.bin", header, -1))
+    }
+
+    @Test
+    fun asciiStlAndJunk() {
+        val ascii = "solid cube\n  facet normal 0 0 1\n".toByteArray()
+        assertEquals(ModelType.STL, ModelFiles.detect(null, ascii, ascii.size.toLong()))
+        assertNull(ModelFiles.detect("notes.txt", "hello world".toByteArray(), 11))
+        assertNull(ModelFiles.detect("empty.stl", ByteArray(0), 0))
+    }
+
+    @Test
+    fun baseAndGcodeNames() {
+        assertEquals("bracket", ModelFiles.baseName("bracket.stl"))
+        assertEquals("my.part.v2", ModelFiles.baseName("my.part.v2.3mf"))
+        assertEquals("evil", ModelFiles.baseName("../../evil.stl"))
+        assertEquals("a_b_c", ModelFiles.baseName("a:b*c.stl"))
+        assertEquals("model", ModelFiles.baseName(null))
+        assertEquals("stl", ModelFiles.baseName(".stl"))
+        assertEquals("model", ModelFiles.baseName("..."))
+        assertEquals("hidden", ModelFiles.baseName(".hidden"))
+        assertEquals("tab_", ModelFiles.baseName("tab\t.stl"))
+        assertEquals(100, ModelFiles.baseName("x".repeat(300) + ".stl").length)
+        assertEquals("Würfel 20 mm.gcode", ModelFiles.gcodeName("Würfel 20 mm.STL"))
+    }
+
+    @Test
+    fun copyAtomicallyWritesWholeFile() {
+        val data = ByteArray(200_000) { it.toByte() }
+        val target = File(tmp.root, "import/model.stl")
+        assertEquals(data.size.toLong(), ModelFiles.copyAtomically(ByteArrayInputStream(data), target))
+        assertArrayEquals(data, target.readBytes())
+        assertFalse(File(target.path + ".part").exists())
+    }
+
+    @Test
+    fun failedCopyKeepsTheEarlierFile() {
+        val target = File(tmp.root, "model.stl").apply { writeText("earlier model") }
+        assertThrows(IOException::class.java) {
+            ModelFiles.copyAtomically(ByteArrayInputStream(ByteArray(1000)), target, maxBytes = 999)
+        }
+        assertEquals("earlier model", target.readText())
+    }
+
+    @Test
+    fun copyAtomicallyStopsAtLimitAndLeavesNoFile() {
+        val target = File(tmp.root, "model.stl")
+        assertThrows(IOException::class.java) {
+            ModelFiles.copyAtomically(ByteArrayInputStream(ByteArray(1000)), target, maxBytes = 999)
+        }
+        assertFalse(target.exists())
+        assertFalse(File(target.path + ".part").exists())
+    }
+
+    @Test
+    fun readHeaderCollectsShortReads() {
+        // A stream that returns one byte per read, as some content providers do.
+        val data = ByteArray(200) { it.toByte() }
+        val trickle = object : java.io.InputStream() {
+            var pos = 0
+            override fun read() = if (pos < data.size) data[pos++].toInt() and 0xFF else -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (len == 0) return 0
+                val c = read()
+                if (c < 0) return -1
+                b[off] = c.toByte()
+                return 1
+            }
+        }
+        assertArrayEquals(data.copyOf(ModelFiles.HEADER_BYTES), ModelFiles.readHeader(trickle))
+        assertArrayEquals(byteArrayOf(1, 2), ModelFiles.readHeader(ByteArrayInputStream(byteArrayOf(1, 2))))
+    }
+}

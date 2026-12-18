@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PocketSlicer</string>
+    <string name="credit">Powered by the OrcaSlicer engine</string>
+    <string name="open_model">Open model</string>
+    <string name="slice">Slice</string>
+    <string name="cancel">Cancel</string>
+    <string name="save_gcode">Save G-code</string>
+    <string name="share_gcode">Share G-code</string>
+    <string name="no_model">Open an STL or 3MF file to start.</string>
+    <string name="profile_label">Profile: Ender 3 Pro, PLA 0.20 mm, 0.6 mm nozzle (built in)</string>
+    <string name="notification_channel">Slicing</string>
+    <string name="notification_title">Slicing %1$s</string>
+    <string name="notification_preparing">Preparing</string>
+</resources>

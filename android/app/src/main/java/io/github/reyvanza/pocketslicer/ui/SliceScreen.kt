@@ -1,0 +1,141 @@
+package io.github.reyvanza.pocketslicer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import java.io.File
+
+/** The one screen of the Phase 3 skeleton: open, slice, save. */
+@Composable
+fun SliceScreen(
+    controller: SliceController,
+    onOpen: () -> Unit,
+    onSlice: () -> Unit,
+    onSave: (suggestedName: String) -> Unit,
+    onShare: (File) -> Unit,
+) {
+    val state by controller.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbar.showSnackbar(it)
+            controller.messageShown()
+        }
+    }
+
+    MaterialTheme {
+        Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+            Column(
+                Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.profile_label), style = MaterialTheme.typography.bodyMedium)
+
+                val phase = state.phase
+                val busy = phase is Phase.Importing || phase is Phase.Slicing
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        val model = state.model
+                        if (model == null) {
+                            Text(stringResource(R.string.no_model))
+                        } else {
+                            Text(model.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("modelName"))
+                            Text("${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}")
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onOpen, enabled = !busy) { Text(stringResource(R.string.open_model)) }
+                    Button(onClick = onSlice, enabled = !busy && state.model != null, modifier = Modifier.testTag("slice")) {
+                        Text(stringResource(R.string.slice))
+                    }
+                }
+
+                when (phase) {
+                    Phase.Importing -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    is Phase.Slicing -> {
+                        LinearProgressIndicator(
+                            progress = { phase.percent.coerceIn(0, 100) / 100f },
+                            modifier = Modifier.fillMaxWidth().testTag("progress"),
+                        )
+                        Text(if (phase.canceling) "Canceling…" else "${phase.percent}%  ${phase.stage}")
+                        OutlinedButton(onClick = controller::cancel, enabled = !phase.canceling) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                    }
+                    is Phase.Sliced -> {
+                        Card(Modifier.fillMaxWidth().testTag("result")) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(phase.gcodeName, style = MaterialTheme.typography.titleMedium)
+                                phase.stats?.let { s ->
+                                    Text("Print time: ${Format.duration(s.printTimeS)}")
+                                    Text("Filament: ${Format.filament(s.filamentMm, s.filamentG)}")
+                                    Text("Layers: ${s.layerCount}")
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onSave(phase.gcodeName) }, modifier = Modifier.testTag("save")) {
+                                Text(stringResource(R.string.save_gcode))
+                            }
+                            OutlinedButton(onClick = { onShare(phase.gcode) }) { Text(stringResource(R.string.share_gcode)) }
+                        }
+                        Messages(phase.warnings)
+                    }
+                    is Phase.Failed -> Text(
+                        phase.error,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("error"),
+                    )
+                    Phase.NoModel, Phase.Ready -> Unit
+                }
+                Messages(state.notices)
+
+                Text(
+                    stringResource(R.string.credit),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 24.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Messages(messages: List<EngineMessage>) {
+    for (m in messages) {
+        val color = when (m.severity) {
+            EngineMessage.Severity.ERROR -> MaterialTheme.colorScheme.error
+            EngineMessage.Severity.WARNING -> MaterialTheme.colorScheme.tertiary
+            EngineMessage.Severity.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        Text(m.text, color = color, style = MaterialTheme.typography.bodySmall)
+    }
+}

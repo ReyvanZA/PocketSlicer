@@ -1,0 +1,7 @@
+# Symbols libpocketslicer_jni.so exports: only the JNI entry points.
+{
+  global:
+    Java_io_github_reyvanza_pocketslicer_*;
+  local:
+    *;
+};

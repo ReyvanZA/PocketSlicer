@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Phase 3 gate: install the app on a phone over adb and run its on-phone tests.
+
+Usage:
+    python3 tools/app_gate.py --apk app-debug.apk --test-apk app-debug-androidTest.apk
+        [--adb adb] [--serial ID] [--class NAME] [--keep-installed]
+
+Installs both APKs (the debug app carries LeakCanary) and runs the
+instrumentation tests in android/app/src/androidTest:
+
+- RepeatedSliceTest: 20 import, slice and save cycles through the engine
+  process; its memory must stay flat and LeakCanary must find no leaks;
+- EngineCrashTest: a crash of the engine process is reported as an error and
+  the next slice works;
+- OpenWithTest: "Open with" and the share sheet hand a model to the app.
+
+Prints each test's result and the memory readings the cycle test logs. Both
+APKs are uninstalled afterwards unless --keep-installed (the app itself is
+kept when it was already installed, so Rey's copy survives a run).
+Exit status: 0 all tests pass, 1 a test fails, 2 usage or adb error.
+"""
+import argparse
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from android_gate import Adb, AdbError  # noqa: E402
+
+PACKAGE = "io.github.reyvanza.pocketslicer"
+TEST_PACKAGE = PACKAGE + ".test"
+RUNNER = TEST_PACKAGE + "/androidx.test.runner.AndroidJUnitRunner"
+LOG_TAG = "RepeatedSliceTest"
+
+STATUS_CODE = re.compile(r"^INSTRUMENTATION_STATUS_CODE: (-?\d+)$")
+STATUS_KEY = re.compile(r"^INSTRUMENTATION_STATUS: (\w+)=(.*)$")
+
+
+def parse_instrumentation(output):
+    """Parse `am instrument -r` output.
+
+    Returns (results, ok, summary): results is a list of (test, status, detail)
+    with status "pass", "fail" or "error"; ok is True only when the run
+    finished, every test passed and at least one ran.
+    """
+    results = []
+    current = {}
+    lines = output.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i].rstrip("\r")
+        key = STATUS_KEY.match(line)
+        if key:
+            name, value = key.groups()
+            # A stack trace continues over the following lines, up to the next key.
+            if name == "stack":
+                trace = [value]
+                while i + 1 < len(lines) and not lines[i + 1].startswith("INSTRUMENTATION_"):
+                    i += 1
+                    trace.append(lines[i].rstrip("\r"))
+                value = "\n".join(trace).strip()
+            current[name] = value
+        code = STATUS_CODE.match(line)
+        if code:
+            status = int(code.group(1))
+            test = f"{current.get('class', '?')}#{current.get('test', '?')}"
+            if status == 0:
+                results.append((test, "pass", ""))
+            elif status == -2:
+                results.append((test, "fail", current.get("stack", "")))
+            elif status in (-1, -3, -4):
+                # -1 error, -3 ignored, -4 assumption failure: only an error counts as a failure.
+                if status == -1:
+                    results.append((test, "error", current.get("stack", "")))
+            current = {}
+        i += 1
+    finished = "INSTRUMENTATION_CODE: -1" in output
+    crashed = "INSTRUMENTATION_RESULT: shortMsg=" in output or "Process crashed" in output
+    failed = [r for r in results if r[1] != "pass"]
+    ok = finished and not crashed and bool(results) and not failed
+    summary = f"{len(results) - len(failed)} of {len(results)} tests passed"
+    if crashed:
+        summary += "; the test process crashed"
+    elif not finished:
+        summary += "; the run did not finish"
+    return results, ok, summary
+
+
+def memory_lines(logcat):
+    """The cycle test's memory readings from `logcat -s RepeatedSliceTest`."""
+    return [line.split(f"{LOG_TAG}:", 1)[1].strip() for line in logcat.splitlines() if f"{LOG_TAG}:" in line]
+
+
+def main(argv=None, adb_factory=Adb):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--apk", required=True, type=Path)
+    parser.add_argument("--test-apk", required=True, type=Path)
+    parser.add_argument("--adb", default="adb")
+    parser.add_argument("--serial")
+    parser.add_argument("--class", dest="test_class", help="run one test class, e.g. RepeatedSliceTest")
+    parser.add_argument("--keep-installed", action="store_true")
+    args = parser.parse_args(argv)
+    for apk in (args.apk, args.test_apk):
+        if not apk.is_file():
+            print(f"error: {apk} not found", file=sys.stderr)
+            return 2
+
+    adb = adb_factory(args.adb, args.serial)
+    had_app = True  # never uninstall the app unless we know this run installed it
+    try:
+        listed = adb.shell(f"pm list packages {PACKAGE}").stdout.splitlines()
+        had_app = f"package:{PACKAGE}" in (line.strip() for line in listed)
+        adb.run("install", "-r", "-t", str(args.apk))
+        adb.run("install", "-r", "-t", str(args.test_apk))
+        adb.run("logcat", "-c", check=False)
+        target = ""
+        if args.test_class:
+            name = args.test_class if "." in args.test_class else f"{PACKAGE}.{args.test_class}"
+            target = f"-e class {name} "
+        proc = adb.shell(f"am instrument -w -r {target}{RUNNER}", check=False)
+        logcat = adb.run("logcat", "-d", "-s", f"{LOG_TAG}:I", check=False).stdout
+    except AdbError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    finally:
+        if not args.keep_installed:
+            adb.run("uninstall", TEST_PACKAGE, check=False)
+            if not had_app:
+                adb.run("uninstall", PACKAGE, check=False)
+
+    results, ok, summary = parse_instrumentation(proc.stdout)
+    for test, status, detail in results:
+        print(f"{status.upper():5} {test}")
+        if detail:
+            print("      " + detail.replace("\n", "\n      "))
+    for line in memory_lines(logcat):
+        print(f"      {line}")
+    print(("PASS: " if ok else "FAIL: ") + summary)
+    if not results:
+        print(proc.stdout.strip())
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

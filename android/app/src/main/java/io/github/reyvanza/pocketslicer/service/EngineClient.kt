@@ -1,0 +1,208 @@
+package io.github.reyvanza.pocketslicer.service
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import android.os.RemoteException
+import androidx.core.content.ContextCompat
+import io.github.reyvanza.pocketslicer.engine.Progress
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+
+/** What the screen needs to slice; the real one talks to SliceService. */
+interface SliceClient {
+    /** Runs [job] and returns its result. Cancelling the coroutine cancels the slice. */
+    suspend fun slice(job: SliceJob, onProgress: (Progress) -> Unit): JobResult
+
+    /** Asks the engine to stop [jobId]; [slice] then returns a CANCELED result. */
+    fun cancel(jobId: Long)
+}
+
+/**
+ * The app-process side of SliceService. Binds to the service, starts jobs and
+ * turns the engine process dying into an [JobResult.Status.ENGINE_CRASHED]
+ * result, so a native crash shows as an error instead of closing the app.
+ * Main thread only.
+ */
+class EngineClient(context: Context) : SliceClient {
+
+    private val app = context.applicationContext
+    private val main = Handler(Looper.getMainLooper())
+    private val incoming = Messenger(Handler(Looper.getMainLooper()) { msg -> receive(msg); true })
+
+    private var service: Messenger? = null
+    private var binder: IBinder? = null
+    private var bound = false
+    private var connected: CompletableDeferred<Messenger>? = null
+
+    private class Pending(val job: SliceJob, val onProgress: (Progress) -> Unit) {
+        val result = CompletableDeferred<JobResult>()
+    }
+    private var pending: Pending? = null
+    private var pidRequest: CompletableDeferred<Int>? = null
+
+    private val death = IBinder.DeathRecipient { main.post { onEngineDied() } }
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, b: IBinder) {
+            val m = Messenger(b)
+            try {
+                b.linkToDeath(death, 0)
+                m.send(Message.obtain(null, SliceProtocol.MSG_REGISTER).apply { replyTo = incoming })
+            } catch (e: RemoteException) {
+                onEngineDied()
+                return
+            }
+            binder = b
+            service = m
+            connected?.complete(m)
+            connected = null
+        }
+
+        // Called after the process died; binderDied() has usually reported it already.
+        override fun onServiceDisconnected(name: ComponentName) = onEngineDied()
+
+        override fun onBindingDied(name: ComponentName) {
+            onEngineDied()
+            unbind()
+        }
+    }
+
+    override suspend fun slice(job: SliceJob, onProgress: (Progress) -> Unit): JobResult {
+        check(pending == null) { "A slice is already running" }
+        val p = Pending(job, onProgress)
+        pending = p
+        try {
+            try {
+                ensureConnected()
+                ContextCompat.startForegroundService(
+                    app,
+                    Intent(app, SliceService::class.java)
+                        .setAction(SliceProtocol.ACTION_SLICE)
+                        .putExtra(SliceProtocol.EXTRA_JOB, JobJson.encode(job)),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The engine died while connecting (onEngineDied already filled in
+                // the result), or Android refused to start the service.
+                if (!p.result.isCompleted) {
+                    p.result.complete(JobResult(job.id, JobResult.Status.FAILED, "Could not start the slicing engine: ${e.message}"))
+                }
+            }
+            return p.result.await()
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { sendCancel(job.id) }
+            throw e
+        } finally {
+            if (pending === p) pending = null
+        }
+    }
+
+    /** The engine process id, for the on-phone memory test. */
+    suspend fun enginePid(): Int {
+        val m = ensureConnected()
+        val request = CompletableDeferred<Int>().also { pidRequest = it }
+        m.send(Message.obtain(null, SliceProtocol.MSG_GET_PID).apply { replyTo = incoming })
+        return request.await()
+    }
+
+    /** Debug builds: ends the engine process as a crash would (on-phone tests). */
+    fun crashEngineForTest() {
+        service?.send(Message.obtain(null, SliceProtocol.MSG_DEBUG_CRASH))
+    }
+
+    /** Unbinds; the engine process then exits when Android reclaims it. */
+    fun close() {
+        try {
+            service?.send(Message.obtain(null, SliceProtocol.MSG_UNREGISTER).apply { replyTo = incoming })
+        } catch (_: RemoteException) {
+        }
+        unbind()
+        onEngineDied()
+    }
+
+    private suspend fun ensureConnected(): Messenger {
+        service?.let { return it }
+        val waiting = connected ?: CompletableDeferred<Messenger>().also { connected = it }
+        if (!bound) {
+            bound = app.bindService(Intent(app, SliceService::class.java), connection, Context.BIND_AUTO_CREATE)
+            if (!bound) {
+                app.unbindService(connection)
+                connected = null
+                throw IllegalStateException("Could not start the slicing engine")
+            }
+        }
+        return waiting.await()
+    }
+
+    private fun unbind() {
+        if (bound) {
+            bound = false
+            app.unbindService(connection)
+        }
+    }
+
+    override fun cancel(jobId: Long) = sendCancel(jobId)
+
+    private fun sendCancel(jobId: Long) {
+        try {
+            service?.send(
+                Message.obtain(null, SliceProtocol.MSG_CANCEL).apply {
+                    data = Bundle().apply { putLong(SliceProtocol.KEY_JOB_ID, jobId) }
+                },
+            )
+        } catch (_: RemoteException) {
+        }
+    }
+
+    private fun receive(msg: Message) {
+        when (msg.what) {
+            SliceProtocol.MSG_PROGRESS -> {
+                val p = pending ?: return
+                if (msg.data.getLong(SliceProtocol.KEY_JOB_ID) != p.job.id) return
+                p.onProgress(
+                    Progress(msg.data.getInt(SliceProtocol.KEY_PERCENT), msg.data.getString(SliceProtocol.KEY_STAGE).orEmpty()),
+                )
+            }
+            SliceProtocol.MSG_RESULT -> {
+                val json = msg.data.getString(SliceProtocol.KEY_RESULT) ?: return
+                val result = runCatching { JobJson.decodeResult(json) }.getOrNull() ?: return
+                val p = pending ?: return
+                if (result.jobId == p.job.id) p.result.complete(result)
+            }
+            SliceProtocol.MSG_PID -> {
+                pidRequest?.complete(msg.arg1)
+                pidRequest = null
+            }
+        }
+    }
+
+    private fun onEngineDied() {
+        binder?.let { runCatching { it.unlinkToDeath(death, 0) } }
+        binder = null
+        service = null
+        pending?.let {
+            it.result.complete(
+                JobResult(
+                    it.job.id,
+                    JobResult.Status.ENGINE_CRASHED,
+                    "The slicing engine stopped unexpectedly. Nothing was saved; you can slice again.",
+                ),
+            )
+        }
+        pidRequest?.completeExceptionally(IllegalStateException("The engine process stopped"))
+        pidRequest = null
+        connected?.completeExceptionally(IllegalStateException("The engine process stopped"))
+        connected = null
+    }
+}
