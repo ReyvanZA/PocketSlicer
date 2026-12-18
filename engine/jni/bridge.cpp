@@ -307,7 +307,8 @@ std::string place_model(Engine &engine, int plate, bool center)
         error = "No model loaded";
     else if (!engine.select_plate(plate))
         error = "The model has no plate " + std::to_string(plate + 1);
-    else if (center && !engine.center_on_bed())
+    // An empty plate has nothing to centre; slicing it reports that instead.
+    else if (center && !engine.center_on_bed() && !engine.objects().empty())
         error = "Could not centre the model on the bed";
     return "{\"ok\":" + bool_json(error.empty()) + ",\"error\":" + json_string(error) + "}";
 }

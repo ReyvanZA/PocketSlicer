@@ -384,7 +384,7 @@ std::string count_of(int n, const char *one, const char *many) { return std::to_
 
 void reduce_to_v1_scope(Model &model, std::vector<DynamicPrintConfig> &plate_configs, std::vector<Message> &notices)
 {
-    int                      modifiers = 0, support_volumes = 0, painted_supports = 0, repaired = 0;
+    int                      modifiers = 0, support_volumes = 0, painted_supports = 0, other_paint = 0, repaired = 0;
     bool                     layer_changes = false, multi_colour = false;
     std::vector<std::string> with_settings;
     for (ModelObject *object : model.objects) {
@@ -412,6 +412,14 @@ void reduce_to_v1_scope(Model &model, std::vector<DynamicPrintConfig> &plate_con
             }
             if (volume->is_mm_painted())
                 volume->mmu_segmentation_facets.reset();
+            // Painted seams, fuzzy skin and textures are per-object choices too.
+            if (volume->is_seam_painted() || volume->is_fuzzy_skin_painted() || volume->is_texture_displacement_painted()) {
+                ++other_paint;
+                volume->seam_facets.reset();
+                volume->fuzzy_skin_facets.reset();
+                for (int slot = 0; slot < int(TEXTURE_DISPLACEMENT_MAX_LAYERS); ++slot)
+                    volume->texture_displacement_facet(slot).reset();
+            }
         }
         if (settings)
             with_settings.push_back(object->name);
@@ -442,6 +450,9 @@ void reduce_to_v1_scope(Model &model, std::vector<DynamicPrintConfig> &plate_con
     if (painted_supports > 0)
         notices.push_back(make_message(Severity::Warning, "Painted supports on " + count_of(painted_supports, "part", "parts") +
                                                               " ignored: supports follow the profile's settings"));
+    if (other_paint > 0)
+        notices.push_back(make_message(Severity::Warning, "Painted seams, fuzzy skin and textures on " + count_of(other_paint, "part", "parts") +
+                                                              " ignored" + one_profile));
     if (!with_settings.empty())
         notices.push_back(make_message(Severity::Warning, "Own settings of " + join_names(with_settings) + " ignored" + one_profile));
     if (plates_with_settings > 0)
@@ -585,19 +596,26 @@ struct Engine::Impl
 
     // Whether an instance of `object` has its centre on the selected plate's bed.
     // With one plate, or without a profile (no bed size), every object is on it.
-    bool on_selected_plate(const ModelObject &object) const
+    // The instances of `object` whose centre is on the selected plate's bed
+    // (all of them when there is one plate or no profile to place the plates).
+    std::vector<size_t> instances_on_selected_plate(const ModelObject &object) const
     {
-        if (plates.size() <= 1 || !base_profile())
-            return true;
-        const DynamicPrintConfig config = full_config();
-        BoundingBoxf             bed(config.option<ConfigOptionPoints>("printable_area")->values);
-        const Vec2d              origin = plate_origin(config, selected).head<2>();
-        const BoundingBoxf       area(bed.min + origin, bed.max + origin);
+        std::vector<size_t> out;
+        const bool          all = plates.size() <= 1 || !base_profile();
+        BoundingBoxf        area;
+        if (!all) {
+            const DynamicPrintConfig config = full_config();
+            BoundingBoxf             bed(config.option<ConfigOptionPoints>("printable_area")->values);
+            const Vec2d              origin = plate_origin(config, selected).head<2>();
+            area = BoundingBoxf(bed.min + origin, bed.max + origin);
+        }
         for (size_t i = 0; i < object.instances.size(); ++i)
-            if (area.contains(object.instance_bounding_box(i).center().head<2>()))
-                return true;
-        return false;
+            if (all || area.contains(object.instance_bounding_box(i).center().head<2>()))
+                out.push_back(i);
+        return out;
     }
+
+    bool on_selected_plate(const ModelObject &object) const { return !instances_on_selected_plate(object).empty(); }
 
     // Like the desktop app, an STL, or a 3MF that carries no project settings
     // (e.g. from PrusaSlicer), is centred on the bed; a project keeps its placement.
@@ -758,14 +776,16 @@ std::vector<ObjectInfo> Engine::objects() const
         d.model.update_print_volume_state(d.build_volume(config, d.plate_origin(config, d.selected)));
     }
     for (const ModelObject *object : d.model.objects) {
-        if (!d.on_selected_plate(*object))
+        // Copies of an object can sit on other plates: only this plate's count.
+        const std::vector<size_t> here = d.instances_on_selected_plate(*object);
+        if (here.empty())
             continue;
         ObjectInfo info;
         info.name      = object->name;
-        info.instances = int(object->instances.size());
+        info.instances = int(here.size());
         BoundingBoxf3 box;
-        bool          fits = profile && !object->instances.empty();
-        for (size_t i = 0; i < object->instances.size(); ++i) {
+        bool          fits = profile;
+        for (size_t i : here) {
             box.merge(object->instance_bounding_box(i));
             if (object->instances[i]->print_volume_state != ModelInstancePVS_Inside)
                 fits = false;
@@ -795,19 +815,24 @@ bool Engine::center_on_bed()
     BoundingBoxf             bed(config.option<ConfigOptionPoints>("printable_area")->values);
     const Vec2d              target = bed.center() + d.plate_origin(config, d.selected).head<2>();
     BoundingBoxf3            box;
-    std::vector<ModelObject *> on_plate;
-    for (ModelObject *object : d.model.objects)
-        if (d.on_selected_plate(*object)) {
-            on_plate.push_back(object);
-            for (size_t i = 0; i < object->instances.size(); ++i)
-                box.merge(object->instance_bounding_box(i));
-        }
+    // Only this plate's copies move: an object can have copies on other plates.
+    std::vector<std::pair<ModelObject *, std::vector<size_t>>> on_plate;
+    for (ModelObject *object : d.model.objects) {
+        std::vector<size_t> here = d.instances_on_selected_plate(*object);
+        if (here.empty())
+            continue;
+        for (size_t i : here)
+            box.merge(object->instance_bounding_box(i));
+        on_plate.emplace_back(object, std::move(here));
+    }
     if (on_plate.empty() || !box.defined)
         return false;
     const Vec2d shift = target - box.center().head<2>();
-    for (ModelObject *object : on_plate) {
-        for (ModelInstance *instance : object->instances)
+    for (auto &[object, here] : on_plate) {
+        for (size_t i : here) {
+            ModelInstance *instance = object->instances[i];
             instance->set_offset(instance->get_offset() + Vec3d(shift.x(), shift.y(), 0.));
+        }
         object->invalidate_bounding_box();
         object->ensure_on_bed();
     }

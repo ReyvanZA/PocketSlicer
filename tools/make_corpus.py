@@ -106,7 +106,10 @@ def png(width, height, rgb):
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
-def mesh_xml(object_id, tris):
+def mesh_xml(object_id, tris, paint=None):
+    """paint: {triangle index: {attribute: value}}, e.g. {0: {"paint_seam": "4"}}
+    (an unsplit triangle painted with state 1: an enforced seam)."""
+    paint = paint or {}
     index, vertices, faces = {}, [], []
     for t in tris:
         ids = []
@@ -118,7 +121,9 @@ def mesh_xml(object_id, tris):
             ids.append(index[key])
         faces.append(ids)
     v = "".join(f'     <vertex x="{x:g}" y="{y:g}" z="{z:g}"/>\n' for x, y, z in vertices)
-    f = "".join(f'     <triangle v1="{a}" v2="{b}" v3="{c}"/>\n' for a, b, c in faces)
+    f = "".join(f'     <triangle v1="{a}" v2="{b}" v3="{c}"'
+                + "".join(f' {k}="{val}"' for k, val in sorted(paint.get(i, {}).items())) + '/>\n'
+                for i, (a, b, c) in enumerate(faces))
     return (f'  <object id="{object_id}" type="model">\n   <mesh>\n    <vertices>\n{v}    </vertices>\n'
             f'    <triangles>\n{f}    </triangles>\n   </mesh>\n  </object>\n')
 
@@ -135,18 +140,19 @@ def write_project(path, objects, plates, filaments=1):
       extruder above that count to 1, so a two-colour part needs filaments=2).
 
     objects: list of dicts with name, x, y (bed position of the object's origin),
-      settings (per-object settings), and parts: list of (name, subtype, tris,
-      settings) with subtype normal_part, modifier_part, negative_part,
-      support_enforcer or support_blocker.
-    plates: list of (name, [object index, ...]).
+      copies (more (x, y) positions: further instances), settings (per-object
+      settings), and parts: list of (name, subtype, tris, settings[, paint])
+      with subtype normal_part, modifier_part, negative_part, support_enforcer
+      or support_blocker, and paint as for mesh_xml.
+    plates: list of (name, [object index, or (object index, instance index), ...]).
     """
     sub_objects, components, build, config_objects = [], [], [], []
     next_id = 1
     for i, obj in enumerate(objects):
         parent = 100 + i
         parts_xml, comps = [], []
-        for name, subtype, tris, settings in obj["parts"]:
-            sub_objects.append(mesh_xml(next_id, tris))
+        for name, subtype, tris, settings, *paint in obj["parts"]:
+            sub_objects.append(mesh_xml(next_id, tris, paint[0] if paint else None))
             comps.append(f'    <component p:path="/3D/Objects/object_1.model" objectid="{next_id}" '
                          'transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n')
             meta = "".join(f'      <metadata key="{k}" value="{v}"/>\n' for k, v in settings.items())
@@ -155,15 +161,17 @@ def write_project(path, objects, plates, filaments=1):
                              f'{meta}    </part>\n')
             next_id += 1
         components.append(f'  <object id="{parent}" type="model">\n   <components>\n{"".join(comps)}   </components>\n  </object>\n')
-        build.append(f'  <item objectid="{parent}" transform="1 0 0 0 1 0 0 0 1 {obj["x"]:g} {obj["y"]:g} 0" printable="1"/>\n')
+        for x, y in [(obj["x"], obj["y"]), *obj.get("copies", [])]:
+            build.append(f'  <item objectid="{parent}" transform="1 0 0 0 1 0 0 0 1 {x:g} {y:g} 0" printable="1"/>\n')
         meta = "".join(f'    <metadata key="{k}" value="{v}"/>\n' for k, v in obj.get("settings", {}).items())
         config_objects.append(f'  <object id="{parent}">\n    <metadata key="name" value="{obj["name"]}"/>\n{meta}'
                               f'{"".join(parts_xml)}  </object>\n')
     plates_xml = []
     for n, (plate_name, members) in enumerate(plates, start=1):
+        members = [m if isinstance(m, tuple) else (m, 0) for m in members]
         inst = "".join(f'    <model_instance>\n      <metadata key="object_id" value="{100 + m}"/>\n'
-                       f'      <metadata key="instance_id" value="0"/>\n      <metadata key="identify_id" value="{500 + m}"/>\n'
-                       '    </model_instance>\n' for m in members)
+                       f'      <metadata key="instance_id" value="{k}"/>\n      <metadata key="identify_id" value="{500 + 10 * m + k}"/>\n'
+                       '    </model_instance>\n' for m, k in members)
         plates_xml.append(f'  <plate>\n    <metadata key="plater_id" value="{n}"/>\n    <metadata key="plater_name" value="{plate_name}"/>\n'
                           f'    <metadata key="locked" value="false"/>\n    <metadata key="thumbnail_file" value="Metadata/plate_{n}.png"/>\n'
                           f'{inst}  </plate>\n')
@@ -225,7 +233,8 @@ def parts_and_modifiers(path):
     write_project(path, [{
         "name": "block", "x": 110, "y": 110, "settings": {"extruder": "1", "wall_loops": "5"},
         "parts": [
-            ("body", "normal_part", centered_box(30, 30, 20), {"extruder": "1"}),
+            ("body", "normal_part", centered_box(30, 30, 20), {"extruder": "1"},
+             {0: {"paint_seam": "4", "paint_fuzzy_skin": "4"}}),
             ("tab", "normal_part", translate(centered_box(10, 10, 5), 20, 0, 0), {"extruder": "2", "sparse_infill_density": "50%"}),
             ("hole", "negative_part", translate(cylinder(4, 30), 0, 0, -5), {}),
             ("denser top", "modifier_part", translate(centered_box(30, 30, 5), 0, 0, 15), {"sparse_infill_density": "80%"}),
@@ -240,10 +249,20 @@ def at_bed_edge(path):
                           "parts": [("edge cube", "normal_part", centered_box(20, 20, 20), {})]}], [("", [0])])
 
 
+def copies_on_two_plates(path):
+    """One cube with a copy on each of two plates (the first off-centre, the
+    second centred), and a third, empty plate."""
+    plate2 = BED * PLATE_GAP
+    write_project(path, [{"name": "cube", "x": 60, "y": 60, "copies": [(plate2 + 110, 110)],
+                          "parts": [("cube", "normal_part", centered_box(20, 20, 20), {})]}],
+                  [("First", [(0, 0)]), ("Second", [(0, 1)]), ("Empty", [])])
+
+
 PROJECTS = {
     "project_two_plates.3mf": two_plates,
     "project_parts_and_modifiers.3mf": parts_and_modifiers,
     "project_at_bed_edge.3mf": at_bed_edge,
+    "project_copies.3mf": copies_on_two_plates,
 }
 
 

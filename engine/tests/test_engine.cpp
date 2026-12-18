@@ -42,6 +42,7 @@ const std::string CORRUPT_3MF = CORPUS + "/broken/corrupt_model.3mf";
 const std::string TWO_PLATES  = CORPUS + "/generated/project_two_plates.3mf";
 const std::string PARTS_3MF   = CORPUS + "/generated/project_parts_and_modifiers.3mf";
 const std::string EDGE_3MF    = CORPUS + "/generated/project_at_bed_edge.3mf";
+const std::string COPIES_3MF  = CORPUS + "/generated/project_copies.3mf";
 
 // Every test slices with the engine's data files from the pinned source tree.
 // Set when the run starts, not during static initialisation, whose order
@@ -653,6 +654,7 @@ TEST_CASE("a project's modifiers, support volumes, own settings and other filame
     CHECK(has_notice(r.notices, "1 support enforcer or blocker ignored"));
     CHECK(has_notice(r.notices, "Own settings of \"block\" ignored"));
     CHECK(has_notice(r.notices, "multi-colour"));
+    CHECK(has_notice(r.notices, "Painted seams, fuzzy skin and textures on 1 part ignored"));
     CHECK_FALSE(has_notice(r.notices, "Plate settings"));
     for (const auto &m : r.notices)
         CHECK(m.severity != Severity::Error);
@@ -811,4 +813,54 @@ TEST_CASE("the bridge describes plates and objects and places the model")
     CHECK(second.find("\"selected\":1") != std::string::npos);
     CHECK(second.find("\"name\":\"cylinder\"") != std::string::npos);
     CHECK(second.find("cube A") == std::string::npos);
+}
+
+TEST_CASE("copies of an object on other plates are neither counted nor moved")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(COPIES_3MF).ok);
+    REQUIRE(engine.plates().size() == 3);
+    auto first = engine.objects();
+    REQUIRE(first.size() == 1);
+    CHECK(first[0].instances == 1);
+    CHECK(std::abs(first[0].size_x - 20.) < 0.01); // not the span of both copies
+    CHECK(first[0].fits);
+
+    REQUIRE(engine.center_on_bed()); // plate 1's copy only
+    REQUIRE(engine.select_plate(1));
+    auto second = engine.objects();
+    REQUIRE(second.size() == 1);
+    CHECK(second[0].instances == 1);
+    CHECK(second[0].fits);
+    TempFile out("copies_plate2.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    Extents e = extrusion_extents(out.str());
+    CHECK(std::abs((e.min_x + e.max_x) / 2 - 110) < 0.5); // still where the project put it
+    CHECK(std::abs((e.min_y + e.max_y) / 2 - 110) < 0.5);
+
+    REQUIRE(engine.select_plate(0));
+    TempFile out1("copies_plate1.gcode");
+    REQUIRE(engine.slice_to_file(out1.str()).ok);
+    Extents e1 = extrusion_extents(out1.str());
+    CHECK(std::abs((e1.min_x + e1.max_x) / 2 - 110) < 0.5); // centred from (60, 60)
+    CHECK(std::abs((e1.min_y + e1.max_y) / 2 - 110) < 0.5);
+}
+
+TEST_CASE("centring an empty plate is no error through the bridge")
+{
+    namespace bridge = pocketslicer::bridge;
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(COPIES_3MF).ok);
+    REQUIRE(engine.plates().size() == 3);
+    CHECK(engine.plates()[2].object_count == 0);
+    CHECK(bridge::place_model(engine, 2, true) == "{\"ok\":true,\"error\":\"\"}");
+    CHECK(engine.objects().empty());
+    TempFile out("empty_plate.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    CHECK_FALSE(s.ok);
+    CHECK_FALSE(s.error.empty());
 }

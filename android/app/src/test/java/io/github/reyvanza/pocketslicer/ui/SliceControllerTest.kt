@@ -517,6 +517,15 @@ class SliceControllerTest {
         val error = c.state.value.notices.single()
         assertEquals(EngineMessage.Severity.ERROR, error.severity)
         assertTrue(error.text.startsWith("The slicing engine stopped"))
+
+        // A later slice that works does not keep showing the old error.
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        File(job.gcodePath).writeText("G28\n")
+        client.reply.complete(JobResult(job.id, JobResult.Status.OK))
+        advanceUntilIdle()
+        assertTrue(c.state.value.notices.isEmpty())
     }
 
     @Test

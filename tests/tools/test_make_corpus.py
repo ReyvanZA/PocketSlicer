@@ -192,6 +192,19 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(len(project["filament_colour"]), 2)
         self.assertEqual(project["flush_volumes_matrix"], ["0", "280", "280", "0"])
 
+    def test_painting_and_copies_are_written(self):
+        tri = (((0, 0, 0), (1, 0, 0), (0, 1, 0)),)
+        self.assertIn('paint_seam="4"', mc.mesh_xml(1, tri, {0: {"paint_seam": "4"}}))
+        self.assertNotIn("paint", mc.mesh_xml(1, tri))
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "c.3mf"
+            mc.copies_on_two_plates(path)
+            _, settings, _, main = read_project(path)
+        self.assertEqual(main.count('<item objectid="100"'), 2)
+        plates = settings.findall("plate")
+        self.assertEqual([[i.find("metadata[@key='instance_id']").get("value") for i in p.findall("model_instance")]
+                          for p in plates], [["0"], ["1"], []])
+
     def test_png_is_a_valid_image(self):
         data = mc.png(4, 3, (1, 2, 3))
         self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")

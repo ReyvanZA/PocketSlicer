@@ -1,6 +1,8 @@
 package io.github.reyvanza.pocketslicer.service
 
+import io.github.reyvanza.pocketslicer.engine.PlaceOutcome
 import io.github.reyvanza.pocketslicer.engine.PlateInfo
+import io.github.reyvanza.pocketslicer.engine.SlicingEngine
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.LoadOutcome
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
@@ -299,7 +301,18 @@ class SliceJobRunnerTest {
         val r = runner.inspect(InspectRequest(1, "/model.stl", "", plateIndex = 5))
         assertTrue(r.ok)
         assertEquals(0, r.info.selected)
-        assertEquals(listOf(5 to false, 0 to false), engine.placeCalls)
+        assertEquals(listOf(0 to false), engine.placeCalls)
+    }
+
+    @Test
+    fun aPlacementFailureOnAnExistingPlateIsReportedNotSwapped() {
+        engine.info = engine.info.copy(plates = listOf(PlateInfo(0, "A", 1), PlateInfo(1, "B", 1)))
+        val failing = object : SlicingEngine by engine {
+            override fun placeModel(plate: Int, center: Boolean) = PlaceOutcome(false, "Could not centre the model on the bed")
+        }
+        val r = SliceJobRunner({ failing }, { "/profile.3mf" }).inspect(InspectRequest(1, "/m.3mf", "", 1, true))
+        assertFalse(r.ok)
+        assertEquals("Could not centre the model on the bed", r.error)
     }
 
     @Test

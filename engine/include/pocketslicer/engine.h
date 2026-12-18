@@ -122,16 +122,18 @@ public:
     // v1 slices every object with one profile and one filament, so the load
     // drops, each with a notice: modifiers, support enforcers and blockers
     // (also painted), per-object, per-part and per-plate settings, height
-    // range and variable layer height changes, and colour painting. Model parts
-    // and negative volumes are kept. Repaired mesh errors are noticed too.
+    // range and variable layer height changes, and colour, seam, fuzzy skin and
+    // texture painting. Model parts and negative volumes are kept. Repaired
+    // mesh errors are noticed too.
     LoadResult load_model(const std::string &path);
     bool       has_model() const;
     std::vector<Plate> plates() const;
-    // Objects on the selected plate, with their size and fit. Needs a profile
-    // for the fit (without one, fits is false).
+    // Objects on the selected plate, with their size and fit; copies on other
+    // plates are left out. Needs a profile for the fit (without one, fits is false).
     std::vector<ObjectInfo> objects() const;
-    // Moves the selected plate's objects together so their middle is the
-    // middle of its bed, and drops them onto it. Relative placement is kept.
+    // Moves the selected plate's objects (only their copies on this plate)
+    // together so their middle is the middle of its bed, and drops them onto
+    // it. Relative placement is kept.
     // Returns false when there is no model, profile or object on the plate.
     bool center_on_bed();
     // Chooses the plate slice_to_file() slices. Returns false for a bad index.

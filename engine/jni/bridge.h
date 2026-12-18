@@ -71,7 +71,8 @@ std::string get_profile_options(const Engine &engine, const std::string &keys);
 //                "parts":int,"negativeVolumes":int,"fits":bool}]}
 std::string model_info(const Engine &engine);
 
-// Chooses the plate to slice and, if `center`, centres its objects on the bed.
+// Chooses the plate to slice and, if `center`, centres its objects on the bed
+// (nothing to do on an empty plate).
 //   {"ok":bool,"error":str}
 std::string place_model(Engine &engine, int plate, bool center);
 

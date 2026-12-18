@@ -116,7 +116,9 @@ class SliceJobRunner(
         val load = e.loadModel(request.modelPath)
         if (!load.ok) return ModelInspection(false, load.error.ifEmpty { "Could not read the model" }, load.notices)
         // A plate the model does not have (a stale choice) shows the first one.
-        if (!e.placeModel(request.plateIndex, request.centerOnBed).ok) e.placeModel(0, request.centerOnBed)
+        val plate = if (request.plateIndex in e.modelInfo().plates.indices) request.plateIndex else 0
+        val place = e.placeModel(plate, request.centerOnBed)
+        if (!place.ok) return ModelInspection(false, place.error.ifEmpty { "Could not place the model" }, load.notices)
         return ModelInspection(true, "", load.notices, load.hasEmbeddedProfile, e.modelInfo())
     }
 

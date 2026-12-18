@@ -154,8 +154,13 @@ class SliceController(
             }
             _state.update { st ->
                 st.copy(
-                    // A job that failed before loading reports no notices: keep the inspection's.
-                    notices = result.notices.ifEmpty { st.notices },
+                    // A job that stopped before loading reports no notices: keep the
+                    // inspection's, but not an old inspection error.
+                    notices = if (result.status == JobResult.Status.OK) {
+                        result.notices
+                    } else {
+                        result.notices.ifEmpty { st.notices.filter { it.severity != EngineMessage.Severity.ERROR } }
+                    },
                     phase = when (result.status) {
                         JobResult.Status.OK -> Phase.Sliced(gcode, name, result.stats, result.warnings, summary)
                         JobResult.Status.CANCELED -> Phase.Ready
