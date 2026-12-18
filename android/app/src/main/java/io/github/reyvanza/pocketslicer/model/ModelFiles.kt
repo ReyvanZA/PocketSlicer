@@ -34,24 +34,26 @@ object ModelFiles {
         val isZip = header.size >= 4 && header[0] == 'P'.code.toByte() && header[1] == 'K'.code.toByte() &&
             header[2] == 3.toByte() && header[3] == 4.toByte()
         if (isZip) return if (ext == null || ext == "3mf" || ext.isEmpty()) ModelType.THREE_MF else null
-        if (looksLikeAsciiStl(header)) return ModelType.STL
         if (looksLikeBinaryStl(header, fileSize)) return ModelType.STL
-        // A binary STL whose size we could not learn: trust the name.
-        if (fileSize < 0 && ext == "stl" && header.size >= HEADER_BYTES) return ModelType.STL
+        // ASCII STL. Only "solid" is checked: a long name can push the first
+        // "facet" past the header. A binary STL may also start with "solid",
+        // which is why the binary check comes first.
+        if (String(header, Charsets.ISO_8859_1).trimStart().startsWith("solid", ignoreCase = true)) return ModelType.STL
+        // A binary STL whose size we could not learn or that does not add up:
+        // trust the name, and let the engine say if it cannot read the mesh.
+        if (ext == "stl" && header.size >= HEADER_BYTES) return ModelType.STL
         return null
     }
 
-    private fun looksLikeAsciiStl(header: ByteArray): Boolean {
-        val text = String(header, Charsets.ISO_8859_1).trimStart()
-        return text.startsWith("solid", ignoreCase = true) && text.contains("facet", ignoreCase = true)
-    }
-
-    /** 80-byte header, a little-endian triangle count, 50 bytes per triangle. */
+    /**
+     * 80-byte header, a little-endian triangle count, 50 bytes per triangle.
+     * Some exporters add bytes at the end, so the file may be longer.
+     */
     private fun looksLikeBinaryStl(header: ByteArray, fileSize: Long): Boolean {
         if (header.size < HEADER_BYTES || fileSize < HEADER_BYTES) return false
         val count = (header[80].toLong() and 0xFF) or ((header[81].toLong() and 0xFF) shl 8) or
             ((header[82].toLong() and 0xFF) shl 16) or ((header[83].toLong() and 0xFF) shl 24)
-        return count > 0 && fileSize == HEADER_BYTES + 50 * count
+        return count > 0 && fileSize >= HEADER_BYTES + 50 * count
     }
 
     /**

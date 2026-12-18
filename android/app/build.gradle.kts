@@ -32,6 +32,19 @@ android {
         ndk { abiFilters += "arm64-v8a" } // the only ABI the engine is built for
     }
 
+    signingConfigs {
+        // A fixed debug key in the repository, so every build (CI or local)
+        // installs over the last one on the phone. Android refuses an update
+        // signed with another key, and each CI machine would make its own.
+        // It is a debug key with the standard public passwords, not a secret.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -142,6 +155,7 @@ dependencies {
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.leakcanary.android.instrumentation)
     androidTestImplementation(platform(libs.compose.bom))

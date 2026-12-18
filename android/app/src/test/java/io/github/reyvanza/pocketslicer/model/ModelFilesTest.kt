@@ -47,9 +47,12 @@ class ModelFilesTest {
     fun binaryStlSizeMustMatchTriangleCount() {
         val header = binaryStlHeader(12)
         assertEquals(ModelType.STL, ModelFiles.detect("x.bin", header, 84L + 50 * 12))
-        assertNull(ModelFiles.detect("x.bin", header, 84L + 50 * 12 + 1))
-        // Size unknown: the name decides.
+        // Padding after the triangles is fine; a file too short for them is not.
+        assertEquals(ModelType.STL, ModelFiles.detect("x.bin", header, 84L + 50 * 12 + 2))
+        assertNull(ModelFiles.detect("x.bin", header, 84L + 50 * 12 - 1))
+        // Size unknown or not adding up: the name decides.
         assertEquals(ModelType.STL, ModelFiles.detect("x.STL", header, -1))
+        assertEquals(ModelType.STL, ModelFiles.detect("x.stl", header, 84L + 50 * 12 - 1))
         assertNull(ModelFiles.detect("x.bin", header, -1))
     }
 
@@ -58,6 +61,9 @@ class ModelFilesTest {
         val ascii = "solid cube\n  facet normal 0 0 1\n".toByteArray()
         assertEquals(ModelType.STL, ModelFiles.detect(null, ascii, ascii.size.toLong()))
         assertNull(ModelFiles.detect("notes.txt", "hello world".toByteArray(), 11))
+        // A long solid name pushes the first "facet" past the header bytes.
+        val longName = ("solid " + "Part1_assembly_bracket_v3_final_export".repeat(3) + "\r\n   facet").toByteArray()
+        assertEquals(ModelType.STL, ModelFiles.detect(null, longName.copyOf(ModelFiles.HEADER_BYTES), longName.size.toLong()))
         assertNull(ModelFiles.detect("empty.stl", ByteArray(0), 0))
     }
 

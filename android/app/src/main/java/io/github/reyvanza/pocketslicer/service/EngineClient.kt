@@ -49,6 +49,8 @@ class EngineClient(context: Context) : SliceClient {
     }
     private var pending: Pending? = null
     private var pidRequest: CompletableDeferred<Int>? = null
+    /** A cancel asked for before the service was connected; sent once it is. */
+    private var cancelOnConnect: Long? = null
 
     private val death = IBinder.DeathRecipient { main.post { onEngineDied() } }
 
@@ -64,6 +66,10 @@ class EngineClient(context: Context) : SliceClient {
             }
             binder = b
             service = m
+            cancelOnConnect?.let { id ->
+                cancelOnConnect = null
+                if (pending?.job?.id == id) sendCancel(id)
+            }
             connected?.complete(m)
             connected = null
         }
@@ -155,6 +161,12 @@ class EngineClient(context: Context) : SliceClient {
     override fun cancel(jobId: Long) = sendCancel(jobId)
 
     private fun sendCancel(jobId: Long) {
+        if (service == null) {
+            // Still connecting: the service keeps a cancel that comes before its
+            // job, so sending it on connect is enough.
+            cancelOnConnect = jobId
+            return
+        }
         try {
             service?.send(
                 Message.obtain(null, SliceProtocol.MSG_CANCEL).apply {

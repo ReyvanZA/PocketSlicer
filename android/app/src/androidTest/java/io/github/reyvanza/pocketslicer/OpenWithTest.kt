@@ -1,6 +1,8 @@
 package io.github.reyvanza.pocketslicer
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import io.github.reyvanza.pocketslicer.ui.MainActivity
 import org.junit.Rule
 import org.junit.Test
@@ -18,6 +21,12 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class OpenWithTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    // The first Slice asks for the notification permission; its system dialog
+    // would cover the app and hide the screen from the test.
+    @get:Rule val notifications: GrantPermissionRule =
+        if (Build.VERSION.SDK_INT >= 33) GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+        else GrantPermissionRule.grant()
 
     private fun launch(intent: Intent) = ActivityScenario.launch<MainActivity>(
         intent.setClass(TestModels.target, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
