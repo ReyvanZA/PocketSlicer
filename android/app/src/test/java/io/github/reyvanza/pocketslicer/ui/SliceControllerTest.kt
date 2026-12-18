@@ -161,6 +161,22 @@ class SliceControllerTest {
     }
 
     @Test
+    fun unreachableEngineShowsAnErrorInsteadOfHanging() = runTest {
+        val failing = object : SliceClient {
+            override suspend fun slice(job: SliceJob, onProgress: (Progress) -> Unit): JobResult =
+                throw IllegalStateException("Could not start the slicing engine")
+            override fun cancel(jobId: Long) {}
+        }
+        val c = SliceController(this, failing, File(tmp.root, "gcode"), StandardTestDispatcher(testScheduler))
+        c.import { model() }
+        advanceUntilIdle()
+        c.slice()
+        advanceUntilIdle()
+        val phase = c.state.value.phase as Phase.Failed
+        assertTrue(phase.error, phase.error.contains("Could not start the slicing engine"))
+    }
+
+    @Test
     fun aNewSliceRemovesTheOldGcode() = runTest {
         val c = controller()
         val old = File(tmp.root, "gcode/old.gcode").apply { parentFile!!.mkdirs(); writeText("x") }

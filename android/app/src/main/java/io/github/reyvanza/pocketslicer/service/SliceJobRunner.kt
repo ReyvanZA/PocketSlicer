@@ -33,8 +33,9 @@ class SliceJobRunner(
         fun canceled(notices: List<EngineMessage> = emptyList()) =
             JobResult(job.id, JobResult.Status.CANCELED, "Canceled", notices)
 
-        // No result file from an earlier job may pass for this one's.
-        File(job.gcodePath).delete()
+        // No result file from an earlier job may pass for this one's; the engine
+        // does not create the folder itself.
+        File(job.gcodePath).apply { delete(); parentFile?.mkdirs() }
 
         val e = try {
             engine ?: createWithProfile().also { engine = it }
@@ -116,8 +117,14 @@ class SliceJobRunner(
 
         override fun run() {
             while (!done) {
-                report()
-                if (cancelRequested()) engine.cancel()
+                // An uncaught exception here would end the engine process mid-slice;
+                // a missed progress update is harmless.
+                try {
+                    report()
+                    if (cancelRequested()) engine.cancel()
+                } catch (e: Exception) {
+                    System.err.println("slice-progress: ${e.message}")
+                }
                 synchronized(lock) { if (!done) lock.wait(pollIntervalMs) }
             }
         }

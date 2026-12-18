@@ -117,6 +117,19 @@ class SliceJobRunnerTest {
     }
 
     @Test
+    fun outputFolderIsCreated() {
+        val j = SliceJob(1, "/model.stl", File(tmp.root, "new/folder/out.gcode").path, "m")
+        assertEquals(JobResult.Status.OK, runner.run(j) {}.status)
+        assertTrue(File(j.gcodePath).isFile)
+    }
+
+    @Test
+    fun aFailingProgressReadDoesNotStopTheSlice() {
+        engine.progressThrows = true
+        assertEquals(JobResult.Status.OK, runner.run(job()) {}.status)
+    }
+
+    @Test
     fun staleOutputIsRemovedBeforeTheJob() {
         val out = File(job().gcodePath).apply { writeText("old") }
         engine.load = LoadOutcome(false, "bad")

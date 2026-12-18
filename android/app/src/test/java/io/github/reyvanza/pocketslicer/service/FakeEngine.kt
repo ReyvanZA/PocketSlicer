@@ -54,7 +54,11 @@ class FakeEngine : SlicingEngine {
         return SliceOutcome(true, false, "", stats = SliceStats(60.0, 1000.0, 3.0, 10))
     }
 
-    override fun progress() = progress
+    var progressThrows = false
+    override fun progress(): Progress {
+        if (progressThrows) throw IllegalStateException("bad progress JSON")
+        return progress
+    }
     override fun cancel() { cancelCalls++; cancelLatch.countDown() }
     override fun close() { closed = true }
 }

@@ -86,6 +86,15 @@ class ModelFilesTest {
     }
 
     @Test
+    fun failedCopyKeepsTheEarlierFile() {
+        val target = File(tmp.root, "model.stl").apply { writeText("earlier model") }
+        assertThrows(IOException::class.java) {
+            ModelFiles.copyAtomically(ByteArrayInputStream(ByteArray(1000)), target, maxBytes = 999)
+        }
+        assertEquals("earlier model", target.readText())
+    }
+
+    @Test
     fun copyAtomicallyStopsAtLimitAndLeavesNoFile() {
         val target = File(tmp.root, "model.stl")
         assertThrows(IOException::class.java) {

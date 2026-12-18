@@ -38,10 +38,12 @@ class ModelImporter(private val resolver: ContentResolver, private val importDir
         val type = ModelFiles.detect(name, header, size)
             ?: throw IOException("This is not an STL or 3MF file")
 
-        // One model at a time: the previous copy goes.
-        importDir.listFiles()?.forEach { it.delete() }
         val target = File(importDir, "model." + type.extension) // the engine needs a lower-case extension
+        // copyAtomically replaces an older copy only once the new one is complete,
+        // so a failed import leaves the loaded model in place.
         val copied = open(uri).use { ModelFiles.copyAtomically(it, target) }
+        // One model at a time: a model of the other type goes now.
+        importDir.listFiles()?.forEach { if (it != target) it.delete() }
         return ImportedModel(name ?: target.name, type, target, copied)
     }
 

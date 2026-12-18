@@ -7,6 +7,7 @@ import io.github.reyvanza.pocketslicer.model.ModelFiles
 import io.github.reyvanza.pocketslicer.service.JobResult
 import io.github.reyvanza.pocketslicer.service.SliceClient
 import io.github.reyvanza.pocketslicer.service.SliceJob
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -97,6 +98,11 @@ class SliceController(
                         if (ph is Phase.Slicing && !ph.canceling) st.copy(phase = Phase.Slicing(p.percent, p.stage)) else st
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The engine could not be reached at all; show it like any failed slice.
+                JobResult(job.id, JobResult.Status.FAILED, "Could not start slicing: ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 running = null
             }

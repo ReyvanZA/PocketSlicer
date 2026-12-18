@@ -13,6 +13,7 @@ import android.os.Messenger
 import android.os.RemoteException
 import androidx.core.content.ContextCompat
 import io.github.reyvanza.pocketslicer.engine.Progress
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -81,15 +82,25 @@ class EngineClient(context: Context) : SliceClient {
         val p = Pending(job, onProgress)
         pending = p
         try {
-            ensureConnected()
-            ContextCompat.startForegroundService(
-                app,
-                Intent(app, SliceService::class.java)
-                    .setAction(SliceProtocol.ACTION_SLICE)
-                    .putExtra(SliceProtocol.EXTRA_JOB, JobJson.encode(job)),
-            )
+            try {
+                ensureConnected()
+                ContextCompat.startForegroundService(
+                    app,
+                    Intent(app, SliceService::class.java)
+                        .setAction(SliceProtocol.ACTION_SLICE)
+                        .putExtra(SliceProtocol.EXTRA_JOB, JobJson.encode(job)),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The engine died while connecting (onEngineDied already filled in
+                // the result), or Android refused to start the service.
+                if (!p.result.isCompleted) {
+                    p.result.complete(JobResult(job.id, JobResult.Status.FAILED, "Could not start the slicing engine: ${e.message}"))
+                }
+            }
             return p.result.await()
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             withContext(NonCancellable) { sendCancel(job.id) }
             throw e
         } finally {

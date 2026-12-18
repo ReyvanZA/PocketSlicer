@@ -137,10 +137,9 @@ class SliceService : Service() {
         when (msg.what) {
             SliceProtocol.MSG_REGISTER -> msg.replyTo?.let { if (it !in clients) clients += it }
             SliceProtocol.MSG_UNREGISTER -> clients.remove(msg.replyTo)
-            SliceProtocol.MSG_CANCEL -> {
-                val id = msg.data.getLong(SliceProtocol.KEY_JOB_ID, -1)
-                if (currentJob?.id == id) runner.cancel(id)
-            }
+            // The cancel can overtake its job's start intent; the runner keeps it
+            // for that job, so it is passed on even before the job is current.
+            SliceProtocol.MSG_CANCEL -> runner.cancel(msg.data.getLong(SliceProtocol.KEY_JOB_ID, -1))
             SliceProtocol.MSG_GET_PID -> msg.replyTo?.let { reply ->
                 trySend(reply, Message.obtain(null, SliceProtocol.MSG_PID, Process.myPid(), 0))
             }
