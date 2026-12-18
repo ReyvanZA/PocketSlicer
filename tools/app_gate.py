@@ -12,7 +12,9 @@ instrumentation tests in android/app/src/androidTest:
   process; its memory must stay flat and LeakCanary must find no leaks;
 - EngineCrashTest: a crash of the engine process is reported as an error and
   the next slice works;
-- OpenWithTest: "Open with" and the share sheet hand a model to the app.
+- OpenWithTest: "Open with" and the share sheet hand a model to the app;
+- SliceSettingsTest: the quick settings (layer height, walls, supports) reach
+  the G-code, and the next slice goes back to the profile.
 
 Prints each test's result and the memory readings the cycle test logs. Both
 APKs are uninstalled afterwards unless --keep-installed (the app itself is

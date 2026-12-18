@@ -16,6 +16,8 @@ data class SliceJob(
     val gcodePath: String,
     /** Shown in the notification. */
     val displayName: String,
+    /** Setting changes on top of the profile: OrcaSlicer keys and text values. */
+    val overrides: Map<String, String> = emptyMap(),
 )
 
 data class JobResult(
@@ -42,11 +44,27 @@ object JobJson {
         .put("modelPath", job.modelPath)
         .put("gcodePath", job.gcodePath)
         .put("displayName", job.displayName)
+        .put("overrides", JSONObject().apply { job.overrides.forEach { (k, v) -> put(k, v) } })
         .toString()
 
     fun decodeJob(json: String): SliceJob {
         val o = JSONObject(json)
-        return SliceJob(o.getLong("id"), o.getString("modelPath"), o.getString("gcodePath"), o.optString("displayName"))
+        val overrides = o.optJSONObject("overrides")
+        return SliceJob(
+            o.getLong("id"),
+            o.getString("modelPath"),
+            o.getString("gcodePath"),
+            o.optString("displayName"),
+            overrides?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } }.orEmpty(),
+        )
+    }
+
+    fun encodeValues(values: Map<String, String>): String =
+        JSONObject().apply { values.forEach { (k, v) -> put(k, v) } }.toString()
+
+    fun decodeValues(json: String): Map<String, String> {
+        val o = JSONObject(json)
+        return o.keys().asSequence().associateWith { o.getString(it) }
     }
 
     fun encode(result: JobResult): String {

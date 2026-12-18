@@ -3,6 +3,7 @@ package io.github.reyvanza.pocketslicer.engine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,5 +64,38 @@ class EngineJsonTest {
     fun profileSubstitutedKeys() {
         val r = EngineJson.profileOutcome("""{"ok":false,"error":"bad","substitutedKeys":["a","b\"c"]}""")
         assertEquals(listOf("a", "b\"c"), r.substitutedKeys)
+    }
+
+    @Test
+    fun optionsOutcome() {
+        assertTrue(EngineJson.optionsOutcome("""{"ok":true,"error":"","optionKey":""}""").ok)
+        val bad = EngineJson.optionsOutcome("""{"ok":false,"error":"Invalid value for support_type: x","optionKey":"support_type"}""")
+        assertFalse(bad.ok)
+        assertEquals("support_type", bad.optionKey)
+        // guarded() output has no optionKey.
+        assertEquals(OptionsOutcome(false, "Engine error: boom", ""), EngineJson.optionsOutcome("""{"ok":false,"error":"Engine error: boom"}"""))
+    }
+
+    @Test
+    fun optionValues() {
+        val v = EngineJson.optionValues("""{"ok":true,"values":{"layer_height":"0.2","no_such_setting":""}}""")
+        assertEquals(mapOf("layer_height" to "0.2", "no_such_setting" to ""), v)
+        val e = assertThrows(IllegalStateException::class.java) { EngineJson.optionValues("""{"ok":false,"error":"Engine error: x"}""") }
+        assertEquals("Engine error: x", e.message)
+    }
+
+    @Test
+    fun optionsEncodeAsLines() {
+        assertEquals("", EngineJson.encodeOptions(emptyMap()))
+        assertEquals(
+            "layer_height=0.28\nfilename_format={a}=b\n",
+            EngineJson.encodeOptions(linkedMapOf("layer_height" to "0.28", "filename_format" to "{a}=b")),
+        )
+        assertEquals("layer_height\nwall_loops\n", EngineJson.encodeKeys(listOf("layer_height", "wall_loops")))
+        // What the bridge could not split back is refused here, not sent.
+        assertThrows(IllegalArgumentException::class.java) { EngineJson.encodeOptions(mapOf("a=b" to "1")) }
+        assertThrows(IllegalArgumentException::class.java) { EngineJson.encodeOptions(mapOf("" to "1")) }
+        assertThrows(IllegalArgumentException::class.java) { EngineJson.encodeOptions(mapOf("a" to "1\n2")) }
+        assertThrows(IllegalArgumentException::class.java) { EngineJson.encodeKeys(listOf("a\nb")) }
     }
 }

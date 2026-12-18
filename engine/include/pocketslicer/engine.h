@@ -110,6 +110,11 @@ public:
     // set_option() returns false with `error` filled for an unknown key or a bad value.
     std::string get_option(const std::string &key) const;
     bool        set_option(const std::string &key, const std::string &value, std::string *error = nullptr);
+    // Drops every set_option() change, so the active profile's own values apply again.
+    void        clear_options();
+    // The active profile's own value of a setting: no set_option() change and no
+    // plate's settings, so it does not depend on the model loaded. "" for an unknown key.
+    std::string get_profile_option(const std::string &key) const;
 
     // Runs OrcaSlicer's config and print validation for the selected plate.
     // Any Error-level message means slice_to_file() will fail.

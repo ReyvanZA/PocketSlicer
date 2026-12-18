@@ -2,7 +2,8 @@
 
 Kotlin and Jetpack Compose. Phase 3 is the end-to-end skeleton: open an STL or 3MF, slice it with
 the one built-in profile (Rey's Ender 3 Pro desktop project, `test-corpus/orca/ender3pro_profile.3mf`),
-save or share the G-code.
+save or share the G-code. Quick settings (from Phase 7) change the layer height, the number of walls
+and the supports on top of the profile.
 
 ## How it fits together
 
@@ -12,7 +13,8 @@ save or share the G-code.
 | Flow | `ui/SliceController.kt` | Import, slice, cancel, save. No Android types, so JVM-tested |
 | Engine client | `service/EngineClient.kt` | Binds to the engine process, starts jobs, turns its death into an error |
 | Engine process | `service/SliceService.kt` | Foreground service in the `:engine` process, with a progress notification and Cancel |
-| Jobs | `service/SliceJobRunner.kt` | Loads the profile once, then model, validation, slice; polls progress; cancel |
+| Jobs | `service/SliceJobRunner.kt` | Loads the profile once, then model, setting changes, validation, slice; polls progress; cancel |
+| Quick settings | `ui/QuickSettings.kt`, `ui/SettingsCard.kt` | Layer height, walls, supports. Only values that differ from the profile go to the engine, as OrcaSlicer settings (`SliceJob.overrides`) |
 | JNI | `engine/NativeEngine.kt` and `engine/jni/` | Strings in, JSON out; logic in `engine/jni/bridge.cpp` |
 
 Only file paths cross between the two processes, never meshes: the model is copied into the app's
@@ -52,6 +54,6 @@ python3 tools/app_gate.py --apk app-debug.apk --test-apk app-debug-androidTest.a
 `tools/app_gate.py` (from the repository root) installs both APKs over adb and runs the on-phone
 tests: 20 import, slice and save cycles with the engine process's memory checked for growth and
 LeakCanary checking the app for leaks, an engine crash in the middle of a slice, and "Open with"
-and share-sheet input. CI builds the APKs on every pull request (artifact `pocketslicer-apks`).
+and share-sheet input, and the quick settings reaching the G-code. CI builds the APKs on every pull request (artifact `pocketslicer-apks`).
 
 The debug build carries LeakCanary, which also shows its own launcher icon on the phone.

@@ -25,6 +25,9 @@ interface SliceClient {
 
     /** Asks the engine to stop [jobId]; [slice] then returns a CANCELED result. */
     fun cancel(jobId: Long)
+
+    /** The profile's own values of [keys] (OrcaSlicer text format). Throws when the engine cannot tell. */
+    suspend fun profileValues(keys: List<String>): Map<String, String>
 }
 
 /**
@@ -49,22 +52,28 @@ class EngineClient(context: Context) : SliceClient {
     }
     private var pending: Pending? = null
     private var pidRequest: CompletableDeferred<Int>? = null
+    private val valueRequests = mutableMapOf<Long, CompletableDeferred<Map<String, String>>>()
+    private var nextRequestId = 1L
     /** A cancel asked for before the service was connected; sent once it is. */
     private var cancelOnConnect: Long? = null
 
-    private val death = IBinder.DeathRecipient { main.post { onEngineDied() } }
+    private var death: IBinder.DeathRecipient? = null
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, b: IBinder) {
             val m = Messenger(b)
             try {
-                b.linkToDeath(death, 0)
+                // Only this connection's death counts: the report is posted, and by
+                // the time it runs a new engine may already be connected.
+                val recipient = IBinder.DeathRecipient { main.post { if (binder === b) onEngineDied() } }
+                b.linkToDeath(recipient, 0)
+                death = recipient
+                binder = b
                 m.send(Message.obtain(null, SliceProtocol.MSG_REGISTER).apply { replyTo = incoming })
             } catch (e: RemoteException) {
                 onEngineDied()
                 return
             }
-            binder = b
             service = m
             cancelOnConnect?.let { id ->
                 cancelOnConnect = null
@@ -120,6 +129,29 @@ class EngineClient(context: Context) : SliceClient {
         val request = CompletableDeferred<Int>().also { pidRequest = it }
         m.send(Message.obtain(null, SliceProtocol.MSG_GET_PID).apply { replyTo = incoming })
         return request.await()
+    }
+
+    override suspend fun profileValues(keys: List<String>): Map<String, String> {
+        val m = ensureConnected()
+        val id = nextRequestId++
+        val request = CompletableDeferred<Map<String, String>>()
+        valueRequests[id] = request
+        try {
+            m.send(
+                Message.obtain(null, SliceProtocol.MSG_GET_PROFILE_VALUES).apply {
+                    replyTo = incoming
+                    data = Bundle().apply {
+                        putLong(SliceProtocol.KEY_REQUEST_ID, id)
+                        putStringArrayList(SliceProtocol.KEY_KEYS, ArrayList(keys))
+                    }
+                },
+            )
+            return request.await()
+        } catch (e: RemoteException) {
+            throw IllegalStateException("The engine process stopped", e)
+        } finally {
+            valueRequests.remove(id)
+        }
     }
 
     /** Debug builds: ends the engine process as a crash would (on-phone tests). */
@@ -192,6 +224,16 @@ class EngineClient(context: Context) : SliceClient {
                 val p = pending ?: return
                 if (result.jobId == p.job.id) p.result.complete(result)
             }
+            SliceProtocol.MSG_PROFILE_VALUES -> {
+                val request = valueRequests[msg.data.getLong(SliceProtocol.KEY_REQUEST_ID)] ?: return
+                val error = msg.data.getString(SliceProtocol.KEY_ERROR)
+                val values = msg.data.getString(SliceProtocol.KEY_VALUES)?.let { runCatching { JobJson.decodeValues(it) }.getOrNull() }
+                if (values != null) {
+                    request.complete(values)
+                } else {
+                    request.completeExceptionally(IllegalStateException(error ?: "The engine sent no settings"))
+                }
+            }
             SliceProtocol.MSG_PID -> {
                 pidRequest?.complete(msg.arg1)
                 pidRequest = null
@@ -200,9 +242,17 @@ class EngineClient(context: Context) : SliceClient {
     }
 
     private fun onEngineDied() {
-        binder?.let { runCatching { it.unlinkToDeath(death, 0) } }
+        val b = binder
+        val d = death
+        if (b != null && d != null) runCatching { b.unlinkToDeath(d, 0) }
+        death = null
         binder = null
         service = null
+        // Unbind, so the next slice binds afresh. Left bound, the app waits for
+        // Android to restart the crashed service by itself, with a back-off that
+        // grows with each crash (minutes on the S24); a new bindService() call
+        // cancels that wait and starts the engine at once.
+        unbind()
         pending?.let {
             it.result.complete(
                 JobResult(
@@ -212,6 +262,10 @@ class EngineClient(context: Context) : SliceClient {
                 ),
             )
         }
+        // Copied first: a waiter resumed at once removes its own entry.
+        val waiting = valueRequests.values.toList()
+        valueRequests.clear()
+        waiting.forEach { it.completeExceptionally(IllegalStateException("The engine process stopped")) }
         pidRequest?.completeExceptionally(IllegalStateException("The engine process stopped"))
         pidRequest = null
         connected?.completeExceptionally(IllegalStateException("The engine process stopped"))

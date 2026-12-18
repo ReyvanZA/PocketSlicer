@@ -209,6 +209,59 @@ std::string to_json(const SliceResult &r)
            ",\"filamentG\":" + json_number(r.filament_g) + ",\"layerCount\":" + std::to_string(r.layer_count) + "}";
 }
 
+OptionList parse_options(const std::string &text)
+{
+    OptionList options;
+    size_t     start = 0;
+    while (start < text.size()) {
+        size_t end = text.find('\n', start);
+        if (end == std::string::npos)
+            end = text.size();
+        std::string line = text.substr(start, end - start);
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        const size_t eq = line.find('=');
+        if (eq != std::string::npos && eq > 0)
+            options.emplace_back(line.substr(0, eq), line.substr(eq + 1));
+        start = end + 1;
+    }
+    return options;
+}
+
+std::string set_options(Engine &engine, const std::string &text)
+{
+    engine.clear_options();
+    for (const auto &[key, value] : parse_options(text)) {
+        std::string error;
+        if (!engine.set_option(key, value, &error)) {
+            engine.clear_options();
+            if (error.empty())
+                error = "Invalid value for " + key + ": " + value;
+            return "{\"ok\":false,\"error\":" + json_string(error) + ",\"optionKey\":" + json_string(key) + "}";
+        }
+    }
+    return "{\"ok\":true,\"error\":\"\",\"optionKey\":\"\"}";
+}
+
+std::string get_profile_options(const Engine &engine, const std::string &keys)
+{
+    std::string values;
+    size_t      start = 0;
+    while (start < keys.size()) {
+        size_t end = keys.find('\n', start);
+        if (end == std::string::npos)
+            end = keys.size();
+        const std::string key = keys.substr(start, end - start);
+        if (!key.empty()) {
+            if (!values.empty())
+                values += ',';
+            values += json_string(key) + ":" + json_string(engine.get_profile_option(key));
+        }
+        start = end + 1;
+    }
+    return "{\"ok\":true,\"values\":{" + values + "}}";
+}
+
 void ProgressBox::reset()
 {
     std::lock_guard<std::mutex> lock(m_mutex);

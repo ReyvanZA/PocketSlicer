@@ -13,6 +13,7 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace pocketslicer::bridge {
@@ -38,6 +39,25 @@ std::string to_json(const LoadResult &result);
 std::string to_json(const ProfileResult &result);
 std::string to_json(const SliceResult &result);
 std::string to_json(const std::vector<Message> &messages);
+
+// Setting changes cross JNI as one text, a line per setting: "key=value\n".
+// Keys hold no '=' and OrcaSlicer's text format puts no raw line break in a
+// value (string settings escape theirs), so the split is unambiguous. Lines
+// without '=' are skipped; an empty text means no changes.
+using OptionList = std::vector<std::pair<std::string, std::string>>;
+OptionList parse_options(const std::string &text);
+
+// Replaces every earlier set_option() change of `engine` with `text`'s
+// (parse_options). All or nothing: on a bad key or value, every change is
+// dropped again and the profile's own values apply.
+//   {"ok":bool,"error":str,"optionKey":str}   optionKey names the rejected setting
+std::string set_options(Engine &engine, const std::string &text);
+
+// The profile's own values (Engine::get_profile_option) of the settings named
+// in `keys` (one per line), as
+//   {"ok":true,"values":{key:str,...}}
+// An unknown key gets "".
+std::string get_profile_options(const Engine &engine, const std::string &keys);
 
 // Latest progress of a running slice. libslic3r may report progress from its
 // worker threads, where no JNIEnv exists, so the engine's callback only stores

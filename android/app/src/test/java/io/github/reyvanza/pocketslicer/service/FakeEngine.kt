@@ -2,6 +2,7 @@ package io.github.reyvanza.pocketslicer.service
 
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.LoadOutcome
+import io.github.reyvanza.pocketslicer.engine.OptionsOutcome
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.Progress
 import io.github.reyvanza.pocketslicer.engine.SliceOutcome
@@ -35,6 +36,27 @@ class FakeEngine : SlicingEngine {
     override fun loadProfile(path: String): ProfileOutcome { profilesLoaded += path; return profile }
     override fun loadModel(path: String) = load
     override fun validate() = validation
+
+    /** What getProfileOptions() reports. */
+    var profileValues = mapOf("layer_height" to "0.2", "wall_loops" to "3")
+    /** When set, setOptions() refuses this key, keeping no change. */
+    var refuseKey: String? = null
+    /** Every setOptions() call, in order. */
+    val optionCalls = mutableListOf<Map<String, String>>()
+    var options = emptyMap<String, String>()
+
+    override fun setOptions(overrides: Map<String, String>): OptionsOutcome {
+        optionCalls += overrides
+        val refused = refuseKey?.takeIf { it in overrides }
+        if (refused != null) {
+            options = emptyMap()
+            return OptionsOutcome(false, "Invalid value for $refused", refused)
+        }
+        options = overrides
+        return OptionsOutcome(true)
+    }
+
+    override fun getProfileOptions(keys: List<String>) = keys.associateWith { profileValues[it].orEmpty() }
 
     override fun slice(gcodePath: String): SliceOutcome {
         beforeSlice()

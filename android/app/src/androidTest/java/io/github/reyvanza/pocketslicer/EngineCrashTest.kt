@@ -43,6 +43,22 @@ class EngineCrashTest {
             val again = withTimeout(120_000) { client.slice(SliceJob(2, model.file.path, out, model.displayName)) {} }
             assertEquals(again.error, JobResult.Status.OK, again.status)
             assertNotEquals("a new engine process", firstPid, client.enginePid())
+
+            // Android restarts a crashed service after a back-off that grows with
+            // each crash; the app must not wait for it. Crash the idle engine a few
+            // times in a row: each next slice still gets a new engine at once.
+            var pid = client.enginePid()
+            for (round in 1..3) {
+                client.crashEngineForTest()
+                delay(1_000) // lets the death notice arrive first
+                val next = withTimeout(30_000) {
+                    client.slice(SliceJob(10L + round, model.file.path, out, model.displayName)) {}
+                }
+                assertEquals("round $round: ${next.error}", JobResult.Status.OK, next.status)
+                val newPid = client.enginePid()
+                assertNotEquals("round $round: a new engine process", pid, newPid)
+                pid = newPid
+            }
         } finally {
             client.close()
         }
