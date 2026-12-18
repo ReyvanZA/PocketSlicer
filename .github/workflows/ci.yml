@@ -132,6 +132,13 @@ jobs:
       CCACHE_MAXSIZE: 2G
     steps:
       - uses: actions/checkout@v4
+      - name: Free disk space
+        # Unstripped arm64 binaries are ~700 MB each and lld writes them through
+        # mmap: a full disk kills it with SIGBUS. The runner's preinstalled
+        # Android SDK, .NET and GHC are not used here.
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h "$GITHUB_WORKSPACE"
       - name: System packages
         run: |
           sudo apt-get update -qq
@@ -151,7 +158,10 @@ jobs:
           key: android-deps-${{ env.NDK_VERSION }}-${{ hashFiles('engine/fetch_orca.sh', 'engine/deps/**', 'engine/android/**') }}
       - name: Build dependencies
         if: steps.deps-cache.outputs.cache-hit != 'true'
-        run: engine/android/build_deps_android.sh engine/third_party/OrcaSlicer "$DEPS_DIR" "$(nproc)"
+        run: |
+          engine/android/build_deps_android.sh engine/third_party/OrcaSlicer "$DEPS_DIR" "$(nproc)"
+          # Only the install tree is needed (and cached); the build trees are ~2 GB.
+          find "$DEPS_DIR" -mindepth 1 -maxdepth 1 ! -name install -exec rm -rf {} +
       - name: Restore compiler cache
         uses: actions/cache@v4
         with:
@@ -171,7 +181,9 @@ jobs:
             -DPS_HWASAN=${{ matrix.variant == 'hwasan' && 'ON' || 'OFF' }} \
             -DPS_ANDROID_STATIC_CLI=${{ matrix.variant == 'release' && 'ON' || 'OFF' }}
       - name: Build
-        run: cmake --build build/android-engine -j "$(nproc)"
+        run: |
+          cmake --build build/android-engine -j "$(nproc)"
+          df -h "$GITHUB_WORKSPACE"
       - name: Check the binaries are Android arm64 and strip them for the phone
         run: |
           mkdir -p build/phone
