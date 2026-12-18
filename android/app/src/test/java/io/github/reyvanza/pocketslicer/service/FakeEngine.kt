@@ -56,7 +56,10 @@ class FakeEngine : SlicingEngine {
     /** Plate and centring of each placeModel() call. */
     val placeCalls get() = placements.map { it.plate to it.centerOnBed }
     override fun modelInfo() = info
+    /** The order of setOptions() and placeModel() calls: "options", "place". */
+    val order = mutableListOf<String>()
     override fun placeModel(placement: Placement): PlaceOutcome {
+        order += "place"
         placements += placement
         if (placement.plate !in info.plates.indices) return PlaceOutcome(false, "The model has no plate ${placement.plate + 1}")
         info = info.copy(selected = placement.plate)
@@ -74,6 +77,7 @@ class FakeEngine : SlicingEngine {
 
     override fun setOptions(overrides: Map<String, String>): OptionsOutcome {
         optionCalls += overrides
+        order += "options"
         val refused = refuseKey?.takeIf { it in overrides }
         if (refused != null) {
             options = emptyMap()

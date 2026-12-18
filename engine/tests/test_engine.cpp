@@ -1017,3 +1017,15 @@ TEST_CASE("a copy scaled off the bed is reported, not left out")
     CHECK_FALSE(s.ok);
     CHECK(s.error.find("outside the printable area") != std::string::npos);
 }
+
+TEST_CASE("setting changes after the model tools re-centre an STL; the app sets them first")
+{
+    // The order SliceJobRunner uses: options, then placement. Scaled and
+    // laid flat, the STL keeps its tools when the options come first.
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CORPUS + "/generated/cube_20mm_in_inches.stl").ok);
+    REQUIRE(engine.set_option("wall_loops", "2"));
+    REQUIRE(engine.scale(25.4));
+    CHECK(std::abs(engine.objects()[0].size_x - 20.) < 0.001);
+}

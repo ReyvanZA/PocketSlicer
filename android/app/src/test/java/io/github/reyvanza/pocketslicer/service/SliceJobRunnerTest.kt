@@ -331,5 +331,7 @@ class SliceJobRunnerTest {
         runner.run(job().copy(layFlat = true, scale = 25.4)) {}
         runner.inspect(InspectRequest(2, "/m.stl", "", layFlat = true, scale = 0.5))
         assertEquals(listOf(Placement(0, true, 25.4, false), Placement(0, true, 0.5, false)), engine.placements)
+        // Setting changes come first: the engine re-centres an STL on a setting change.
+        assertEquals(listOf("options", "place", "place"), engine.order)
     }
 }

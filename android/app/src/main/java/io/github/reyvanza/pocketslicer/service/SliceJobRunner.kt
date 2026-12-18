@@ -54,14 +54,14 @@ class SliceJobRunner(
 
         val load = e.loadModel(job.modelPath)
         if (!load.ok) return failed(load.error.ifEmpty { "Could not read the model" }, load.notices)
-        val place = e.placeModel(job.placement)
-        if (!place.ok) return failed(place.error.ifEmpty { "Could not place the model" }, load.notices)
-
         // Every job states all its changes; the last job's never carry over.
+        // Before the model tools: a setting change re-centres an STL on the bed.
         val options = e.setOptions(job.overrides)
         if (!options.ok) {
             return failed("Setting not accepted: ${options.error.ifEmpty { options.optionKey }}", load.notices)
         }
+        val place = e.placeModel(job.placement)
+        if (!place.ok) return failed(place.error.ifEmpty { "Could not place the model" }, load.notices)
 
         val problems = e.validate()
         val errors = problems.filter { it.severity == EngineMessage.Severity.ERROR }
