@@ -11,6 +11,8 @@ project(PocketSlicerEngine CXX C)
 set(ORCA_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/OrcaSlicer" CACHE PATH
     "Patched OrcaSlicer source tree (from fetch_orca.sh)")
 option(PS_ASAN "Build with AddressSanitizer and LeakSanitizer" OFF)
+option(PS_HWASAN "Build with HWAddress Sanitizer (Android arm64 only)" OFF)
+option(PS_ANDROID_STATIC_CLI "Also build pslice_static, a fully static Android pslice that runs under qemu-aarch64 (CI)" OFF)
 option(PS_BUILD_TESTS "Build the engine unit tests" ON)
 
 if (NOT EXISTS "${ORCA_SOURCE_DIR}/src/libslic3r/CMakeLists.txt")
@@ -53,6 +55,35 @@ if (PS_ASAN)
     add_compile_options(-fsanitize=address -fno-omit-frame-pointer -g)
     add_link_options(-fsanitize=address)
 endif ()
+if (ANDROID)
+    # The desktop's G-code needs these on every file; engine/android/toolchain.cmake
+    # adds them. Fail here rather than ship an engine whose output drifts.
+    foreach (_check "C;-ffp-contract=off" "CXX;-ffp-contract=off" "CXX;-DEIGEN_DONT_VECTORIZE")
+        list(GET _check 0 _lang)
+        list(GET _check 1 _flag)
+        string(FIND " ${CMAKE_${_lang}_FLAGS} " " ${_flag} " _pos)
+        if (_pos EQUAL -1)
+            message(FATAL_ERROR "Android builds need ${_flag} in CMAKE_${_lang}_FLAGS; configure with "
+                                "-DCMAKE_TOOLCHAIN_FILE=engine/android/toolchain.cmake in a fresh build directory")
+        endif ()
+    endforeach ()
+endif ()
+if (PS_ANDROID_STATIC_CLI AND (NOT ANDROID OR PS_HWASAN))
+    message(FATAL_ERROR "PS_ANDROID_STATIC_CLI needs an Android build without PS_HWASAN")
+endif ()
+if (PS_HWASAN)
+    if (NOT ANDROID OR NOT ANDROID_ABI STREQUAL "arm64-v8a")
+        message(FATAL_ERROR "PS_HWASAN needs an Android arm64 build (engine/android/toolchain.cmake)")
+    endif ()
+    if (NOT ANDROID_STL STREQUAL "c++_shared")
+        message(FATAL_ERROR "PS_HWASAN needs ANDROID_STL=c++_shared; start from a fresh build directory")
+    endif ()
+    if (PS_ASAN)
+        message(FATAL_ERROR "PS_ASAN and PS_HWASAN cannot be combined")
+    endif ()
+    add_compile_options(-fsanitize=hwaddress -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=hwaddress)
+endif ()
 
 set(LIBDIR "${ORCA_SOURCE_DIR}/src")
 include_directories(SYSTEM "${LIBDIR}")
@@ -62,6 +93,11 @@ include_directories(SYSTEM "${CMAKE_CURRENT_BINARY_DIR}/src/dev-utils/platform")
 # --- Third-party packages ---------------------------------------------------
 if (POLICY CMP0167)
     cmake_policy(SET CMP0167 NEW)
+endif ()
+if (PS_ANDROID_STATIC_CLI)
+    # A static executable cannot use the NDK's libz.so; its libz.a works for both.
+    # Set before Boost, whose iostreams package config looks for ZLIB first.
+    set(ZLIB_USE_STATIC_LIBS ON)
 endif ()
 set(Boost_USE_STATIC_LIBS ON)
 set(Boost_NO_SYSTEM_PATHS TRUE)
@@ -115,6 +151,8 @@ endforeach ()
 
 add_subdirectory("${ORCA_SOURCE_DIR}/src/libslic3r" "src/libslic3r")
 target_compile_options(libslic3r PRIVATE -w)
+# Standard-library behaviour the patches pin down (engine/patches/0002-*).
+target_include_directories(libslic3r PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/compat")
 target_compile_options(libslic3r_cgal PRIVATE -w)
 
 # --- PocketSlicer ------------------------------------------------------------
@@ -128,6 +166,16 @@ add_executable(pslice cli/pslice.cpp)
 target_link_libraries(pslice PRIVATE pocketslicer_engine)
 # Development default for --resources; an installed app passes its own folder.
 target_compile_definitions(pslice PRIVATE PS_DEFAULT_RESOURCES_DIR="${SLIC3R_RESOURCES_DIR}")
+
+if (PS_ANDROID_STATIC_CLI)
+    # Same program, linked with -static so qemu-aarch64 runs it on an x86 CI
+    # machine without Android's dynamic linker: tools/golden_check.py then
+    # checks the arm64 build's G-code on every pull request, not only on the phone.
+    add_executable(pslice_static cli/pslice.cpp)
+    target_link_libraries(pslice_static PRIVATE pocketslicer_engine)
+    target_link_options(pslice_static PRIVATE -static)
+    target_compile_definitions(pslice_static PRIVATE PS_DEFAULT_RESOURCES_DIR="${SLIC3R_RESOURCES_DIR}")
+endif ()
 
 if (PS_BUILD_TESTS)
     enable_testing()

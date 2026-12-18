@@ -5,6 +5,12 @@
 # Usage: engine/deps/build_deps.sh <orca-source-dir> <build-dir> [jobs]
 # Result: <build-dir>/install/usr/local holds the libraries and CMake configs.
 #
+# Cross builds (engine/android/build_deps_android.sh) set these first:
+#   PS_DEPS_CMAKE_ARGS     extra arguments for the superbuild configure (one per line)
+#   PS_DEPS_EXTRA_TARGETS  extra ExternalProject targets to build (space separated)
+#   PS_DEPS_EXTRA_LOCK     a second sources.lock for those targets
+#   PS_DEPS_SYSTEM         deps already installed in the prefix (default "GMP MPFR")
+#
 # Sources listed in sources.lock are fetched with git (commit checked) and
 # placed where ExternalProject expects them, because GitHub archive downloads
 # are not reachable from every build machine. GMP and MPFR come from the system
@@ -22,12 +28,19 @@ PREFIX="$BUILD/install"
 # DataChannel, python3 (GUI, CAD, texture import and SLA-only features).
 TARGETS=(dep_Boost dep_TBB dep_Cereal dep_NLopt dep_Eigen dep_CGAL dep_libnoise
          dep_Qhull dep_EXPAT dep_PNG)
+read -r -a EXTRA_TARGETS <<<"${PS_DEPS_EXTRA_TARGETS:-}"
+TARGETS+=("${EXTRA_TARGETS[@]}")
+EXTRA_ARGS=()
+if [[ -n "${PS_DEPS_CMAKE_ARGS:-}" ]]; then
+    mapfile -t EXTRA_ARGS <<<"$PS_DEPS_CMAKE_ARGS"
+fi
 
 mkdir -p "$BUILD"
 # Unix Makefiles, not Ninja: Ninja reruns steps whose stamps it did not
 # write itself, which would undo the prefetch below.
 cmake -S "$ORCA_SRC/deps" -B "$BUILD" -G "Unix Makefiles" \
-    -DCMAKE_BUILD_TYPE=Release -DSLIC3R_CAD=OFF -DDESTDIR="$PREFIX" >"$BUILD/configure.log"
+    -DCMAKE_BUILD_TYPE=Release -DSLIC3R_CAD=OFF -DDESTDIR="$PREFIX" "${EXTRA_ARGS[@]}" \
+    >"$BUILD/configure.log"
 
 stamp_dir() { echo "$BUILD/dep_$1-prefix/src/dep_$1-stamp"; }
 
@@ -62,10 +75,11 @@ use_system() {
 while read -r name url tag commit; do
     [[ -z "$name" || "$name" == \#* ]] && continue
     prefetch "$name" "$url" "$tag" "$commit"
-done <"$HERE/sources.lock"
+done < <(cat "$HERE/sources.lock" ${PS_DEPS_EXTRA_LOCK:+"$PS_DEPS_EXTRA_LOCK"})
 
-use_system GMP
-use_system MPFR
+for dep in ${PS_DEPS_SYSTEM:-GMP MPFR}; do
+    use_system "$dep"
+done
 
 cmake --build "$BUILD" -j "$JOBS" --target "${TARGETS[@]}"
 echo "Dependencies installed in $PREFIX/usr/local"

@@ -2,6 +2,7 @@
 PSLICE environment variable (CI sets it after building the engine) and are
 skipped when it is not set."""
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -78,6 +79,21 @@ class PsliceCliTests(unittest.TestCase):
         proc = self.run_pslice("--quiet", "--repeat", "2", "--profile", PROJECT, CUBE, "-o", self.out)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertRegex(proc.stdout, r"run 1 rss_kib \d+\nrun 2 rss_kib \d+\n")
+
+    def test_time_reports_load_and_each_slice(self):
+        proc = self.run_pslice("--quiet", "--time", "--repeat", "2", "--profile", PROJECT, CUBE,
+                               "-o", self.out)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertRegex(proc.stdout, r"^time load_s [0-9.e+-]+\n")
+        self.assertEqual(len(re.findall(r"^time slice_s [0-9.e+-]+$", proc.stdout, re.M)), 2)
+        load, slices = (float(re.search(r"load_s (\S+)", proc.stdout).group(1)),
+                        [float(v) for v in re.findall(r"slice_s (\S+)", proc.stdout)])
+        self.assertTrue(load >= 0 and all(s > 0 for s in slices))
+
+    def test_no_time_lines_without_flag(self):
+        proc = self.run_pslice("--quiet", "--profile", PROJECT, CUBE, "-o", self.out)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("time ", proc.stdout)
 
 
 if __name__ == "__main__":
