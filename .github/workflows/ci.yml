@@ -105,3 +105,79 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1
           LSAN_OPTIONS: suppressions=${{ github.workspace }}/engine/lsan.supp:print_suppressions=1
         run: engine/leak_check.sh build/engine/pslice
+
+  android:
+    # Cross-compiles the engine for Android arm64 (the S24). Nothing here can run
+    # it: tools/android_gate.py runs it on the phone over adb.
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [release, hwasan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      NDK_VERSION: r27c
+      ANDROID_NDK_HOME: ${{ github.workspace }}/android-ndk-r27c
+      DEPS_DIR: ${{ github.workspace }}/build/android-deps
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2G
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build ccache m4 autoconf automake libtool pkg-config
+      - name: Android NDK
+        run: |
+          curl -sSfLO "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip"
+          echo "59c2f6dc96743b5daf5d1626684640b20a6bd2b1d85b13156b90333741bad5cc  android-ndk-${NDK_VERSION}-linux.zip" | sha256sum -c -
+          unzip -q "android-ndk-${NDK_VERSION}-linux.zip"
+      - name: Fetch pinned OrcaSlicer source
+        run: engine/fetch_orca.sh
+      - name: Restore dependencies
+        id: deps-cache
+        uses: actions/cache@v4
+        with:
+          path: build/android-deps/install
+          key: android-deps-${{ env.NDK_VERSION }}-${{ hashFiles('engine/fetch_orca.sh', 'engine/deps/**', 'engine/android/**') }}
+      - name: Build dependencies
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        run: engine/android/build_deps_android.sh engine/third_party/OrcaSlicer "$DEPS_DIR" "$(nproc)"
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-android-${{ matrix.variant }}-${{ github.sha }}
+          restore-keys: ccache-android-${{ matrix.variant }}-
+      - name: Configure
+        run: |
+          cmake -S engine -B build/android-engine -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/engine/android/toolchain.cmake" \
+            -DANDROID_NDK="$ANDROID_NDK_HOME" \
+            -DCMAKE_PREFIX_PATH="$DEPS_DIR/install/usr/local" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_BUILD_TYPE=${{ matrix.variant == 'hwasan' && 'RelWithDebInfo' || 'Release' }} \
+            -DPS_HWASAN=${{ matrix.variant == 'hwasan' && 'ON' || 'OFF' }}
+      - name: Build
+        run: cmake --build build/android-engine -j "$(nproc)"
+      - name: Check the binaries are Android arm64 and strip them for the phone
+        run: |
+          mkdir -p build/phone
+          for bin in build/android-engine/pslice build/android-engine/tests/engine_tests; do
+            file "$bin" | tee /dev/stderr | grep -q "ARM aarch64.*interpreter /system/bin/linker64"
+            # Debug info is ~700 MB; HWASan reports still name functions from the symbol table.
+            "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug \
+              -o "build/phone/$(basename "$bin")" "$bin"
+          done
+      - name: Add the shared C++ runtime (HWASan build)
+        if: matrix.variant == 'hwasan'
+        run: |
+          cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" \
+            build/phone/
+      - name: Upload binaries for the phone
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64-${{ matrix.variant }}
+          path: build/phone/
+          if-no-files-found: warn
+          retention-days: 14

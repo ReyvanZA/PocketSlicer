@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -21,7 +22,15 @@ using pocketslicer::Severity;
 
 namespace {
 
-const std::string CORPUS    = PS_CORPUS_DIR;
+// The build machine's paths, unless the environment names others: on the phone
+// the corpus and resources are pushed elsewhere (tools/android_gate.py).
+std::string dir_from_env(const char *name, const char *fallback)
+{
+    const char *value = std::getenv(name);
+    return value && *value ? value : fallback;
+}
+
+const std::string CORPUS    = dir_from_env("PS_CORPUS_DIR", PS_CORPUS_DIR);
 const std::string CUBE      = CORPUS + "/generated/cube_20mm.stl";
 const std::string OVERSIZED = CORPUS + "/generated/oversized_300mm.stl";
 const std::string PROJECT   = CORPUS + "/orca/ender3pro_profile.3mf";
@@ -36,7 +45,7 @@ class ResourcesListener : public Catch::EventListenerBase
 {
 public:
     using Catch::EventListenerBase::EventListenerBase;
-    void testRunStarting(const Catch::TestRunInfo &) override { pocketslicer::set_resources_dir(PS_RESOURCES_DIR); }
+    void testRunStarting(const Catch::TestRunInfo &) override { pocketslicer::set_resources_dir(dir_from_env("PS_RESOURCES_DIR", PS_RESOURCES_DIR)); }
 };
 
 // A temporary output path removed when the test ends.

@@ -1,17 +1,20 @@
 // pslice: command-line front end to the PocketSlicer engine.
 //
 //   pslice [--profile FILE] [--plate N] [--set KEY=VALUE]... [--repeat N]
-//          [--resources DIR] [--quiet] MODEL -o OUT.gcode
+//          [--resources DIR] [--quiet] [--time] MODEL -o OUT.gcode
 //   pslice --list-plates MODEL
 //   pslice --version
 //
 // MODEL is an STL or 3MF. Without --profile, a project 3MF's own settings are
 // used. --plate is 1-based like OrcaSlicer's. --repeat slices N times in one
-// process and prints resident memory after each run (the soak test).
+// process and prints resident memory after each run (the soak test). --time
+// prints how long loading (resources, profile, model) and each slice took, in
+// seconds of wall-clock time (the Phase 2 speed gate on the phone).
 //
 // Exit status: 0 ok, 1 slicing or validation failed, 2 bad arguments or input.
 #include "pocketslicer/engine.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -26,7 +29,7 @@ namespace {
 void usage(std::ostream &out)
 {
     out << "usage: pslice [--profile FILE] [--plate N] [--set KEY=VALUE]... [--repeat N]\n"
-           "              [--resources DIR] [--quiet]\n"
+           "              [--resources DIR] [--quiet] [--time]\n"
            "              MODEL -o OUT.gcode\n"
            "       pslice --list-plates MODEL\n"
            "       pslice --version\n";
@@ -71,7 +74,7 @@ int main(int argc, char **argv)
     std::string                                      resources = PS_DEFAULT_RESOURCES_DIR;
     std::vector<std::pair<std::string, std::string>> settings;
     int                                              plate = 1, repeat = 1;
-    bool                                             list_plates = false, quiet = false;
+    bool                                             list_plates = false, quiet = false, timing = false;
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -116,6 +119,8 @@ int main(int argc, char **argv)
             list_plates = true;
         } else if (arg == "--quiet") {
             quiet = true;
+        } else if (arg == "--time") {
+            timing = true;
         } else if (!arg.empty() && arg[0] == '-') {
             std::cerr << "pslice: unknown option " << arg << "\n";
             usage(std::cerr);
@@ -131,6 +136,12 @@ int main(int argc, char **argv)
         usage(std::cerr);
         return 2;
     }
+
+    using Clock          = std::chrono::steady_clock;
+    const auto load_start = Clock::now();
+    auto       seconds    = [](Clock::time_point since) {
+        return std::chrono::duration<double>(Clock::now() - since).count();
+    };
 
     pocketslicer::set_resources_dir(resources);
     pocketslicer::Engine engine;
@@ -168,8 +179,12 @@ int main(int argc, char **argv)
         }
     }
 
+    if (timing)
+        std::cout << "time load_s " << seconds(load_start) << "\n";
+
     for (int run = 1; run <= repeat; ++run) {
-        int  last_percent = -1;
+        const auto slice_start  = Clock::now();
+        int        last_percent = -1;
         auto progress     = [&](int percent, const std::string &stage) {
             if (!quiet && percent != last_percent) {
                 std::cerr << "[" << percent << "%] " << stage << "\n";
@@ -177,6 +192,8 @@ int main(int argc, char **argv)
             }
         };
         auto result = engine.slice_to_file(out_path, progress);
+        if (timing)
+            std::cout << "time slice_s " << seconds(slice_start) << "\n";
         for (const auto &w : result.warnings)
             std::cerr << severity_name(w.severity) << ": " << w.text << (w.option_key.empty() ? "" : " (" + w.option_key + ")") << "\n";
         if (!result.ok) {

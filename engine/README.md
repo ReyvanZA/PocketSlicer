@@ -35,6 +35,40 @@ cmake --build build/engine                                                # abou
 
 Add `-DPS_ASAN=ON` (and a separate build directory) for the AddressSanitizer build.
 
+## Building for Android (arm64)
+
+Needs the Android NDK r27c (`https://dl.google.com/android/repository/android-ndk-r27c-linux.zip`).
+`engine/android/toolchain.cmake` wraps the NDK's toolchain file: arm64-v8a, API 29, static C++
+runtime, and `-ffp-contract=off` so arm64 rounds like the x86-64 desktop build.
+
+```sh
+export ANDROID_NDK_HOME=$HOME/android-ndk-r27c
+engine/fetch_orca.sh
+engine/android/build_deps_android.sh engine/third_party/OrcaSlicer build/android-deps   # about 10 min
+cmake -S engine -B build/android-engine -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE=$PWD/engine/android/toolchain.cmake -DANDROID_NDK=$ANDROID_NDK_HOME \
+    -DCMAKE_PREFIX_PATH=$PWD/build/android-deps/install/usr/local
+cmake --build build/android-engine
+```
+
+Add `-DPS_HWASAN=ON` (and a separate build directory) for the HWAddress Sanitizer build. It
+switches to the shared C++ runtime, which has to be pushed next to the binary
+(`$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so`).
+HWASan runs plain executables on Android 14 and later without a special system image.
+
+### Running on the phone
+
+With USB debugging on and the phone connected (`adb devices` lists it):
+
+```sh
+python3 tools/android_gate.py --pslice build/android-engine/pslice            # speed gate + golden files
+python3 tools/android_gate.py --pslice build/android-hwasan/pslice \
+    --cxx-shared <ndk>/.../libc++_shared.so --skip-speed --soak-runs 20           # HWASan + soak
+```
+
+Everything goes to `/data/local/tmp/pocketslicer` and is removed afterwards. Only the
+`info/` and `flush/` resource folders are pushed; the engine reads nothing else at runtime.
+
 ## Checks
 
 ```sh
