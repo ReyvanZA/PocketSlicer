@@ -164,7 +164,8 @@ jobs:
         run: |
           mkdir -p build/phone
           for bin in build/android-engine/pslice build/android-engine/tests/engine_tests; do
-            file "$bin" | tee /dev/stderr | grep -q "ARM aarch64.*interpreter /system/bin/linker64"
+            # HWASan executables use the HWASan loader, linker_hwasan64.
+            file "$bin" | tee /dev/stderr | grep -Eq "ARM aarch64.*interpreter /system/bin/linker(_hwasan)?64"
             # Debug info is ~700 MB; HWASan reports still name functions from the symbol table.
             "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug \
               -o "build/phone/$(basename "$bin")" "$bin"

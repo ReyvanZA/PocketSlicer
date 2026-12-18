@@ -225,13 +225,13 @@ def speed_runs(adb, corpus, runs, cxx_shared=False):
     for _ in range(runs):
         proc = adb.shell(cmd, check=False)
         if proc.returncode != 0:
-            raise AdbError(f"pslice failed on the phone (exit {proc.returncode}): "
-                           f"{(proc.stderr or proc.stdout).strip()}")
+            detail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or ["no output"]
+            return results, f"pslice exited {proc.returncode} on the phone: {detail[0]}"
         load, slices = parse_times(proc.stdout)
         if load is None or len(slices) != 1:
-            raise AdbError(f"no timing in pslice output: {proc.stdout.strip()}")
+            return results, f"no timing in pslice output: {proc.stdout.strip()[:200]}"
         results.append((load, slices[0]))
-    return results
+    return results, None
 
 
 def soak_run(adb, corpus, runs, warmup, max_growth_kib, cxx_shared=False):
@@ -291,7 +291,8 @@ def main(argv=None, run=subprocess.run):
         push_bundle(adb, args.pslice, args.resources, CORPUS, args.cxx_shared, args.engine_tests)
         failed = 0
         if not args.skip_speed:
-            speed_ok, speed = evaluate_speed(speed_runs(adb, CORPUS, args.runs, shared), args.limit_s)
+            runs, error = speed_runs(adb, CORPUS, args.runs, shared)
+            speed_ok, speed = (False, error) if error else evaluate_speed(runs, args.limit_s)
             print(f"{'PASS' if speed_ok else 'FAIL'} speed: {speed}")
             failed += 0 if speed_ok else 1
         if entries:
@@ -318,7 +319,10 @@ def main(argv=None, run=subprocess.run):
         return 2
     finally:
         if not args.keep_on_device:
-            adb.shell(f"rm -rf {REMOTE}", check=False)
+            try:
+                adb.shell(f"rm -rf {REMOTE}", check=False)
+            except OSError:
+                pass  # adb itself could not start; the error above says why
     return 1 if failed else 0
 
 

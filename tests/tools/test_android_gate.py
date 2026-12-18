@@ -188,6 +188,22 @@ class MainTests(unittest.TestCase):
         fake.tests_rc = 1
         self.assertEqual(self.main(fake, "--skip-speed", "--skip-golden", "--engine-tests", str(tests)), 1)
 
+    def test_crash_during_speed_runs_fails_the_check_and_keeps_going(self):
+        fake = FakeAdb(pslice=lambda argv: (139, "") if "--time" in argv else (0, ""),
+                       pulled=self.golden_text)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = ag.main(["--pslice", str(self.pslice), "--resources", str(self.resources),
+                            "--manifest", str(self.manifest)], run=fake)
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL speed: pslice exited 139", out.getvalue())
+        self.assertIn("PASS golden cube", out.getvalue())
+
+    def test_missing_adb_exits_2(self):
+        def no_adb(cmd, capture_output, text):
+            raise FileNotFoundError(2, "No such file or directory", cmd[0])
+        self.assertEqual(self.main(no_adb, "--adb", "/no/adb"), 2)
+
     def test_usage_errors(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(ag.main(["--pslice", "/no/such/pslice"], run=FakeAdb()), 2)

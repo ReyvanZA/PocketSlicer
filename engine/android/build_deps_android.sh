@@ -66,7 +66,10 @@ unpack() {  # unpack <tarball> <dir name>: fresh source tree in $SRC/<dir name>
 if [[ ! -f "$PREFIX/lib/libgmp.a" ]]; then
     echo "== GMP"
     unpack "$(fetch $GMP_URL $GMP_SHA)" gmp
-    git -C "$SRC/gmp" apply "$ORCA_SRC/deps/GMP/0001-GMP_GCC15.patch"
+    # patch, not git apply: inside this repository's build folder, git apply
+    # resolves paths against the repository and can skip the files silently.
+    patch -s -p1 -d "$SRC/gmp" <"$ORCA_SRC/deps/GMP/0001-GMP_GCC15.patch"
+    grep -q 'void g(int a,t1 const' "$SRC/gmp/configure" || { echo "error: GMP patch not applied" >&2; exit 1; }
     (cd "$SRC/gmp" && CFLAGS="$GMP_FLAGS" CXXFLAGS="$GMP_FLAGS" ./configure --host=$HOST \
         --prefix="$PREFIX" --enable-shared=no --enable-static=yes --enable-cxx=yes >configure.log \
         && make -j"$JOBS" >build.log && make install >install.log)
