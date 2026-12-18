@@ -34,7 +34,7 @@ def have_tools():
 
 @unittest.skipUnless(have_tools(), "needs ANDROID_NDK_HOME, cmake and ninja")
 class ToolchainFlagsTest(unittest.TestCase):
-    def compile_lines(self, legacy):
+    def compile_lines(self, legacy, extra=()):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp, "src")
             src.mkdir()
@@ -44,7 +44,7 @@ class ToolchainFlagsTest(unittest.TestCase):
             build = Path(tmp, "build")
             subprocess.run(["cmake", "-S", str(src), "-B", str(build), "-G", "Ninja",
                             f"-DCMAKE_TOOLCHAIN_FILE={TOOLCHAIN}", f"-DANDROID_NDK={NDK}",
-                            f"-DANDROID_USE_LEGACY_TOOLCHAIN_FILE={'ON' if legacy else 'OFF'}"],
+                            f"-DANDROID_USE_LEGACY_TOOLCHAIN_FILE={'ON' if legacy else 'OFF'}", *extra],
                            check=True, capture_output=True, text=True)
             out = subprocess.run(["ninja", "-C", str(build), "-t", "commands"],
                                  check=True, capture_output=True, text=True).stdout
@@ -67,6 +67,15 @@ class ToolchainFlagsTest(unittest.TestCase):
 
     def test_cmake_builtin_android_support(self):
         self.check(legacy=False)
+
+    def test_cxx_flags_from_the_command_line(self):
+        # The user's C++ flags replace the NDK's C++ ones (CMake's rule), but
+        # must leave the C flags alone and keep the parity flags on both.
+        c_args, cxx_args = self.compile_lines(legacy=False, extra=["-DCMAKE_CXX_FLAGS=-g"])
+        for flag in PARITY_C + NDK_FLAGS:
+            self.assertIn(flag, c_args)
+        for flag in PARITY_CXX + ["-g"]:
+            self.assertIn(flag, cxx_args)
 
 
 if __name__ == "__main__":

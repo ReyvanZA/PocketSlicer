@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <random>
+#include <stdexcept>
 #include <vector>
 
 namespace pocketslicer::compat {
@@ -69,11 +70,14 @@ template<typename RandomIt> void shuffle(RandomIt first, RandomIt last, std::mt1
 // Bucket counts libstdc++'s unordered containers grow through when keys are
 // inserted one at a time: 13 buckets from the first key, then the next count once
 // the size would exceed the current one (std::__detail::_Prime_rehash_policy,
-// maximum load factor 1).
+// maximum load factor 1). The last entry holds more keys than a phone has memory.
 inline const std::vector<size_t> &libstdcxx_bucket_counts()
 {
-    static const std::vector<size_t> counts{13,   29,    59,    127,   257,   541,    1109,   2357,
-                                            5087, 10273, 20753, 42043, 85229, 172933, 351061};
+    static const std::vector<size_t> counts{
+        13,       29,       59,        127,       257,       541,       1109,       2357,       5087,
+        10273,    20753,    42043,     85229,     172933,    351061,    712697,     1447153,    2938679,
+        5967347,  12117689, 24607243,  49969847,  101473717, 206062531, 418451333,  849749479,  1725587117,
+        size_t(3504151727u)};
     return counts;
 }
 
@@ -117,8 +121,11 @@ inline std::vector<size_t> libstdcxx_iteration_order(const std::vector<size_t> &
 
     for (size_t i = 0; i < hashes.size(); ++i) {
         // Grow before inserting key i when the size would exceed the bucket count.
-        if (buckets.empty() || (i + 1 > buckets.size() && count_idx + 1 < counts.size()))
-            rehash(counts[buckets.empty() ? 0 : ++count_idx]);
+        if (buckets.empty() || i + 1 > buckets.size()) {
+            if (!buckets.empty() && ++count_idx == counts.size())
+                throw std::length_error("libstdcxx_iteration_order: more keys than the bucket table covers");
+            rehash(counts[count_idx]);
+        }
         const size_t bkt = hashes[i] % buckets.size();
         if (buckets[bkt] != NONE) {
             const size_t before = buckets[bkt];

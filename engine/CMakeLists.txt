@@ -58,10 +58,12 @@ endif ()
 if (ANDROID)
     # The desktop's G-code needs these on every file; engine/android/toolchain.cmake
     # adds them. Fail here rather than ship an engine whose output drifts.
-    foreach (_flag -ffp-contract=off -DEIGEN_DONT_VECTORIZE)
-        string(FIND " ${CMAKE_CXX_FLAGS} " " ${_flag} " _pos)
+    foreach (_check "C;-ffp-contract=off" "CXX;-ffp-contract=off" "CXX;-DEIGEN_DONT_VECTORIZE")
+        list(GET _check 0 _lang)
+        list(GET _check 1 _flag)
+        string(FIND " ${CMAKE_${_lang}_FLAGS} " " ${_flag} " _pos)
         if (_pos EQUAL -1)
-            message(FATAL_ERROR "Android builds need ${_flag} in CMAKE_CXX_FLAGS; configure with "
+            message(FATAL_ERROR "Android builds need ${_flag} in CMAKE_${_lang}_FLAGS; configure with "
                                 "-DCMAKE_TOOLCHAIN_FILE=engine/android/toolchain.cmake in a fresh build directory")
         endif ()
     endforeach ()

@@ -44,11 +44,16 @@ include("${ANDROID_NDK}/build/cmake/android.toolchain.cmake")
 # uses, and speed is far inside the Phase 2 limit.
 set(_ps_parity_flags " -ffp-contract=off")
 set(_ps_parity_cxx_flags " -ffp-contract=off -DEIGEN_DONT_VECTORIZE")
-if (CMAKE_CXX_FLAGS)
+# Decided per language: a CMAKE_CXX_FLAGS given on the command line must not
+# send the C flags into a plain variable that hides the NDK's C flags.
+if (CMAKE_C_FLAGS)
     string(APPEND CMAKE_C_FLAGS "${_ps_parity_flags}")
-    string(APPEND CMAKE_CXX_FLAGS "${_ps_parity_cxx_flags}")
 else ()
     string(APPEND CMAKE_C_FLAGS_INIT "${_ps_parity_flags}")
+endif ()
+if (CMAKE_CXX_FLAGS)
+    string(APPEND CMAKE_CXX_FLAGS "${_ps_parity_cxx_flags}")
+else ()
     string(APPEND CMAKE_CXX_FLAGS_INIT "${_ps_parity_cxx_flags}")
 endif ()
 

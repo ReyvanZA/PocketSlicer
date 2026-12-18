@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <vector>
 
+using pocketslicer::compat::libstdcxx_bucket_counts;
 using pocketslicer::compat::libstdcxx_iteration_order;
 using pocketslicer::compat::uniform_index;
 
@@ -59,6 +60,22 @@ TEST_CASE("libstdcxx_iteration_order matches libstdc++'s unordered_map", "[compa
 }
 
 #if defined(__GLIBCXX__)
+TEST_CASE("bucket table is the one libstdc++ grows through", "[compat]")
+{
+    // Same rule as libstdcxx_iteration_order: grow when the size would exceed
+    // the bucket count. Only libstdc++ has this (internal) policy class.
+    std::__detail::_Prime_rehash_policy policy;
+    std::vector<size_t>                 real;
+    size_t                              bkt = 1;
+    // Up to 3.5 billion buckets, beyond what a phone can hold.
+    for (size_t n = 0; real.empty() || real.back() < size_t(3000000000u); n = std::max(n + 1, bkt)) {
+        const auto grow = policy._M_need_rehash(bkt, n, 1);
+        if (grow.first)
+            real.push_back(bkt = grow.second);
+    }
+    CHECK(real == libstdcxx_bucket_counts());
+}
+
 TEST_CASE("compat helpers agree with libstdc++ on random input", "[compat]")
 {
     std::mt19937_64 gen(5);
