@@ -115,8 +115,9 @@ jobs:
         run: engine/leak_check.sh build/engine/pslice
 
   android:
-    # Cross-compiles the engine for Android arm64 (the S24). Nothing here can run
-    # it: tools/android_gate.py runs it on the phone over adb.
+    # Cross-compiles the engine for Android arm64 (the S24). The release variant
+    # also builds a static pslice and checks its G-code under qemu-aarch64;
+    # tools/android_gate.py runs the real binaries on the phone over adb.
     strategy:
       fail-fast: false
       matrix:
@@ -134,7 +135,7 @@ jobs:
       - name: System packages
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ninja-build ccache m4 autoconf automake libtool pkg-config
+          sudo apt-get install -y -qq ninja-build ccache m4 autoconf automake libtool pkg-config qemu-user-static
       - name: Android NDK
         run: |
           curl -sSfLO "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip"
@@ -157,6 +158,8 @@ jobs:
           path: .ccache
           key: ccache-android-${{ matrix.variant }}-${{ github.sha }}
           restore-keys: ccache-android-${{ matrix.variant }}-
+      - name: Toolchain flag tests
+        run: python3 -m unittest tests.tools.test_android_toolchain -v
       - name: Configure
         run: |
           cmake -S engine -B build/android-engine -G Ninja \
@@ -165,7 +168,8 @@ jobs:
             -DCMAKE_PREFIX_PATH="$DEPS_DIR/install/usr/local" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_BUILD_TYPE=${{ matrix.variant == 'hwasan' && 'RelWithDebInfo' || 'Release' }} \
-            -DPS_HWASAN=${{ matrix.variant == 'hwasan' && 'ON' || 'OFF' }}
+            -DPS_HWASAN=${{ matrix.variant == 'hwasan' && 'ON' || 'OFF' }} \
+            -DPS_ANDROID_STATIC_CLI=${{ matrix.variant == 'release' && 'ON' || 'OFF' }}
       - name: Build
         run: cmake --build build/android-engine -j "$(nproc)"
       - name: Check the binaries are Android arm64 and strip them for the phone
@@ -178,6 +182,13 @@ jobs:
             "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug \
               -o "build/phone/$(basename "$bin")" "$bin"
           done
+      - name: Golden G-code from the arm64 build (under qemu)
+        if: matrix.variant == 'release'
+        run: |
+          file build/android-engine/pslice_static | tee /dev/stderr | grep -q "ARM aarch64.*statically linked"
+          printf '#!/bin/sh\nexec qemu-aarch64-static "%s" "$@"\n' "$PWD/build/android-engine/pslice_static" > "$RUNNER_TEMP/pslice-arm64"
+          chmod +x "$RUNNER_TEMP/pslice-arm64"
+          python3 tools/golden_check.py --pslice "$RUNNER_TEMP/pslice-arm64" --last-digit 1
       - name: Add the shared C++ runtime (HWASan build)
         if: matrix.variant == 'hwasan'
         run: |

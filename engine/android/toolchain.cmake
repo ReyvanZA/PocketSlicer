@@ -30,8 +30,27 @@ include("${ANDROID_NDK}/build/cmake/android.toolchain.cmake")
 
 # Same G-code as the desktop: clang fuses a*b+c into one FMA instruction on
 # arm64 by default, which rounds differently from the x86-64 desktop build.
-string(APPEND CMAKE_C_FLAGS_INIT " -ffp-contract=off")
-string(APPEND CMAKE_CXX_FLAGS_INIT " -ffp-contract=off")
+# The NDK's legacy toolchain file (the default up to at least r27) sets
+# CMAKE_<LANG>_FLAGS itself and ignores CMAKE_<LANG>_FLAGS_INIT, so the flag
+# goes into the plain variables when that file has set them, and into _INIT
+# for CMake's built-in Android support (where setting the plain variables
+# would hide the NDK's own flags).
+#
+# Eigen's NEON code calls the fused multiply-add intrinsics directly whenever
+# the CPU has FMA (every arm64 CPU), so -ffp-contract=off does not reach it.
+# The desktop's SSE2 code multiplies and adds separately. Eigen has no switch
+# for FMA alone, so its vectorisation is turned off; its scalar code adds in
+# the same order as the SSE2 code for the small fixed-size types the slicer
+# uses, and speed is far inside the Phase 2 limit.
+set(_ps_parity_flags " -ffp-contract=off")
+set(_ps_parity_cxx_flags " -ffp-contract=off -DEIGEN_DONT_VECTORIZE")
+if (CMAKE_CXX_FLAGS)
+    string(APPEND CMAKE_C_FLAGS "${_ps_parity_flags}")
+    string(APPEND CMAKE_CXX_FLAGS "${_ps_parity_cxx_flags}")
+else ()
+    string(APPEND CMAKE_C_FLAGS_INIT "${_ps_parity_flags}")
+    string(APPEND CMAKE_CXX_FLAGS_INIT "${_ps_parity_cxx_flags}")
+endif ()
 
 # The NDK limits find_*() to its sysroot. Let them also see the deps prefix.
 foreach (_p ${CMAKE_PREFIX_PATH})

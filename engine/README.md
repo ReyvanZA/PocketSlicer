@@ -39,7 +39,9 @@ Add `-DPS_ASAN=ON` (and a separate build directory) for the AddressSanitizer bui
 
 Needs the Android NDK r27c (`https://dl.google.com/android/repository/android-ndk-r27c-linux.zip`).
 `engine/android/toolchain.cmake` wraps the NDK's toolchain file: arm64-v8a, API 29, static C++
-runtime, and `-ffp-contract=off` so arm64 rounds like the x86-64 desktop build.
+runtime, `-ffp-contract=off` so arm64 rounds like the x86-64 desktop build, and
+`-DEIGEN_DONT_VECTORIZE` because Eigen's NEON code uses fused multiply-adds on its own.
+`engine/CMakeLists.txt` stops with an error if either flag is missing.
 
 ```sh
 export ANDROID_NDK_HOME=$HOME/android-ndk-r27c
@@ -55,6 +57,18 @@ Add `-DPS_HWASAN=ON` (and a separate build directory) for the HWAddress Sanitize
 switches to the shared C++ runtime, which has to be pushed next to the binary
 (`$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so`).
 HWASan runs plain executables on Android 14 and later without a special system image.
+
+### Checking the arm64 G-code without a phone
+
+`-DPS_ANDROID_STATIC_CLI=ON` (release builds only) also builds `pslice_static`, a fully static
+copy that qemu runs on an x86 Linux machine (`apt install qemu-user-static`). CI does this on
+every pull request; its G-code is the same as the phone's.
+
+```sh
+printf '#!/bin/sh\nexec qemu-aarch64-static %s "$@"\n' "$PWD/build/android-engine/pslice_static" > /tmp/pslice-arm64
+chmod +x /tmp/pslice-arm64
+python3 tools/golden_check.py --pslice /tmp/pslice-arm64 --last-digit 1      # about 5 min
+```
 
 ### Running on the phone
 
