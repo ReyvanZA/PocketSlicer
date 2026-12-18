@@ -17,8 +17,11 @@ interface SlicingEngine : AutoCloseable {
      */
     fun setOptions(overrides: Map<String, String>): OptionsOutcome
 
-    /** Current values of [keys]; an unknown key gives "". */
-    fun getOptions(keys: List<String>): Map<String, String>
+    /**
+     * The profile's own values of [keys]: without [setOptions] changes or the
+     * loaded model's plate settings. An unknown key gives "".
+     */
+    fun getProfileOptions(keys: List<String>): Map<String, String>
 
     /** Blocks until the slice ends. Writes [gcodePath] only on success. */
     fun slice(gcodePath: String): SliceOutcome

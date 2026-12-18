@@ -506,6 +506,17 @@ bool Engine::set_option(const std::string &key, const std::string &value, std::s
     return true;
 }
 
+std::string Engine::get_profile_option(const std::string &key) const
+{
+    if (const DynamicPrintConfig *base = m_impl->base_profile())
+        if (const ConfigOption *opt = base->option(key))
+            return opt->serialize();
+    const DynamicPrintConfig defaults = DynamicPrintConfig::full_print_config();
+    if (const ConfigOption *opt = defaults.option(key))
+        return opt->serialize();
+    return {};
+}
+
 void Engine::clear_options()
 {
     m_impl->overrides.clear();

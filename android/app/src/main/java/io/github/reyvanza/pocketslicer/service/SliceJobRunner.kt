@@ -81,9 +81,7 @@ class SliceJobRunner(
      */
     fun profileValues(keys: List<String>): Map<String, String> {
         val e = engine ?: createWithProfile().also { engine = it }
-        val cleared = e.setOptions(emptyMap())
-        check(cleared.ok) { cleared.error }
-        return e.getOptions(keys)
+        return e.getProfileOptions(keys)
     }
 
     /** Stops job [jobId] as soon as the engine allows: at once if it is slicing, or before it starts. */

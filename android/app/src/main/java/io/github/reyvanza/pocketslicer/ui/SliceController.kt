@@ -87,11 +87,15 @@ class SliceController(
                 _state.update { UiState(model = model, phase = Phase.Ready, profile = it.profile, settings = it.settings) }
                 loadProfile()
             }.onFailure { e ->
-                // A failed import keeps the model that was loaded before.
-                _state.value = previous.copy(
-                    phase = if (previous.model != null) Phase.Ready else Phase.NoModel,
-                    message = "Could not open the file: ${e.message ?: e.javaClass.simpleName}",
-                )
+                // A failed import keeps the model that was loaded before. Only the
+                // import's own fields go back: the profile may have loaded meanwhile.
+                _state.update {
+                    it.copy(
+                        model = previous.model,
+                        phase = if (previous.model != null) Phase.Ready else Phase.NoModel,
+                        message = "Could not open the file: ${e.message ?: e.javaClass.simpleName}",
+                    )
+                }
             }
         }
     }

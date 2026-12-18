@@ -226,6 +226,23 @@ class SliceControllerTest {
     }
 
     @Test
+    fun aFailedImportKeepsAProfileThatLoadedMeanwhile() = runTest {
+        // The profile read is still running when a second, failing import starts.
+        val gate = CompletableDeferred<Unit>()
+        val slow = object : SliceClient by client {
+            override suspend fun profileValues(keys: List<String>): Map<String, String> { gate.await(); return ENDER }
+        }
+        val c2 = SliceController(this, slow, File(tmp.root, "gcode"), StandardTestDispatcher(testScheduler))
+        c2.import { model("a.stl") }
+        advanceUntilIdle()
+        assertEquals(ProfileState.Loading, c2.state.value.profile)
+        c2.import { gate.complete(Unit); throw IOException("not a model") }
+        advanceUntilIdle()
+        assertTrue(c2.state.value.profile is ProfileState.Loaded)
+        assertEquals("a.stl", c2.state.value.model!!.displayName)
+    }
+
+    @Test
     fun settingsSurviveANewImport() = runTest {
         val c = controller()
         c.import { model() }
@@ -307,7 +324,7 @@ class SliceControllerTest {
             "layer_height" to "0.2", "min_layer_height" to "0.12", "max_layer_height" to "0.32",
             "nozzle_diameter" to "0.6", "line_width" to "0.65", "outer_wall_line_width" to "0.65",
             "inner_wall_line_width" to "0.65", "wall_loops" to "3", "enable_support" to "1",
-            "support_type" to "normal(auto)", "support_on_build_plate_only" to "0",
+            "support_type" to "normal(auto)", "support_style" to "default", "support_on_build_plate_only" to "0",
         )
     }
 }

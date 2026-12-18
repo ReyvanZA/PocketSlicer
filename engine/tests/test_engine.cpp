@@ -234,6 +234,17 @@ TEST_CASE("set_option validates keys and values")
     CHECK(engine.get_option("wall_loops") != "4");
 }
 
+TEST_CASE("profile values leave out changes and the model's plate settings")
+{
+    Engine engine;
+    CHECK(engine.get_profile_option("wall_loops") == "2"); // no profile: OrcaSlicer's default
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.set_option("wall_loops", "7"));
+    CHECK(engine.get_option("wall_loops") == "7");
+    CHECK(engine.get_profile_option("wall_loops") == "3");
+    CHECK(engine.get_profile_option("no_such_setting").empty());
+}
+
 TEST_CASE("clear_options brings back the profile's values")
 {
     Engine engine;
@@ -272,11 +283,12 @@ TEST_CASE("the app's setting changes replace each other, all or nothing")
     const std::string unknown = bridge::set_options(engine, "no_such_setting=1");
     CHECK(unknown.find("Unknown setting") != std::string::npos);
 
-    REQUIRE(bridge::set_options(engine, "").find("\"ok\":true") != std::string::npos);
-    CHECK(bridge::get_options(engine, "layer_height\nwall_loops\nsupport_type\nno_such_setting\n") ==
+    // Profile values leave out the changes.
+    REQUIRE(bridge::set_options(engine, "wall_loops=6").find("\"ok\":true") != std::string::npos);
+    CHECK(bridge::get_profile_options(engine, "layer_height\nwall_loops\nsupport_type\nno_such_setting\n") ==
           "{\"ok\":true,\"values\":{\"layer_height\":\"0.2\",\"wall_loops\":\"3\","
           "\"support_type\":\"normal(auto)\",\"no_such_setting\":\"\"}}");
-    CHECK(bridge::get_options(engine, "") == "{\"ok\":true,\"values\":{}}");
+    CHECK(bridge::get_profile_options(engine, "") == "{\"ok\":true,\"values\":{}}");
 }
 
 TEST_CASE("a 20 mm cube slices with the desktop profile")

@@ -37,7 +37,7 @@ class FakeEngine : SlicingEngine {
     override fun loadModel(path: String) = load
     override fun validate() = validation
 
-    /** Profile values getOptions() reports for keys without a change. */
+    /** What getProfileOptions() reports. */
     var profileValues = mapOf("layer_height" to "0.2", "wall_loops" to "3")
     /** When set, setOptions() refuses this key, keeping no change. */
     var refuseKey: String? = null
@@ -56,7 +56,7 @@ class FakeEngine : SlicingEngine {
         return OptionsOutcome(true)
     }
 
-    override fun getOptions(keys: List<String>) = keys.associateWith { options[it] ?: profileValues[it].orEmpty() }
+    override fun getProfileOptions(keys: List<String>) = keys.associateWith { profileValues[it].orEmpty() }
 
     override fun slice(gcodePath: String): SliceOutcome {
         beforeSlice()

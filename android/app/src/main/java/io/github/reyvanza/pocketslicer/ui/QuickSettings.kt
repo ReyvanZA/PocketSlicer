@@ -24,12 +24,14 @@ data class ProfileBasics(
     val innerWallWidth: Double,
     val support: SupportChoice,
     val buildPlateOnly: Boolean,
+    /** OrcaSlicer's support_style, e.g. "default", "snug", "tree_hybrid". */
+    val supportStyle: String = "default",
 ) {
     companion object {
         val KEYS = listOf(
             "layer_height", "min_layer_height", "max_layer_height", "nozzle_diameter",
             "line_width", "outer_wall_line_width", "inner_wall_line_width", "wall_loops",
-            "enable_support", "support_type", "support_on_build_plate_only",
+            "enable_support", "support_type", "support_style", "support_on_build_plate_only",
         )
 
         /** Throws [IllegalArgumentException] when a value the screen needs is missing or unreadable. */
@@ -64,6 +66,7 @@ data class ProfileBasics(
                 innerWallWidth = width(text("inner_wall_line_width"), nozzle, general),
                 support = support,
                 buildPlateOnly = flag(text("support_on_build_plate_only")),
+                supportStyle = text("support_style").ifEmpty { "default" },
             )
         }
 
@@ -110,10 +113,13 @@ data class QuickSettings(
         val support = support(p)
         if (support != p.support) {
             out["enable_support"] = if (support == SupportChoice.OFF) "0" else "1"
-            when (support) {
-                SupportChoice.NORMAL -> out["support_type"] = "normal(auto)"
-                SupportChoice.TREE -> out["support_type"] = "tree(auto)"
-                SupportChoice.OFF -> Unit
+            if (support != SupportChoice.OFF) {
+                val tree = support == SupportChoice.TREE
+                out["support_type"] = if (tree) "tree(auto)" else "normal(auto)"
+                // Styles belong to one family (grid and snug to normal supports,
+                // organic and tree_* to tree ones), and the engine does not fix a
+                // mismatch as the desktop's settings screen does.
+                if (!styleFits(p.supportStyle, tree)) out["support_style"] = "default"
             }
         }
         if (support != SupportChoice.OFF && buildPlateOnly(p) != p.buildPlateOnly) {
@@ -162,5 +168,8 @@ data class QuickSettings(
         fun same(a: Double, b: Double) = abs(a - b) < EPS
 
         private const val EPS = 1e-6
+
+        private fun styleFits(style: String, tree: Boolean) =
+            style == "default" || if (tree) style == "organic" || style.startsWith("tree_") else style == "grid" || style == "snug"
     }
 }

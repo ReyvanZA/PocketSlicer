@@ -19,6 +19,7 @@ class QuickSettingsTest {
         "wall_loops" to "3",
         "enable_support" to "1",
         "support_type" to "normal(auto)",
+        "support_style" to "default",
         "support_on_build_plate_only" to "0",
     )
     private val p = ProfileBasics.from(ender)
@@ -89,6 +90,35 @@ class QuickSettingsTest {
         assertEquals(
             mapOf("enable_support" to "1", "support_type" to "normal(auto)"),
             QuickSettings(support = SupportChoice.NORMAL).overrides(off),
+        )
+    }
+
+    @Test
+    fun aSupportStyleOfTheOtherFamilyIsReset() {
+        val snug = ProfileBasics.from(ender + ("support_style" to "snug"))
+        assertEquals("snug", snug.supportStyle)
+        assertEquals(
+            mapOf("enable_support" to "1", "support_type" to "tree(auto)", "support_style" to "default"),
+            QuickSettings(support = SupportChoice.TREE).overrides(snug),
+        )
+        // Off keeps the style; Normal is the profile's own choice, so nothing is sent.
+        assertEquals(mapOf("enable_support" to "0"), QuickSettings(support = SupportChoice.OFF).overrides(snug))
+        val hybrid = ProfileBasics.from(ender + mapOf("support_type" to "tree(auto)", "support_style" to "tree_hybrid"))
+        assertEquals(
+            mapOf("enable_support" to "1", "support_type" to "normal(auto)", "support_style" to "default"),
+            QuickSettings(support = SupportChoice.NORMAL).overrides(hybrid),
+        )
+        // A style that fits both, or the new family, stays.
+        assertEquals(
+            mapOf("enable_support" to "1", "support_type" to "tree(auto)"),
+            QuickSettings(support = SupportChoice.TREE).overrides(p),
+        )
+        val offWithOrganic = ProfileBasics.from(
+            ender + mapOf("enable_support" to "0", "support_type" to "normal(auto)", "support_style" to "organic"),
+        )
+        assertEquals(
+            mapOf("enable_support" to "1", "support_type" to "tree(auto)"),
+            QuickSettings(support = SupportChoice.TREE).overrides(offWithOrganic),
         )
     }
 

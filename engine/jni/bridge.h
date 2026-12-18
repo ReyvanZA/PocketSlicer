@@ -53,10 +53,11 @@ OptionList parse_options(const std::string &text);
 //   {"ok":bool,"error":str,"optionKey":str}   optionKey names the rejected setting
 std::string set_options(Engine &engine, const std::string &text);
 
-// Current values of the settings named in `keys` (one per line), as
+// The profile's own values (Engine::get_profile_option) of the settings named
+// in `keys` (one per line), as
 //   {"ok":true,"values":{key:str,...}}
 // An unknown key gets "".
-std::string get_options(const Engine &engine, const std::string &keys);
+std::string get_profile_options(const Engine &engine, const std::string &keys);
 
 // Latest progress of a running slice. libslic3r may report progress from its
 // worker threads, where no JNIEnv exists, so the engine's callback only stores

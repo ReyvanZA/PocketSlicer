@@ -243,7 +243,7 @@ std::string set_options(Engine &engine, const std::string &text)
     return "{\"ok\":true,\"error\":\"\",\"optionKey\":\"\"}";
 }
 
-std::string get_options(const Engine &engine, const std::string &keys)
+std::string get_profile_options(const Engine &engine, const std::string &keys)
 {
     std::string values;
     size_t      start = 0;
@@ -255,7 +255,7 @@ std::string get_options(const Engine &engine, const std::string &keys)
         if (!key.empty()) {
             if (!values.empty())
                 values += ',';
-            values += json_string(key) + ":" + json_string(engine.get_option(key));
+            values += json_string(key) + ":" + json_string(engine.get_profile_option(key));
         }
         start = end + 1;
     }
