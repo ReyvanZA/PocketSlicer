@@ -118,10 +118,12 @@ def remote_path(local, corpus):
 
 def device_env(cxx_shared):
     """Environment for programs run on the phone. The engine's scratch folders go
-    under TMPDIR; the shared C++ runtime (HWASan build) sits next to pslice."""
+    under TMPDIR. For the HWASan build the shared C++ runtime sits next to pslice,
+    and LD_HWASAN=1 has the loader start the process in HWASan mode, which a
+    normal (non-HWASan) Android 14+ image needs (the NDK's wrap.sh does the same)."""
     env = [f"TMPDIR={REMOTE}/tmp"]
     if cxx_shared:
-        env.append(f"LD_LIBRARY_PATH={REMOTE}")
+        env += [f"LD_LIBRARY_PATH={REMOTE}", "LD_HWASAN=1"]
     return env
 
 

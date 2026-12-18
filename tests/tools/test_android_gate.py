@@ -160,7 +160,7 @@ class MainTests(unittest.TestCase):
         slices = [c for c in fake.shell_commands() if "/pslice " in c]
         self.assertEqual(len(slices), 1)  # golden only, no timed runs
         self.assertTrue(slices[0].startswith(
-            f"TMPDIR={ag.REMOTE}/tmp LD_LIBRARY_PATH={ag.REMOTE} {ag.REMOTE}/pslice"))
+            f"TMPDIR={ag.REMOTE}/tmp LD_LIBRARY_PATH={ag.REMOTE} LD_HWASAN=1 {ag.REMOTE}/pslice"))
 
     def test_soak_on_the_phone(self):
         def pslice(argv):
