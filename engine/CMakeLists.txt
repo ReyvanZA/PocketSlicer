@@ -129,6 +129,8 @@ endforeach ()
 
 add_subdirectory("${ORCA_SOURCE_DIR}/src/libslic3r" "src/libslic3r")
 target_compile_options(libslic3r PRIVATE -w)
+# Standard-library behaviour the patches pin down (engine/patches/0002-*).
+target_include_directories(libslic3r PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/compat")
 target_compile_options(libslic3r_cgal PRIVATE -w)
 
 # --- PocketSlicer ------------------------------------------------------------

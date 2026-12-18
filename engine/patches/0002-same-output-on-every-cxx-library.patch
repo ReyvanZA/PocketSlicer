@@ -1,0 +1,94 @@
+diff --git a/src/libslic3r/Fill/FillRectilinear.cpp b/src/libslic3r/Fill/FillRectilinear.cpp
+index 3d020cbd..8894f933 100644
+--- a/src/libslic3r/Fill/FillRectilinear.cpp
++++ b/src/libslic3r/Fill/FillRectilinear.cpp
+@@ -11,6 +11,8 @@
+ #include <limits>
+ #include <random>
+ 
++#include "pocketslicer/stdlib_compat.hpp"
++
+ #include <boost/container/small_vector.hpp>
+ #include <boost/log/trivial.hpp>
+ #include <boost/static_assert.hpp>
+@@ -2436,7 +2438,9 @@ static std::vector<MonotonicRegionLink> chain_monotonic_regions(
+             // Pick randomly the first from the queue at random orientation.
+             //FIXME picking the 1st monotonic region should likely be done based on accumulated pheromone level as well,
+             // but the inefficiency caused by the random pick of the 1st monotonic region is likely insignificant.
+-            int first_idx = std::uniform_int_distribution<>(0, int(queue.size()) - 1)(rng);
++            // PocketSlicer: std::uniform_int_distribution picks differently on libc++ (Android);
++            // draw the way desktop OrcaSlicer does on every C++ library (see stdlib_compat.hpp).
++            int first_idx = pocketslicer::compat::uniform_index(rng, int(queue.size()));
+             path.emplace_back(MonotonicRegionLink{ queue[first_idx], rng() > rng.max() / 2 });
+             *(queue.begin() + first_idx) = std::move(queue.back());
+             queue.pop_back();
+diff --git a/src/libslic3r/PerimeterGenerator.cpp b/src/libslic3r/PerimeterGenerator.cpp
+index fae9019c..c736c0b3 100644
+--- a/src/libslic3r/PerimeterGenerator.cpp
++++ b/src/libslic3r/PerimeterGenerator.cpp
+@@ -1,4 +1,5 @@
+ #include "PerimeterGenerator.hpp"
++#include "pocketslicer/stdlib_compat.hpp"
+ #include "Arachne/utils/ExtrusionLine.hpp"
+ #include "Arachne/utils/ExtrusionJunction.hpp"
+ #include "BridgeDetector.hpp"
+@@ -512,20 +513,32 @@ static ExtrusionEntityCollection traverse_extrusions(const PerimeterGenerator& p
+                         bool   is_overhang = false;
+                     };
+                     std::unordered_map<Point, PointInfo, PointHash> point_occurrence;
++                    // PocketSlicer: the points in first-insertion order, to visit them below in the
++                    // order desktop OrcaSlicer does on every C++ library (see stdlib_compat.hpp).
++                    std::vector<Point>  inserted_points;
++                    std::vector<size_t> inserted_hashes;
++                    auto occurrence_of = [&](const Point &p) -> PointInfo & {
++                        auto [it, inserted] = point_occurrence.try_emplace(p);
++                        if (inserted) {
++                            inserted_points.push_back(p);
++                            inserted_hashes.push_back(PointHash()(p));
++                        }
++                        return it->second;
++                    };
+                     for (const ExtrusionPath& path : paths) {
+                         Point first_p = path.polyline.first_point().to_point();
+                         Point last_p  = path.polyline.last_point().to_point();
+-                        ++point_occurrence[first_p].occurrence;
+-                        ++point_occurrence[last_p].occurrence;
++                        ++occurrence_of(first_p).occurrence;
++                        ++occurrence_of(last_p).occurrence;
+                         if (path.role() == erOverhangPerimeter) {
+-                            point_occurrence[first_p].is_overhang = true;
+-                            point_occurrence[last_p].is_overhang = true;
++                            occurrence_of(first_p).is_overhang = true;
++                            occurrence_of(last_p).is_overhang = true;
+                         }
+                     }
+ 
+                     // Prefer non-overhang point as a starting point.
+-                    for (const std::pair<Point, PointInfo> pt : point_occurrence)
+-                        if (pt.second.occurrence == 1) {
++                    for (size_t idx : pocketslicer::compat::libstdcxx_iteration_order(inserted_hashes))
++                        if (const std::pair<Point, PointInfo> pt = *point_occurrence.find(inserted_points[idx]); pt.second.occurrence == 1) {
+                             start_point = pt.first;
+                             if (!pt.second.is_overhang) {
+                                 start_point = pt.first;
+diff --git a/src/libslic3r/ShortEdgeCollapse.cpp b/src/libslic3r/ShortEdgeCollapse.cpp
+index 59637b4d..69c67db2 100644
+--- a/src/libslic3r/ShortEdgeCollapse.cpp
++++ b/src/libslic3r/ShortEdgeCollapse.cpp
+@@ -1,4 +1,5 @@
+ #include "ShortEdgeCollapse.hpp"
++#include "pocketslicer/stdlib_compat.hpp"
+ #include "Point.hpp"
+ #include "TriangleMesh.hpp"
+ #include "libslic3r/NormalUtils.hpp"
+@@ -100,7 +101,9 @@ void its_short_edge_collpase(indexed_triangle_set &mesh, size_t target_triangle_
+         float max_edge_len_squared = edge_len * edge_len;
+ 
+         //shuffle the faces and traverse in random order, this MASSIVELY improves the quality of the result
+-        std::shuffle(face_indices.begin(), face_indices.end(), generator);
++        // PocketSlicer: std::shuffle differs between C++ libraries; shuffle the way
++        // desktop OrcaSlicer's Linux build does on every library (see stdlib_compat.hpp).
++        pocketslicer::compat::shuffle(face_indices.begin(), face_indices.end(), generator);
+         
+         int allowed_face_removals = int(face_indices.size()) - int(target_triangle_count);
+         for (const size_t &face_idx : face_indices) {
