@@ -70,6 +70,8 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     private class Pending(val job: SliceJob, val onProgress: (Progress) -> Unit) {
         val result = CompletableDeferred<JobResult>()
         val startedAt = System.currentTimeMillis()
+        /** onEngineDied() will fill in the result (a moment later, see there). */
+        var engineDied = false
     }
     private var pending: Pending? = null
     private var pidRequest: CompletableDeferred<Int>? = null
@@ -136,7 +138,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             } catch (e: Exception) {
                 // The engine died while connecting (onEngineDied already filled in
                 // the result), or Android refused to start the service.
-                if (!p.result.isCompleted) {
+                if (!p.result.isCompleted && !p.engineDied) {
                     p.result.complete(JobResult(job.id, JobResult.Status.FAILED, "Could not start the slicing engine: ${e.message}"))
                 }
             }
@@ -379,6 +381,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         // cancels that wait and starts the engine at once.
         unbind()
         pending?.let { p ->
+            p.engineDied = true
             // Android records why the process ended just after it has gone: ask a moment later.
             main.postDelayed({
                 val reason = EngineExit.lastReason(app, p.startedAt)

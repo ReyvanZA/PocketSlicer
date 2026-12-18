@@ -35,9 +35,22 @@ class CrashReportsTest {
     }
 
     @Test
+    fun exitsFromBeforeOptingInAreNotKept() {
+        val r = reports()
+        r.setEnabled(true, nowMs = 10_000)
+        r.recordExit("app:engine", "native crash", "SIGSEGV", 9_000)
+        assertTrue(r.list().isEmpty())
+        r.recordExit("app:engine", "native crash", "SIGSEGV", 11_000)
+        assertEquals(1, r.list().size)
+        r.setEnabled(true, nowMs = 20_000) // already on: unchanged
+        r.recordExit("app:engine", "native crash", "SIGSEGV", 12_000)
+        assertEquals(2, r.list().size)
+    }
+
+    @Test
     fun eachRecordedExitIsKeptOnce() {
         val r = reports()
-        r.setEnabled(true)
+        r.setEnabled(true, nowMs = 0)
         r.recordExit("app:engine", "native crash", "SIGSEGV", 1000)
         r.recordExit("app:engine", "native crash", "SIGSEGV", 1000)
         r.recordExit("app:engine", "out of memory", "", 500) // older than the last one seen
@@ -91,9 +104,15 @@ class CrashReportsTest {
 
     @Test
     fun onlyAbnormalEndsAreReported() {
-        assertEquals("native crash", PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_CRASH_NATIVE))
-        assertEquals("out of memory", PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_LOW_MEMORY))
-        assertNull(PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_USER_REQUESTED))
-        assertNull(PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_EXIT_SELF))
+        assertEquals("native crash", PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_CRASH_NATIVE, engine = true))
+        assertEquals("native crash", PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_CRASH_NATIVE, engine = false))
+        assertEquals("not responding", PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_ANR, engine = false))
+        assertEquals("out of memory", PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_LOW_MEMORY, engine = true))
+        // Android reclaiming the app in the background is not a failure.
+        assertNull(PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_LOW_MEMORY, engine = false))
+        // Java crashes are kept by the handler already, not again from the exit list.
+        assertNull(PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_CRASH, engine = false))
+        assertNull(PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_USER_REQUESTED, engine = false))
+        assertNull(PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_EXIT_SELF, engine = true))
     }
 }

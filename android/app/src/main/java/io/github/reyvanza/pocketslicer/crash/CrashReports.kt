@@ -21,10 +21,15 @@ class CrashReports(private val dir: File, private val about: String = "") {
 
     val enabled: Boolean get() = flag.isFile
 
-    /** Turning it off deletes the reports kept so far. */
-    fun setEnabled(on: Boolean) {
+    /**
+     * Turning it off deletes the reports kept so far. Turning it on keeps only
+     * what happens from [nowMs]: earlier process ends were not agreed to.
+     */
+    fun setEnabled(on: Boolean, nowMs: Long = System.currentTimeMillis()) {
         if (on) {
+            if (enabled) return
             dir.mkdirs()
+            seen.writeText(nowMs.toString())
             flag.writeText("1")
         } else {
             flag.delete()
