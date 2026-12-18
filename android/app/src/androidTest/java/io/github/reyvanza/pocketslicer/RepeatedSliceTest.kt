@@ -34,12 +34,13 @@ class RepeatedSliceTest {
     private lateinit var client: EngineClient
     private val context get() = TestModels.target
 
-    @Before fun setUp() = runBlocking(Dispatchers.Main) { client = EngineClient(context) }
+    @Before fun setUp(): Unit = runBlocking(Dispatchers.Main) { client = EngineClient(context) }
 
-    @After fun tearDown() = runBlocking(Dispatchers.Main) { client.close() }
+    @After fun tearDown(): Unit = runBlocking(Dispatchers.Main) { client.close() }
 
     @Test
-    fun twentyCyclesKeepMemoryFlat() = runBlocking(Dispatchers.Main) {
+    // JUnit only runs methods that return void, hence the explicit Unit.
+    fun twentyCyclesKeepMemoryFlat(): Unit = runBlocking(Dispatchers.Main) {
         val importer = ModelImporter(context.contentResolver, File(context.cacheDir, "import"))
         val outDir = File(context.cacheDir, "gcode-test").apply { mkdirs() }
         val source = TestModels.contentUri("cube_20mm.stl")

@@ -23,7 +23,7 @@ class EngineCrashTest {
     private val context get() = TestModels.target
 
     @Test
-    fun crashDuringSliceIsReportedAndTheEngineComesBack() = runBlocking(Dispatchers.Main) {
+    fun crashDuringSliceIsReportedAndTheEngineComesBack(): Unit = runBlocking(Dispatchers.Main) {
         val client = EngineClient(context)
         try {
             val importer = ModelImporter(context.contentResolver, File(context.cacheDir, "import"))
