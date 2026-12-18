@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <new>
 #include <string>
 
 namespace fs = std::filesystem;
@@ -805,7 +806,7 @@ TEST_CASE("the bridge describes plates and objects and places the model")
     CHECK(first.find("\"plates\":[{\"index\":0,\"name\":\"Cubes\",\"objectCount\":2},"
                      "{\"index\":1,\"name\":\"Cylinder\",\"objectCount\":1}]") != std::string::npos);
     CHECK(first.find("{\"name\":\"cube A\",\"sizeX\":20,\"sizeY\":20,\"sizeZ\":20,\"instances\":1,\"parts\":1,"
-                     "\"negativeVolumes\":0,\"fits\":true}") != std::string::npos);
+                     "\"negativeVolumes\":0,\"triangles\":12,\"fits\":true}") != std::string::npos);
 
     CHECK(bridge::place_model(engine, 2, false, 1., false) == "{\"ok\":false,\"error\":\"The model has no plate 3\"}");
     CHECK(bridge::place_model(engine, 1, false, 1., true) == "{\"ok\":true,\"error\":\"\"}");
@@ -1104,4 +1105,29 @@ TEST_CASE("a slice reports cost, filament type and layer height for the result")
     REQUIRE(s2.ok);
     CHECK(std::abs(s2.layer_height - 0.28) < 1e-9);
     CHECK(s2.cost < 1e-9);
+}
+
+TEST_CASE("running out of memory while slicing is reported, not a crash")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    TempFile out("oom.gcode");
+    // The last progress report runs on this thread, inside the slice's error handling.
+    auto s = engine.slice_to_file(out.str(), [](int percent, const std::string &) {
+        if (percent == 100)
+            throw std::bad_alloc();
+    });
+    CHECK_FALSE(s.ok);
+    CHECK(s.error == pocketslicer::OUT_OF_MEMORY_ERROR);
+    // The engine still works afterwards.
+    CHECK(engine.slice_to_file(out.str()).ok);
+}
+
+TEST_CASE("objects report their triangle count for the large-model warning")
+{
+    Engine engine;
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.objects().size() == 1);
+    CHECK(engine.objects()[0].triangles == 12);
 }

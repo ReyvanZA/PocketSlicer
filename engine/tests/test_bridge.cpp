@@ -128,7 +128,8 @@ TEST_CASE("guarded() turns exceptions into an error result", "[bridge]")
     CHECK(guarded([]() -> std::string { throw std::runtime_error("mesh \"broken\""); }) ==
           "{\"ok\":false,\"error\":\"Engine error: mesh \\\"broken\\\"\"}");
     CHECK(guarded([]() -> std::string { throw 42; }) == "{\"ok\":false,\"error\":\"Engine error: unknown exception\"}");
-    CHECK(guarded([]() -> std::string { throw std::bad_alloc(); }).rfind("{\"ok\":false,\"error\":\"Engine error: ", 0) == 0);
+    CHECK(guarded([]() -> std::string { throw std::bad_alloc(); }) ==
+          "{\"ok\":false,\"error\":" + json_string(pocketslicer::OUT_OF_MEMORY_ERROR) + "}");
 }
 
 TEST_CASE("ProgressBox keeps the latest, highest progress", "[bridge]")

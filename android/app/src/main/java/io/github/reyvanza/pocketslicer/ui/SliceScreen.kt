@@ -46,6 +46,7 @@ fun SliceScreen(
     onProfiles: () -> Unit,
     onUseProjectSettings: () -> Unit,
     onAdvanced: () -> Unit = {},
+    onAbout: () -> Unit = {},
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val profileState by profiles.state.collectAsStateWithLifecycle()
@@ -182,11 +183,14 @@ fun SliceScreen(
                 }
                 Messages(state.notices)
 
-                Text(
-                    stringResource(R.string.credit),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 24.dp),
-                )
+                Row(Modifier.padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.credit),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onAbout, modifier = Modifier.testTag("about")) { Text(stringResource(R.string.about)) }
+                }
             }
         }
     }

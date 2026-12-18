@@ -1,5 +1,6 @@
 package io.github.reyvanza.pocketslicer.ui
 
+import android.app.ActivityManager
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -90,6 +92,15 @@ fun ModelDetails(
             }
         }
         for (o in inspection.info.objects) ObjectLine(o)
+        val totalRam = totalMemory()
+        if (LargeModel.isLarge(inspection.info.objects, totalRam)) {
+            Text(
+                stringResource(R.string.large_model, LargeModel.count(LargeModel.triangles(inspection.info.objects))),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.testTag("largeModel"),
+            )
+        }
         SizeHint(inspection.info.objects)
         SizeTools(state, enabled, onScale, onScaleBy, onScaleToFit)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -155,6 +166,16 @@ private fun ObjectLine(o: ObjectSummary) {
             style = MaterialTheme.typography.bodySmall,
             color = if (o.fits) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
         )
+    }
+}
+
+/** The phone's total memory in bytes, 0 when unknown. */
+@Composable
+private fun totalMemory(): Long {
+    val context = LocalContext.current
+    return remember(context) {
+        val am = context.getSystemService(ActivityManager::class.java) ?: return@remember 0L
+        ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem
     }
 }
 

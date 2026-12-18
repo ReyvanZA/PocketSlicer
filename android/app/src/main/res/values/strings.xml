@@ -91,4 +91,24 @@
     <string name="notification_title">Slicing %1$s</string>
     <string name="notification_preparing">Preparing</string>
     <string name="error_foreground_refused">Android did not let the slice run right now. Nothing was saved; please try again.</string>
+    <string name="large_model">Large model: %1$s triangles. Slicing may run out of memory on this phone. If it does, close other apps, or simplify the model on the computer.</string>
+    <string name="about">About</string>
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s (build %2$s)</string>
+    <string name="about_credit">Powered by the OrcaSlicer engine %1$s</string>
+    <string name="about_not_endorsed">PocketSlicer is not made or endorsed by the OrcaSlicer project.</string>
+    <string name="about_licence_title">Free software</string>
+    <string name="about_licence">PocketSlicer is free software under the GNU Affero General Public License, version 3. You can get its source code, change it and share it under the same licence.</string>
+    <string name="about_source">Source code</string>
+    <string name="about_show_licence">Licence (AGPL-3.0)</string>
+    <string name="about_show_notices">Third-party software</string>
+    <string name="crash_reports_keep">Keep crash reports on this phone</string>
+    <string name="crash_reports_explained">Off by default. Reports stay on this phone and are never sent automatically; you can share them yourself, for example to report a bug. Turning this off deletes them.</string>
+    <plurals name="crash_reports_count">
+        <item quantity="one">%1$d crash report</item>
+        <item quantity="other">%1$d crash reports</item>
+    </plurals>
+    <string name="crash_reports_share">Share</string>
+    <string name="crash_reports_delete">Delete</string>
+    <string name="crash_reports_subject">PocketSlicer crash reports</string>
 </resources>

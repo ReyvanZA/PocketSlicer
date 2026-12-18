@@ -33,6 +33,8 @@ data class ObjectSummary(
     val parts: Int = 1,
     val negativeVolumes: Int = 0,
     val fits: Boolean = true,
+    /** Mesh triangles of one copy, for the large-model warning. */
+    val triangles: Long = 0,
 )
 
 data class ModelInfo(
@@ -169,6 +171,7 @@ object EngineJson {
                     parts = m.optInt("parts", 1),
                     negativeVolumes = m.optInt("negativeVolumes", 0),
                     fits = m.optBoolean("fits", false),
+                    triangles = m.optLong("triangles", 0),
                 )
             },
         )

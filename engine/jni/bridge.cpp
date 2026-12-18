@@ -314,7 +314,8 @@ std::string model_info(const Engine &engine)
         objects += "{\"name\":" + json_string(o.name) + ",\"sizeX\":" + mm(o.size_x) +
                    ",\"sizeY\":" + mm(o.size_y) + ",\"sizeZ\":" + mm(o.size_z) +
                    ",\"instances\":" + std::to_string(o.instances) + ",\"parts\":" + std::to_string(o.parts) +
-                   ",\"negativeVolumes\":" + std::to_string(o.negative_volumes) + ",\"fits\":" + bool_json(o.fits) + "}";
+                   ",\"negativeVolumes\":" + std::to_string(o.negative_volumes) +
+                   ",\"triangles\":" + std::to_string(o.triangles) + ",\"fits\":" + bool_json(o.fits) + "}";
     }
     return "{\"ok\":true,\"selected\":" + std::to_string(engine.selected_plate()) + ",\"plates\":[" + plates +
            "],\"objects\":[" + objects + "],\"fitScale\":" + json_number(engine.fit_scale()) + "}";
@@ -373,6 +374,8 @@ std::string guarded(const std::function<std::string()> &call)
     std::string error;
     try {
         return call();
+    } catch (const std::bad_alloc &) {
+        error = OUT_OF_MEMORY_ERROR;
     } catch (const std::exception &e) {
         error = std::string("Engine error: ") + e.what();
     } catch (...) {

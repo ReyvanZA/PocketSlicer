@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -40,7 +41,8 @@ class OpenWithTest {
             compose.onNodeWithText("cube_20mm.stl").assertExists()
             compose.onNodeWithTag("slice").assertIsEnabled().performClick()
             compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("result")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("cube_20mm.gcode").assertExists()
+            // Named like the desktop: model, filament, layer height, time.
+            compose.onNode(hasText("cube_20mm_PLA_0.2mm_", substring = true)).assertExists()
             compose.onNodeWithText("Powered by the OrcaSlicer engine").assertExists()
         }
     }

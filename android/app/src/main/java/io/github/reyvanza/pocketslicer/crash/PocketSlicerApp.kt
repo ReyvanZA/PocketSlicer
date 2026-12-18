@@ -1,0 +1,56 @@
+package io.github.reyvanza.pocketslicer.crash
+
+import android.app.ActivityManager
+import android.app.Application
+import android.app.ApplicationExitInfo
+import android.os.Build
+import androidx.annotation.RequiresApi
+import io.github.reyvanza.pocketslicer.BuildConfig
+import java.io.File
+
+/** Installs the opt-in crash reports (CrashReports) in the app and engine processes. */
+class PocketSlicerApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        val reports = reports(this)
+        val process = processName()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching { reports.recordCrash(process, thread.name, error) }
+            previous?.uncaughtException(thread, error)
+        }
+        // The app process reads what Android recorded about earlier process ends,
+        // which covers native engine crashes that no Java handler sees.
+        if (!process.contains(':') && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && reports.enabled) {
+            runCatching { recordExits(reports) }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun recordExits(reports: CrashReports) {
+        val am = getSystemService(ActivityManager::class.java) ?: return
+        for (exit in am.getHistoricalProcessExitReasons(packageName, 0, 10).sortedBy { it.timestamp }) {
+            val reason = reasonName(exit.reason) ?: continue
+            reports.recordExit(exit.processName, reason, exit.description.orEmpty(), exit.timestamp)
+        }
+    }
+
+    private fun processName(): String = Application.getProcessName()
+
+    companion object {
+        fun reports(app: Application): CrashReports = CrashReports(
+            File(app.filesDir, "crash-reports"),
+            about = "PocketSlicer ${BuildConfig.VERSION_NAME} (${BuildConfig.SOURCE_REVISION.take(12)}), " +
+                "engine ${BuildConfig.ENGINE_VERSION}, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}",
+        )
+
+        /** The process ends worth a report; null for normal ones (user closed it, Android tidied up). */
+        fun reasonName(reason: Int): String? = when (reason) {
+            ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
+            ApplicationExitInfo.REASON_CRASH -> "crash"
+            ApplicationExitInfo.REASON_ANR -> "not responding"
+            ApplicationExitInfo.REASON_LOW_MEMORY -> "out of memory"
+            else -> null
+        }
+    }
+}

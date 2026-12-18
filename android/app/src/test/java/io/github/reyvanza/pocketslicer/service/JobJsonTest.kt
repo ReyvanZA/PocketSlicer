@@ -112,7 +112,7 @@ class JobJsonTest {
             info = ModelInfo(
                 plates = listOf(PlateInfo(0, "Cubes", 2), PlateInfo(1, "Cylinder \u00e9", 1)),
                 selected = 1,
-                objects = listOf(ObjectSummary("cylinder", 30.0, 30.0, 30.5, 2, 3, 1, false)),
+                objects = listOf(ObjectSummary("cylinder", 30.0, 30.0, 30.5, 2, 3, 1, false, triangles = 256)),
                 fitScale = 2.5,
             ),
         )

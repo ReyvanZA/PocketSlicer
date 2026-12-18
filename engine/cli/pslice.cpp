@@ -274,7 +274,7 @@ int main(int argc, char **argv)
         for (const auto &o : engine.objects())
             std::cout << o.name << "\t" << o.size_x << " x " << o.size_y << " x " << o.size_z << " mm\t" << o.parts
                       << " part(s)\t" << o.negative_volumes << " negative\t" << o.instances << " instance(s)\t"
-                      << (o.fits ? "fits" : "does not fit") << "\n";
+                      << o.triangles << " triangles\t" << (o.fits ? "fits" : "does not fit") << "\n";
         std::cout << "fit scale " << engine.fit_scale() * 100. << "%\n";
         return 0;
     }

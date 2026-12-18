@@ -16,6 +16,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.core.content.edit
+import androidx.core.net.toUri
+import io.github.reyvanza.pocketslicer.BuildConfig
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.crash.PocketSlicerApp
 import io.github.reyvanza.pocketslicer.model.ModelFiles
 import io.github.reyvanza.pocketslicer.profile.ProfileFiles
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +70,7 @@ class MainActivity : ComponentActivity() {
                         onProfiles = { screen = Screen.PROFILES },
                         onUseProjectSettings = viewModel::useProjectSettings,
                         onAdvanced = { screen = Screen.ADVANCED },
+                        onAbout = { screen = Screen.ABOUT },
                     )
                     Screen.PROFILES -> ProfilesScreen(
                         controller = viewModel.profiles,
@@ -75,6 +80,13 @@ class MainActivity : ComponentActivity() {
                     Screen.ADVANCED -> AdvancedScreen(
                         advanced = viewModel.advanced,
                         controller = viewModel.controller,
+                        onBack = { screen = Screen.MAIN },
+                    )
+                    Screen.ABOUT -> AboutScreen(
+                        reports = PocketSlicerApp.reports(application),
+                        readLegal = { path -> runCatching { assets.open(path).use { it.reader().readText() } }.getOrDefault("") },
+                        onOpenSource = ::openSource,
+                        onShareReports = ::shareText,
                         onBack = { screen = Screen.MAIN },
                     )
                 }
@@ -95,6 +107,20 @@ class MainActivity : ComponentActivity() {
             else -> null
         } ?: return
         viewModel.open(uri)
+    }
+
+    private fun openSource() {
+        val url = BuildConfig.SOURCE_URL
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+    }
+
+    /** Crash reports go out only when the user shares them (AboutScreen). */
+    private fun shareText(text: String) {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, getString(R.string.crash_reports_subject))
+            .putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, null))
     }
 
     private fun share(gcode: File) {
@@ -120,7 +146,7 @@ class MainActivity : ComponentActivity() {
             if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
         }
 
-    private enum class Screen { MAIN, PROFILES, ADVANCED }
+    private enum class Screen { MAIN, PROFILES, ADVANCED, ABOUT }
 
     companion object {
         /** No registered type exists; this one keeps the .gcode name in the save dialog. */

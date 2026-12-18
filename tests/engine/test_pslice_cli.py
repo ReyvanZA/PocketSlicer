@@ -88,7 +88,7 @@ class PsliceCliTests(unittest.TestCase):
     def test_objects_of_each_plate(self):
         proc = self.run_pslice("--profile", PROJECT, "--plate", "2", "--objects", TWO_PLATES)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(proc.stdout.splitlines()[0], "cylinder\t30 x 30 x 30 mm\t1 part(s)\t0 negative\t1 instance(s)\tfits")
+        self.assertEqual(proc.stdout.splitlines()[0], "cylinder\t30 x 30 x 30 mm\t1 part(s)\t0 negative\t1 instance(s)\t256 triangles\tfits")
 
     def test_scope_notices_are_printed(self):
         proc = self.run_pslice("--profile", PROJECT, "--objects", PARTS)

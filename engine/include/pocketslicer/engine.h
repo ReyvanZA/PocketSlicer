@@ -23,6 +23,10 @@ namespace pocketslicer {
 // Version of the OrcaSlicer engine this library was built from, e.g. "2.5.3".
 const char *engine_version();
 
+// The error a load or slice reports when memory runs out (std::bad_alloc).
+// The app also shows it when Android ends the engine for lack of memory.
+extern const char *const OUT_OF_MEMORY_ERROR;
+
 // Folder holding the engine's data files: OrcaSlicer's resources/info/*.json
 // and resources/flush/*. Call once before slicing; applies to every Engine.
 void set_resources_dir(const std::string &path);
@@ -57,6 +61,7 @@ struct ObjectInfo
     int         instances = 1;
     int         parts = 0;            // model parts
     int         negative_volumes = 0; // kept: they cut the parts
+    size_t      triangles = 0;        // mesh triangles of one copy, for the large-model warning
     bool        fits = false;         // inside the printable area (object only; skirt and brim are checked when slicing)
 };
 

@@ -41,6 +41,10 @@ namespace pocketslicer {
 
 using namespace Slic3r;
 
+const char *const OUT_OF_MEMORY_ERROR =
+    "Not enough memory for this model. Close other apps and try again, or try a smaller model or "
+    "lighter settings (for example normal instead of tree supports).";
+
 const char *engine_version() { return PS_ORCA_VERSION; }
 
 void set_resources_dir(const std::string &path) { Slic3r::set_resources_dir(path); }
@@ -707,6 +711,9 @@ LoadResult Engine::load_model(const std::string &path)
         // Forget the scratch folder without touching it (ScratchGuard deletes it),
         // so the model never asks the backup thread about it again.
         model.set_backup_path("detach");
+    } catch (const std::bad_alloc &) {
+        result.error = OUT_OF_MEMORY_ERROR;
+        return result;
     } catch (const std::exception &e) {
         result.error = e.what();
         return result;
@@ -809,6 +816,7 @@ std::vector<ObjectInfo> Engine::objects() const
                 ++info.parts;
             else if (volume->is_negative_volume())
                 ++info.negative_volumes;
+            info.triangles += volume->mesh().facets_count();
         }
         info.fits = fits;
         out.push_back(info);
@@ -1047,6 +1055,9 @@ ProfileResult Engine::load_profile(const std::string &path)
             result.error = "A profile must come from an OrcaSlicer project (.3mf) or G-code (.gcode)";
             return result;
         }
+    } catch (const std::bad_alloc &) {
+        result.error = OUT_OF_MEMORY_ERROR;
+        return result;
     } catch (const std::exception &e) {
         result.error = e.what();
         return result;
@@ -1429,12 +1440,14 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
         if (const auto *types = config.option<ConfigOptionStrings>("filament_type"); types && !types->values.empty())
             result.filament_type = types->values.front();
         result.layer_height = config.opt_float("layer_height");
-        result.ok           = true;
         if (progress)
             progress(100, "Done");
+        result.ok = true; // only once nothing after it can throw
     } catch (const CanceledException &) {
         result.canceled = true;
         result.error    = "Canceled";
+    } catch (const std::bad_alloc &) {
+        result.error = OUT_OF_MEMORY_ERROR;
     } catch (const std::exception &e) {
         result.error = e.what();
     }

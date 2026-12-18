@@ -50,6 +50,32 @@ files (`resources/info`, `resources/flush`) and the built-in profile into the AP
 `-Ppocketslicer.jniLibsDir=<dir>` to take the library from elsewhere (CI does this with its
 artifact).
 
+### Signing
+
+Debug and release APKs are signed with the committed `app/debug.keystore`, so every build, from CI
+or a computer, installs over the copy on the phone. To sign releases with a private key instead,
+keep the keystore out of the repository and pass:
+
+```sh
+./gradlew :app:assembleRelease \
+    -Ppocketslicer.releaseStoreFile=/path/to/release.jks \
+    -Ppocketslicer.releaseStorePassword=... \
+    -Ppocketslicer.releaseKeyAlias=... \
+    -Ppocketslicer.releaseKeyPassword=...
+```
+
+Android refuses an update signed with a different key, so the first install with the new key needs
+the app uninstalled first (imported profiles are lost; export them as G-code from the desktop again).
+
+### About, licence and crash reports
+
+The About screen (from the main screen) shows the version and the commit it was built from, the
+"Powered by the OrcaSlicer engine" credit, the AGPL-3.0 licence and `THIRD_PARTY_NOTICES.md`
+(both packed from the repository root), and a link to the source. Crash reports are off by default;
+when the user turns them on, crashes of either process and the process ends Android records
+(native engine crashes, out of memory) are kept as text files on the phone, at most ten, and leave
+it only through the user's own Share.
+
 ## Tests
 
 ```sh

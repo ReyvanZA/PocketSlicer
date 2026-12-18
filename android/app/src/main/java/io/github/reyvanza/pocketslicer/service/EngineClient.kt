@@ -69,6 +69,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
 
     private class Pending(val job: SliceJob, val onProgress: (Progress) -> Unit) {
         val result = CompletableDeferred<JobResult>()
+        val startedAt = System.currentTimeMillis()
     }
     private var pending: Pending? = null
     private var pidRequest: CompletableDeferred<Int>? = null
@@ -377,14 +378,12 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         // grows with each crash (minutes on the S24); a new bindService() call
         // cancels that wait and starts the engine at once.
         unbind()
-        pending?.let {
-            it.result.complete(
-                JobResult(
-                    it.job.id,
-                    JobResult.Status.ENGINE_CRASHED,
-                    "The slicing engine stopped unexpectedly. Nothing was saved; you can slice again.",
-                ),
-            )
+        pending?.let { p ->
+            // Android records why the process ended just after it has gone: ask a moment later.
+            main.postDelayed({
+                val reason = EngineExit.lastReason(app, p.startedAt)
+                p.result.complete(JobResult(p.job.id, JobResult.Status.ENGINE_CRASHED, EngineExit.message(reason)))
+            }, EXIT_REASON_DELAY_MS)
         }
         for (request in profileRequests.values.toList()) {
             request.complete(ProfileOutcome(false, "The slicing engine stopped unexpectedly. Please try again."))
@@ -403,5 +402,9 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         pidRequest = null
         connected?.completeExceptionally(IllegalStateException("The engine process stopped"))
         connected = null
+    }
+
+    private companion object {
+        const val EXIT_REASON_DELAY_MS = 300L
     }
 }

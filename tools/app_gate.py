@@ -21,7 +21,9 @@ instrumentation tests in android/app/src/androidTest:
   parts are dropped with notices, and centring fixes a skirt off the bed;
 - AdvancedSettingsTest: the All settings list and every profile value cross
   from the engine process, a changed setting reaches the G-code, and the
-  result reports the filament cost and its file name.
+  result reports the filament cost and its file name;
+- AboutTest: the credit, version, licence and third-party texts, and the
+  opt-in crash reports (off by default, deleted when turned off).
 
 Prints each test's result and the memory readings the cycle test logs. Both
 APKs are uninstalled afterwards unless --keep-installed (the app itself is
