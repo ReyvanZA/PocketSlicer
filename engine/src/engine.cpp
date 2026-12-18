@@ -171,6 +171,28 @@ bool is_json_metadata_key(const std::string &key)
     return keys.count(key) > 0;
 }
 
+// The first `limit` bytes of a zip entry, without unpacking the rest.
+std::optional<std::string> read_zip_prefix(mz_zip_archive &zip, const char *name, size_t limit)
+{
+    const int index = mz_zip_reader_locate_file(&zip, name, nullptr, 0);
+    if (index < 0)
+        return std::nullopt;
+    mz_zip_reader_extract_iter_state *iter = mz_zip_reader_extract_iter_new(&zip, mz_uint(index), 0);
+    if (iter == nullptr)
+        return std::nullopt;
+    std::string text(limit, '\0');
+    size_t      filled = 0;
+    while (filled < limit) {
+        const size_t n = mz_zip_reader_extract_iter_read(iter, text.data() + filled, limit - filled);
+        if (n == 0)
+            break;
+        filled += n;
+    }
+    mz_zip_reader_extract_iter_free(iter);
+    text.resize(filled);
+    return text;
+}
+
 std::optional<std::string> read_zip_entry(mz_zip_archive &zip, const char *name)
 {
     const int index = mz_zip_reader_locate_file(&zip, name, nullptr, 0);
@@ -185,7 +207,7 @@ std::optional<std::string> read_zip_entry(mz_zip_archive &zip, const char *name)
     return text;
 }
 
-RawProfile read_raw_3mf(const std::string &path)
+RawProfile read_raw_3mf_unguarded(const std::string &path)
 {
     RawProfile     raw;
     mz_zip_archive zip;
@@ -213,12 +235,13 @@ RawProfile read_raw_3mf(const std::string &path)
             }
     }
     // <metadata name="OrcaSlicer">2.5.3</metadata> in the model file names the writer.
-    if (auto model = read_zip_entry(zip, "3D/3dmodel.model")) {
+    // The metadata is at the start; the meshes after it can be hundreds of MB,
+    // so only the start is unpacked.
+    if (auto head_text = read_zip_prefix(zip, "3D/3dmodel.model", 64 * 1024)) {
         static const std::regex orca(R"(<metadata\s+name="OrcaSlicer"\s*>([^<]*)</metadata>)");
         static const std::regex app(R"(<metadata\s+name="Application"\s*>([^<]*)</metadata>)");
-        // The metadata is at the start; the meshes after it can be large.
-        const std::string head = model->substr(0, 64 * 1024);
-        std::smatch       m;
+        const std::string &head = *head_text;
+        std::smatch        m;
         if (std::regex_search(head, m, orca))
             raw.source = "OrcaSlicer " + boost::algorithm::trim_copy(m[1].str());
         else if (std::regex_search(head, m, app))
@@ -227,7 +250,18 @@ RawProfile read_raw_3mf(const std::string &path)
     return raw;
 }
 
-RawProfile read_raw_gcode(const std::string &path)
+// Only extra information is read here (skipped keys, the writer), so a file
+// it cannot read gives an empty result instead of failing the load.
+RawProfile read_raw_3mf(const std::string &path)
+{
+    try {
+        return read_raw_3mf_unguarded(path);
+    } catch (const std::exception &) {
+        return {};
+    }
+}
+
+RawProfile read_raw_gcode_unguarded(const std::string &path)
 {
     RawProfile              raw;
     boost::nowide::ifstream in(path);
@@ -253,6 +287,15 @@ RawProfile read_raw_gcode(const std::string &path)
                                      boost::algorithm::trim_copy(line.substr(eq + 1)));
     }
     return raw;
+}
+
+RawProfile read_raw_gcode(const std::string &path)
+{
+    try {
+        return read_raw_gcode_unguarded(path);
+    } catch (const std::exception &) {
+        return {};
+    }
 }
 
 // Keys of `raw` that no setting of this engine stands for, in the order read
@@ -517,6 +560,11 @@ LoadResult Engine::load_model(const std::string &path)
         return result;
     }
 
+    // Before anything changes: describing the embedded profile reads the file again.
+    std::optional<ProfileInfo> embedded_info;
+    if (!embedded.empty())
+        embedded_info = describe_profile(embedded, read_raw_3mf(path).source);
+
     d.reset_model();
     d.model        = std::move(model);
     d.model_loaded = true;
@@ -524,7 +572,7 @@ LoadResult Engine::load_model(const std::string &path)
     // stay on their plates.
     d.center_on_bed = !is_3mf || (embedded.empty() && plate_data.list.empty());
     if (!embedded.empty()) {
-        d.embedded_info             = describe_profile(embedded, read_raw_3mf(path).source);
+        d.embedded_info             = *embedded_info;
         d.embedded_profile          = std::move(embedded);
         result.has_embedded_profile = true;
         // set_option() changes belong to the active profile: a project that
@@ -651,11 +699,16 @@ bool Engine::save_profile(const std::string &path, std::string *error) const
     // Write next to the target and rename, so a failed write leaves no half file.
     const std::string tmp = path + ".part";
     try {
-        base->save(tmp);
-        boost::nowide::ifstream check(tmp);
-        if (!check.good())
+        // The format of ConfigBase::save(), which does not report write errors
+        // (a full disk would leave a short file that loads with defaults).
+        boost::nowide::ofstream out(tmp, std::ios::out | std::ios::trunc | std::ios::binary);
+        out << "# " << Slic3r::header_slic3r_generated() << "\n";
+        for (const std::string &key : base->keys())
+            out << key << " = " << base->opt_serialize(key) << "\n";
+        out.flush();
+        out.close();
+        if (out.fail())
             throw std::runtime_error("Could not write " + path);
-        check.close();
         boost::filesystem::rename(tmp, path);
     } catch (const std::exception &e) {
         boost::system::error_code ec;

@@ -123,8 +123,11 @@ class ProfileStore(private val dir: File) {
             return
         }
         val list = o.optJSONArray("profiles") ?: JSONArray()
-        profiles = List(list.length()) { decode(list.getJSONObject(it)) }
+        // An entry that does not read (from a newer app, or damaged) is dropped
+        // on its own; its .ini stays on disk.
+        profiles = (0 until list.length()).mapNotNull { i -> runCatching { decode(list.getJSONObject(i)) }.getOrNull() }
             .filter { it.id != BUILT_IN_ID && fileOf(it.id).isFile }
+            .distinctBy { it.id }
         activeId = o.optString("active", BUILT_IN_ID).takeIf { id -> id == BUILT_IN_ID || profiles.any { it.id == id } } ?: BUILT_IN_ID
     }
 

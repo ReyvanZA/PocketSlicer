@@ -116,6 +116,14 @@ class ProfileStoreTest {
 
         File(dir, "profiles.json").writeText("{not json")
         assertEquals(listOf(ProfileStore.BUILT_IN), ProfileStore(dir).profiles())
+
+        // Bad entries are dropped one by one; good ones stay.
+        File(dir, "profiles.json").writeText(
+            """{"active":"${a.id}","profiles":[{"name":"no id"},42,{"id":"${a.id}","name":"A"},{"id":"${a.id}","name":"dup"}]}""",
+        )
+        val partial = ProfileStore(dir)
+        assertEquals(listOf("A"), partial.profiles().filterNot { it.builtIn }.map { it.name })
+        assertEquals(a.id, partial.active().id)
     }
 
     @Test
