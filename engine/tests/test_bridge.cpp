@@ -90,11 +90,36 @@ TEST_CASE("SliceResult as JSON, with non-finite numbers as null", "[bridge]")
     CHECK(to_json(r) == "{\"ok\":true,\"canceled\":false,\"error\":\"\",\"warnings\":"
                         "[{\"severity\":\"error\",\"text\":\"x\",\"optionKey\":\"\"},"
                         "{\"severity\":\"info\",\"text\":\"y\",\"optionKey\":\"\"}],"
-                        "\"printTimeS\":1234.5,\"filamentMm\":0.1,\"filamentG\":null,\"layerCount\":100}");
+                        "\"printTimeS\":1234.5,\"filamentMm\":0.1,\"filamentG\":null,\"layerCount\":100,"
+                        "\"cost\":0,\"filamentType\":\"\",\"layerHeight\":0}");
 
     r.filament_g = std::numeric_limits<double>::infinity();
     CHECK(to_json(r).find("\"filamentG\":null") != std::string::npos);
     CHECK(to_json(std::vector<Message>{}) == "[]");
+}
+
+TEST_CASE("setting definitions as JSON, without unbounded ends", "[bridge]")
+{
+    SettingDef d;
+    d.key         = "support_type";
+    d.label       = "Type";
+    d.category    = "Support";
+    d.tooltip     = "Say \"hi\"";
+    d.type        = "enum";
+    d.part        = "process";
+    d.mode        = "simple";
+    d.enum_values = {"normal(auto)", "tree(auto)"};
+    d.enum_labels = {"Normal (auto)", "Tree (auto)"};
+    SettingDef n;
+    n.key  = "wall_loops";
+    n.type = "int";
+    n.min  = 0;
+    CHECK(to_json(std::vector<SettingDef>{d, n}) ==
+          "{\"ok\":true,\"settings\":[{\"key\":\"support_type\",\"label\":\"Type\",\"category\":\"Support\","
+          "\"tooltip\":\"Say \\\"hi\\\"\",\"type\":\"enum\",\"unit\":\"\",\"part\":\"process\",\"mode\":\"simple\","
+          "\"enumValues\":[\"normal(auto)\",\"tree(auto)\"],\"enumLabels\":[\"Normal (auto)\",\"Tree (auto)\"]},"
+          "{\"key\":\"wall_loops\",\"label\":\"\",\"category\":\"\",\"tooltip\":\"\",\"type\":\"int\",\"unit\":\"\","
+          "\"part\":\"\",\"mode\":\"\",\"enumValues\":[],\"enumLabels\":[],\"min\":0}]}");
 }
 
 TEST_CASE("guarded() turns exceptions into an error result", "[bridge]")

@@ -45,6 +45,8 @@ data class UiState(
     val layFlat: Boolean = false,
     /** Uniform scale factor; 1 = as in the file. */
     val scale: Double = 1.0,
+    /** Changes from the advanced list (OrcaSlicer keys and text values); kept across imports. */
+    val advanced: Map<String, String> = emptyMap(),
 ) {
     val placement: Placement get() = Placement(plate, layFlat, scale, centerOnBed)
 }
@@ -105,7 +107,9 @@ class SliceController(
             val result = runCatching { withContext(io) { read() } }
             result.onSuccess { model ->
                 withContext(io) { gcodeDir.listFiles()?.forEach { it.delete() } }
-                _state.update { UiState(model = model, phase = Phase.Ready, profile = it.profile, settings = it.settings) }
+                _state.update {
+                    UiState(model = model, phase = Phase.Ready, profile = it.profile, settings = it.settings, advanced = it.advanced)
+                }
                 loadProfile()
                 inspect()
             }.onFailure { e ->
@@ -131,7 +135,8 @@ class SliceController(
         // Values read from another profile than the one sliced with would send wrong changes.
         val basics = (s.profile as? ProfileState.Loaded)?.takeIf { it.profilePath == profilePath() }?.basics
         // Without the profile's values the screen offers no changes, so there are none to send.
-        val overrides = basics?.let { s.settings.overrides(it) }.orEmpty()
+        // Advanced changes never hold a quick setting's keys, so the two never clash.
+        val overrides = s.advanced + basics?.let { s.settings.overrides(it) }.orEmpty()
         val summary = basics?.let { s.settings.summary(it) }
         val job = SliceJob(
             nextJobId++, model.file.path, gcode.path, model.displayName, overrides, profilePath(),
@@ -169,7 +174,10 @@ class SliceController(
                         result.notices.ifEmpty { st.notices.filter { it.severity != EngineMessage.Severity.ERROR } }
                     },
                     phase = when (result.status) {
-                        JobResult.Status.OK -> Phase.Sliced(gcode, name, result.stats, result.warnings, summary)
+                        JobResult.Status.OK -> {
+                            val named = named(gcode, model.displayName, result.stats)
+                            Phase.Sliced(named, named.name, result.stats, result.warnings, summary)
+                        }
                         JobResult.Status.CANCELED -> Phase.Ready
                         JobResult.Status.FAILED, JobResult.Status.ENGINE_CRASHED -> Phase.Failed(result.error)
                     },
@@ -177,6 +185,16 @@ class SliceController(
                 )
             }
         }
+    }
+
+    /**
+     * The G-code under its finished name (model, filament, layer height, time),
+     * or as it is when the rename fails: the name is only a convenience.
+     */
+    private fun named(gcode: File, displayName: String, stats: SliceStats?): File {
+        if (stats == null) return gcode
+        val target = File(gcode.parentFile, ModelFiles.resultName(displayName, stats.filamentType, stats.layerHeight, stats.printTimeS))
+        return if (target == gcode || gcode.renameTo(target)) target else gcode
     }
 
     /** Asks the engine to stop; the screen shows "Canceling" until it has. */
@@ -238,6 +256,7 @@ class SliceController(
             it.copy(
                 profile = if (loading) it.profile else ProfileState.NotLoaded,
                 settings = QuickSettings(),
+                advanced = emptyMap(),
                 phase = if (it.phase is Phase.Sliced || it.phase is Phase.Failed) Phase.Ready else it.phase,
             )
         }
@@ -301,6 +320,25 @@ class SliceController(
         if (busy || _state.value.centerOnBed == center || _state.value.model == null) return
         _state.update { it.copy(centerOnBed = center, phase = staleResult(it.phase)) }
         inspect()
+    }
+
+    /**
+     * Changes one setting of the advanced list; null (or the profile's own
+     * value, [profileValue]) takes the change back. Not while busy, and never a
+     * quick setting's key: those belong to the main screen.
+     */
+    fun setAdvanced(key: String, value: String?, profileValue: String? = null) {
+        if (busy || key in ProfileBasics.OWNED_KEYS) return
+        val current = _state.value.advanced
+        val next = if (value == null || value == profileValue) current - key else current + (key to value)
+        if (next == current) return
+        _state.update { it.copy(advanced = next, phase = staleResult(it.phase)) }
+    }
+
+    /** Takes back every advanced change. */
+    fun resetAdvanced() {
+        if (busy || _state.value.advanced.isEmpty()) return
+        _state.update { it.copy(advanced = emptyMap(), phase = staleResult(it.phase)) }
     }
 
     /** Turns each object onto its largest flat face before slicing, or not. */

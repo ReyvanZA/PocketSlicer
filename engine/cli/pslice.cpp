@@ -6,6 +6,7 @@
 //   pslice --profile FILE [--plate N] [--lay-flat] [--scale PERCENT | --fit]
 //          [--center] --objects MODEL
 //   pslice --profile FILE [--profile-info] [--save-profile OUT.ini]
+//   pslice --list-settings
 //   pslice --version
 //
 // MODEL is an STL or 3MF. Without --profile, a project 3MF's own settings are
@@ -22,6 +23,9 @@
 // --profile-info prints the profile's names, its parts and the settings that
 // were skipped or failed validation; --save-profile writes it as an .ini that
 // --profile reads back. Neither needs a model.
+//
+// --list-settings prints the settings the app's advanced list offers, one per
+// line: part, mode, type, category, key, label.
 //
 // Exit status: 0 ok, 1 slicing or validation failed, 2 bad arguments or input.
 #include "pocketslicer/engine.h"
@@ -47,6 +51,7 @@ void usage(std::ostream &out)
            "       pslice --profile FILE [--plate N] [--lay-flat] [--scale PERCENT | --fit]\n"
            "              [--center] --objects MODEL\n"
            "       pslice --profile FILE [--profile-info] [--save-profile OUT.ini]\n"
+           "       pslice --list-settings\n"
            "       pslice --version\n";
 }
 
@@ -104,6 +109,10 @@ int main(int argc, char **argv)
         };
         if (arg == "--version") {
             std::cout << "pslice (PocketSlicer), powered by the OrcaSlicer engine " << pocketslicer::engine_version() << "\n";
+            return 0;
+        } else if (arg == "--list-settings") {
+            for (const auto &d : pocketslicer::Engine::setting_defs())
+                std::cout << d.part << "\t" << d.mode << "\t" << d.type << "\t" << d.category << "\t" << d.key << "\t" << d.label << "\n";
             return 0;
         } else if (arg == "-h" || arg == "--help") {
             usage(std::cout);

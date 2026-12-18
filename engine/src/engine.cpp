@@ -1073,6 +1073,80 @@ ProfileResult Engine::load_profile(const std::string &path)
     return result;
 }
 
+namespace {
+
+// Settings the advanced list leaves out: preset bookkeeping, scripts and
+// G-code templates (multi-line, and run or pasted as they are), and what only
+// matters with several extruders or filaments, which v1 does not print.
+bool hidden_setting(const std::string &key)
+{
+    static const std::unordered_set<std::string> keys = {
+        "inherits", "compatible_printers", "compatible_printers_condition", "compatible_prints",
+        "compatible_prints_condition", "print_extruder_id", "print_extruder_variant", "filament_extruder_variant",
+        "filename_format", "post_process", "slicing_pipeline_plugin", "print_plugin_config_overrides",
+        "filament_plugin_config_overrides", "notes", "filament_notes", "default_filament_colour", "imex_parallel_mode",
+        "filament_ramming_parameters", "volumetric_speed_coefficients", "adaptive_pressure_advance_model",
+        "small_area_infill_flow_compensation_model", "ooze_prevention", "standby_temperature_delta", "preheat_time",
+        "timelapse_type", "filament_soluble", "filament_is_support", "toolchange_cyclic_order"};
+    static const char *const parts[] = {"gcode", "wipe_tower", "prime_tower", "prime_volume", "flush", "tower_interface",
+                                        "wiping_volumes", "toolchange", "single_extruder_multi_material", "ramming",
+                                        "purge"};
+    if (keys.count(key))
+        return true;
+    for (const char *part : parts)
+        if (key.find(part) != std::string::npos)
+            return true;
+    return false;
+}
+
+} // namespace
+
+std::vector<SettingDef> Engine::setting_defs()
+{
+    std::vector<SettingDef> out;
+    auto add = [&out](const std::vector<std::string> &keys, const char *part) {
+        for (const std::string &key : keys) {
+            const ConfigOptionDef *def = print_config_def.get(key);
+            if (def == nullptr || def->mode >= comDevelop || def->readonly || def->label.empty() || hidden_setting(key))
+                continue;
+            SettingDef s;
+            switch (def->type) {
+            case coBool: case coBools: s.type = "bool"; break;
+            case coInt: case coInts: s.type = "int"; break;
+            case coFloat: case coFloats: s.type = "float"; break;
+            case coPercent: case coPercents: s.type = "percent"; break;
+            case coFloatOrPercent: case coFloatsOrPercents: s.type = "float_or_percent"; break;
+            case coString: case coStrings: s.type = "string"; break;
+            case coEnum: s.type = "enum"; break;
+            default: continue; // points, lists of enums and the like: not editable here
+            }
+            s.key      = key;
+            s.label    = def->full_label.empty() ? def->label : def->full_label;
+            s.category = !def->category.empty() ? def->category : std::string(part) == "filament" ? "Filament" : "Others";
+            s.tooltip  = def->tooltip;
+            s.unit     = def->sidetext;
+            s.part     = part;
+            s.mode     = def->mode == comSimple ? "simple" : def->mode == comAdvanced ? "advanced" : "expert";
+            if (s.type == "enum") {
+                s.enum_values = def->enum_values;
+                s.enum_labels = def->enum_labels;
+                s.enum_labels.resize(s.enum_values.size());
+                for (size_t i = 0; i < s.enum_values.size(); ++i)
+                    if (s.enum_labels[i].empty())
+                        s.enum_labels[i] = s.enum_values[i];
+            }
+            if (def->min > -FLT_MAX)
+                s.min = def->min;
+            if (def->max < FLT_MAX)
+                s.max = def->max;
+            out.push_back(std::move(s));
+        }
+    };
+    add(Preset::print_options(), "process");
+    add(Preset::filament_options(), "filament");
+    return out;
+}
+
 bool Engine::save_profile(const std::string &path, std::string *error) const
 {
     const DynamicPrintConfig *base = m_impl->base_profile();
@@ -1147,6 +1221,11 @@ bool Engine::set_option(const std::string &key, const std::string &value, std::s
                 *error = "Invalid value for " + key + ": " + value;
             return false;
         }
+        // One value for a per-filament list counts for every filament.
+        if (auto *changed = dynamic_cast<ConfigOptionVectorBase *>(m_impl->overrides.option(key)); changed && changed->size() == 1)
+            if (const DynamicPrintConfig *base = m_impl->base_profile())
+                if (const auto *own = dynamic_cast<const ConfigOptionVectorBase *>(base->option(key)); own && own->size() > 1)
+                    changed->resize(own->size());
         // A new bed size moves an STL to the new centre and can change plate contents.
         m_impl->place_stl_on_bed();
         m_impl->refresh_plate_counts();
@@ -1343,8 +1422,12 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
         result.filament_g  = stats.total_weight;
         result.print_time_s =
             gcode_result.print_statistics.modes[static_cast<size_t>(PrintEstimatedStatistics::ETimeMode::Normal)].time;
+        result.cost        = stats.total_cost;
         result.layer_count = count_layers(print);
-        result.ok          = true;
+        if (const auto *types = config.option<ConfigOptionStrings>("filament_type"); types && !types->values.empty())
+            result.filament_type = types->values.front();
+        result.layer_height = config.opt_float("layer_height");
+        result.ok           = true;
         if (progress)
             progress(100, "Done");
     } catch (const CanceledException &) {

@@ -13,7 +13,9 @@ import android.os.Messenger
 import android.os.RemoteException
 import androidx.core.content.ContextCompat
 import io.github.reyvanza.pocketslicer.engine.Placement
+import io.github.reyvanza.pocketslicer.engine.EngineJson
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
+import io.github.reyvanza.pocketslicer.engine.SettingDef
 import io.github.reyvanza.pocketslicer.engine.Progress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -30,6 +32,9 @@ interface SliceClient {
 
     /** The profile's own values of [keys] (OrcaSlicer text format). Throws when the engine cannot tell. */
     suspend fun profileValues(keys: List<String>, profilePath: String = ""): Map<String, String>
+
+    /** The settings the advanced list offers. Throws when the engine cannot tell. */
+    suspend fun settingDefs(): List<SettingDef> = throw UnsupportedOperationException("No settings list")
 
     /** Plates, objects and load notices of a model; a failure comes back as ok = false. */
     suspend fun inspect(modelPath: String, profilePath: String, placement: Placement): ModelInspection =
@@ -70,6 +75,9 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     private val profileRequests = mutableMapOf<Long, CompletableDeferred<ProfileOutcome>>()
     private val valueRequests = mutableMapOf<Long, CompletableDeferred<Map<String, String>>>()
     private val inspectRequests = mutableMapOf<Long, CompletableDeferred<ModelInspection>>()
+    private val defsRequests = mutableMapOf<Long, CompletableDeferred<List<SettingDef>>>()
+    /** The list is the same for every engine of this app version: asked once. */
+    private var defsCache: List<SettingDef>? = null
     private var nextRequestId = 1L
     /** A cancel asked for before the service was connected; sent once it is. */
     private var cancelOnConnect: Long? = null
@@ -198,6 +206,27 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         }
     }
 
+    override suspend fun settingDefs(): List<SettingDef> {
+        defsCache?.let { return it }
+        val m = ensureConnected()
+        val id = nextRequestId++
+        val request = CompletableDeferred<List<SettingDef>>()
+        defsRequests[id] = request
+        try {
+            m.send(
+                Message.obtain(null, SliceProtocol.MSG_GET_SETTING_DEFS).apply {
+                    replyTo = incoming
+                    data = Bundle().apply { putLong(SliceProtocol.KEY_REQUEST_ID, id) }
+                },
+            )
+            return request.await().also { defsCache = it }
+        } catch (e: RemoteException) {
+            throw IllegalStateException("The engine process stopped", e)
+        } finally {
+            defsRequests.remove(id)
+        }
+    }
+
     /** The engine process id, for the on-phone memory test. */
     suspend fun enginePid(): Int {
         val m = ensureConnected()
@@ -310,6 +339,15 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 val (id, inspection) = runCatching { JobJson.decodeInspection(json) }.getOrNull() ?: return
                 inspectRequests[id]?.complete(inspection)
             }
+            SliceProtocol.MSG_SETTING_DEFS -> {
+                val request = defsRequests[msg.data.getLong(SliceProtocol.KEY_REQUEST_ID)] ?: return
+                val defs = msg.data.getString(SliceProtocol.KEY_RESULT)?.let { runCatching { EngineJson.settingDefs(it) }.getOrNull() }
+                if (defs != null) {
+                    request.complete(defs)
+                } else {
+                    request.completeExceptionally(IllegalStateException(msg.data.getString(SliceProtocol.KEY_ERROR) ?: "The engine sent no settings list"))
+                }
+            }
             SliceProtocol.MSG_PROFILE_VALUES -> {
                 val request = valueRequests[msg.data.getLong(SliceProtocol.KEY_REQUEST_ID)] ?: return
                 val error = msg.data.getString(SliceProtocol.KEY_ERROR)
@@ -358,6 +396,9 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         val waiting = valueRequests.values.toList()
         valueRequests.clear()
         waiting.forEach { it.completeExceptionally(IllegalStateException("The engine process stopped")) }
+        val waitingDefs = defsRequests.values.toList()
+        defsRequests.clear()
+        waitingDefs.forEach { it.completeExceptionally(IllegalStateException("The engine process stopped")) }
         pidRequest?.completeExceptionally(IllegalStateException("The engine process stopped"))
         pidRequest = null
         connected?.completeExceptionally(IllegalStateException("The engine process stopped"))

@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +45,7 @@ fun SliceScreen(
     profiles: ProfilesController,
     onProfiles: () -> Unit,
     onUseProjectSettings: () -> Unit,
+    onAdvanced: () -> Unit = {},
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val profileState by profiles.state.collectAsStateWithLifecycle()
@@ -114,6 +116,13 @@ fun SliceScreen(
                         onReset = controller::resetSettings,
                         onRetry = controller::loadProfile,
                     )
+                    OutlinedButton(onClick = onAdvanced, enabled = !busy, modifier = Modifier.testTag("advanced")) {
+                        Text(
+                            if (state.advanced.isEmpty()) stringResource(R.string.advanced_open)
+                            else stringResource(R.string.advanced_open) + " · " +
+                                pluralStringResource(R.plurals.advanced_changed_count, state.advanced.size, state.advanced.size),
+                        )
+                    }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -152,6 +161,7 @@ fun SliceScreen(
                                     Text("Print time: ${Format.duration(s.printTimeS)}")
                                     Text("Filament: ${Format.filament(s.filamentMm, s.filamentG)}")
                                     Text("Layers: ${s.layerCount}")
+                                    if (s.cost.isFinite() && s.cost > 0) Text(stringResource(R.string.result_cost, Format.cost(s.cost)))
                                 }
                             }
                         }

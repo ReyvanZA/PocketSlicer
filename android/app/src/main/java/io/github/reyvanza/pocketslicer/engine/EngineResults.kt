@@ -92,6 +92,31 @@ data class SliceStats(
     val filamentMm: Double,
     val filamentG: Double,
     val layerCount: Int,
+    /** Filament cost in the profile's currency; 0 when the profile has no price, NaN when unknown. */
+    val cost: Double = Double.NaN,
+    /** E.g. "PLA"; "" when unknown. */
+    val filamentType: String = "",
+    /** Layer height sliced with, in mm; NaN when unknown. */
+    val layerHeight: Double = Double.NaN,
+)
+
+/** One setting of the advanced list (Engine::setting_defs). */
+data class SettingDef(
+    val key: String,
+    val label: String,
+    val category: String,
+    val tooltip: String = "",
+    /** bool, int, float, percent, float_or_percent, string or enum. */
+    val type: String,
+    val unit: String = "",
+    /** process or filament. */
+    val part: String = "process",
+    /** simple, advanced or expert. */
+    val mode: String = "simple",
+    val enumValues: List<String> = emptyList(),
+    val enumLabels: List<String> = emptyList(),
+    val min: Double? = null,
+    val max: Double? = null,
 )
 
 data class SliceOutcome(
@@ -206,8 +231,35 @@ object EngineJson {
                 filamentMm = number(o, "filamentMm"),
                 filamentG = number(o, "filamentG"),
                 layerCount = o.optInt("layerCount", 0),
+                cost = number(o, "cost"),
+                filamentType = o.optString("filamentType", ""),
+                layerHeight = number(o, "layerHeight"),
             ),
         )
+    }
+
+    /** The advanced list's settings; a failed call throws. */
+    fun settingDefs(json: String): List<SettingDef> {
+        val o = JSONObject(json)
+        if (!o.optBoolean("ok", false)) throw IllegalStateException(o.optString("error", "Could not read the settings list"))
+        val list = o.optJSONArray("settings") ?: return emptyList()
+        return List(list.length()) { i ->
+            val d = list.getJSONObject(i)
+            SettingDef(
+                key = d.getString("key"),
+                label = d.optString("label", ""),
+                category = d.optString("category", ""),
+                tooltip = d.optString("tooltip", ""),
+                type = d.optString("type", "string"),
+                unit = d.optString("unit", ""),
+                part = d.optString("part", "process"),
+                mode = d.optString("mode", "simple"),
+                enumValues = strings(d.optJSONArray("enumValues")),
+                enumLabels = strings(d.optJSONArray("enumLabels")),
+                min = if (d.has("min") && !d.isNull("min")) d.optDouble("min") else null,
+                max = if (d.has("max") && !d.isNull("max")) d.optDouble("max") else null,
+            )
+        }
     }
 
     fun optionsOutcome(json: String): OptionsOutcome {

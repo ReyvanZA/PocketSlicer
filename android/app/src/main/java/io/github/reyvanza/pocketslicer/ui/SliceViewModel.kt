@@ -31,6 +31,8 @@ class SliceViewModel(app: Application) : AndroidViewModel(app) {
         profilePath = profiles::activeProfilePath,
     )
 
+    val advanced = AdvancedSettingsController(viewModelScope, client, profiles::activeProfilePath)
+
     init {
         // A different profile means different values behind the quick settings.
         viewModelScope.launch {

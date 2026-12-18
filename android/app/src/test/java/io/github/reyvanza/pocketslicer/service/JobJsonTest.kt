@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.service
 
+import io.github.reyvanza.pocketslicer.engine.EngineJson
+import io.github.reyvanza.pocketslicer.engine.SettingDef
 import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.engine.ObjectSummary
 import io.github.reyvanza.pocketslicer.engine.ModelInfo
@@ -117,5 +119,16 @@ class JobJsonTest {
         assertEquals(9L to inspection, JobJson.decodeInspection(JobJson.encodeInspection(9, inspection)))
         val failed = ModelInspection(false, "The slicing engine stopped")
         assertEquals(4L to failed, JobJson.decodeInspection(JobJson.encodeInspection(4, failed)))
+    }
+
+    @Test
+    fun newStatsAndSettingDefsSurviveTheTrip() {
+        val r = JobResult(1L, JobResult.Status.OK, stats = SliceStats(60.0, 1.0, 2.0, 3, 0.25, "PLA", 0.2))
+        assertEquals(r, JobJson.decodeResult(JobJson.encode(r)))
+        val defs = listOf(
+            SettingDef("wall_loops", "Wall loops", "Strength", "help", "int", "", "process", "simple", min = 0.0),
+            SettingDef("support_type", "Type", "Support", "", "enum", enumValues = listOf("a"), enumLabels = listOf("A")),
+        )
+        assertEquals(defs, EngineJson.settingDefs(JobJson.encodeSettingDefs(defs)))
     }
 }

@@ -128,7 +128,7 @@ class SliceControllerTest {
         client.reply.complete(JobResult(job.id, JobResult.Status.OK, notices = listOf(notice), stats = SliceStats(60.0, 1.0, 1.0, 5)))
         advanceUntilIdle()
         val sliced = c.state.value.phase as Phase.Sliced
-        assertEquals("Cube 20.gcode", sliced.gcodeName)
+        assertEquals("Cube 20_1m.gcode", sliced.gcodeName)
         assertEquals(5, sliced.stats!!.layerCount)
         assertEquals(listOf(notice), c.state.value.notices)
 
@@ -635,5 +635,50 @@ class SliceControllerTest {
         assertEquals(25.4, c.state.value.scale, 0.0)
         client.inspection = default
         advanceUntilIdle()
+    }
+
+    @Test
+    fun advancedChangesGoIntoTheJobAndCanBeTakenBack() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.setAdvanced("sparse_infill_density", "40%", "15%")
+        c.setAdvanced("ironing_type", "top", "no ironing")
+        c.setAdvanced("wall_loops", "9", "3") // a quick setting's key: refused
+        c.setAdvanced("ironing_type", "no ironing", "no ironing") // back to the profile's value
+        assertEquals(mapOf("sparse_infill_density" to "40%"), c.state.value.advanced)
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals("40%", job.overrides["sparse_infill_density"])
+        assertFalse("wall_loops" in job.overrides)
+        File(job.gcodePath).writeText("G28\n")
+        client.reply.complete(JobResult(job.id, JobResult.Status.OK, stats = SliceStats(83 * 60.0, 1.0, 1.0, 5, 0.1, "PLA", 0.2)))
+        advanceUntilIdle()
+        // The finished G-code is named like the desktop's: model, filament, layers, time.
+        val sliced = c.state.value.phase as Phase.Sliced
+        assertEquals("Cube 20_PLA_0.2mm_1h23m.gcode", sliced.gcodeName)
+        assertEquals("G28\n", sliced.gcode.readText())
+        // A change clears the old result; a new profile clears the changes.
+        c.setAdvanced("sparse_infill_density", null)
+        assertEquals(Phase.Ready, c.state.value.phase)
+        c.setAdvanced("sparse_infill_density", "30%")
+        profilePath = "/other.ini"
+        c.profileChanged()
+        assertTrue(c.state.value.advanced.isEmpty())
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun advancedChangesSurviveANewModel() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.setAdvanced("sparse_infill_density", "40%")
+        c.import { model("other.stl") }
+        advanceUntilIdle()
+        assertEquals(mapOf("sparse_infill_density" to "40%"), c.state.value.advanced)
+        c.resetAdvanced()
+        assertTrue(c.state.value.advanced.isEmpty())
     }
 }

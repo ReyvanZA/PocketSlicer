@@ -163,4 +163,13 @@ class ModelFilesTest {
         java.util.zip.ZipOutputStream(zip.outputStream()).use { it.putNextEntry(java.util.zip.ZipEntry("3D/3dmodel.model")); it.write(1) }
         assertNull(ModelFiles.plateThumbnail(zip, 0))
     }
+
+    @Test
+    fun resultNamesSayFilamentLayerHeightAndTime() {
+        assertEquals("bracket_PLA_0.2mm_1h23m.gcode", ModelFiles.resultName("bracket.3mf", "PLA", 0.2, 83 * 60.0))
+        assertEquals("cube_PETG_0.28mm_5m.gcode", ModelFiles.resultName("cube.stl", "PETG", 0.28000001, 299.0))
+        assertEquals("cube_1m.gcode", ModelFiles.resultName("cube.stl", "", Double.NaN, 10.0))
+        assertEquals("a_b_PLA-CF_0.1mm_2h0m.gcode", ModelFiles.resultName("a/b.stl".substringAfter('/').let { "a_b.stl" }, "PLA-CF", 0.1, 7200.0))
+        assertEquals("cube_P_L_A.gcode", ModelFiles.resultName("cube.stl", "P/L A", -1.0, Double.NaN))
+    }
 }

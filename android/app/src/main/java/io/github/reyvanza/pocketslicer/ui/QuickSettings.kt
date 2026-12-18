@@ -34,6 +34,11 @@ data class ProfileBasics(
             "enable_support", "support_type", "support_style", "support_on_build_plate_only",
         )
 
+        /** The settings the quick settings change; the advanced list leaves them to the main screen. */
+        val OWNED_KEYS = setOf(
+            "layer_height", "wall_loops", "enable_support", "support_type", "support_style", "support_on_build_plate_only",
+        )
+
         /** Throws [IllegalArgumentException] when a value the screen needs is missing or unreadable. */
         fun from(values: Map<String, String>): ProfileBasics {
             fun text(key: String) = values[key]?.trim().orEmpty()

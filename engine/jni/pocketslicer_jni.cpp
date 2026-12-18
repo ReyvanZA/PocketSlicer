@@ -111,6 +111,11 @@ JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngi
     return to_java(env, bridge::guarded([&] { return bridge::to_json(session_of(handle)->engine.load_model(p)); }));
 }
 
+JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeSettingDefs(JNIEnv *env, jclass)
+{
+    return to_java(env, bridge::guarded([] { return bridge::to_json(pocketslicer::Engine::setting_defs()); }));
+}
+
 JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeModelInfo(JNIEnv *env, jclass,
                                                                                                   jlong handle)
 {

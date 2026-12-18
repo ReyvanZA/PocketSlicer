@@ -220,7 +220,27 @@ std::string to_json(const SliceResult &r)
     return "{\"ok\":" + bool_json(r.ok) + ",\"canceled\":" + bool_json(r.canceled) +
            ",\"error\":" + json_string(r.error) + ",\"warnings\":" + to_json(r.warnings) +
            ",\"printTimeS\":" + json_number(r.print_time_s) + ",\"filamentMm\":" + json_number(r.filament_mm) +
-           ",\"filamentG\":" + json_number(r.filament_g) + ",\"layerCount\":" + std::to_string(r.layer_count) + "}";
+           ",\"filamentG\":" + json_number(r.filament_g) + ",\"layerCount\":" + std::to_string(r.layer_count) +
+           ",\"cost\":" + json_number(r.cost) + ",\"filamentType\":" + json_string(r.filament_type) +
+           ",\"layerHeight\":" + json_number(r.layer_height) + "}";
+}
+
+std::string to_json(const std::vector<SettingDef> &defs)
+{
+    std::string out = "{\"ok\":true,\"settings\":[";
+    for (size_t i = 0; i < defs.size(); ++i) {
+        const SettingDef &d = defs[i];
+        if (i) out += ',';
+        out += "{\"key\":" + json_string(d.key) + ",\"label\":" + json_string(d.label) + ",\"category\":" +
+               json_string(d.category) + ",\"tooltip\":" + json_string(d.tooltip) + ",\"type\":" + json_string(d.type) +
+               ",\"unit\":" + json_string(d.unit) + ",\"part\":" + json_string(d.part) + ",\"mode\":" + json_string(d.mode) +
+               ",\"enumValues\":" + to_json(d.enum_values) + ",\"enumLabels\":" + to_json(d.enum_labels);
+        // Unbounded ends are left out rather than written as huge numbers.
+        if (d.min > -1e299) out += ",\"min\":" + json_number(d.min);
+        if (d.max < 1e299) out += ",\"max\":" + json_number(d.max);
+        out += '}';
+    }
+    return out + "]}";
 }
 
 OptionList parse_options(const std::string &text)

@@ -88,6 +88,26 @@ object ModelFiles {
         return cleaned.take(100).ifEmpty { "model" }
     }
 
+    /**
+     * The finished G-code's name, as the desktop's file name format does it:
+     * model, filament type, layer height and print time, e.g.
+     * "bracket_PLA_0.2mm_1h23m.gcode". Unknown parts are left out.
+     */
+    fun resultName(displayName: String?, filamentType: String, layerHeight: Double, printTimeS: Double): String {
+        val parts = mutableListOf(baseName(displayName))
+        filamentType.trim().map { c -> if (c.isLetterOrDigit() || c == '-' || c == '+') c else '_' }.joinToString("")
+            .trim('_').take(20).takeIf { it.isNotEmpty() }?.let { parts += it }
+        if (layerHeight.isFinite() && layerHeight > 0) {
+            val text = java.math.BigDecimal(layerHeight).setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+            parts += "${text}mm"
+        }
+        if (printTimeS.isFinite() && printTimeS >= 0) {
+            val minutes = Math.round(printTimeS / 60.0)
+            parts += if (minutes >= 60) "${minutes / 60}h${minutes % 60}m" else "${maxOf(minutes, 1)}m"
+        }
+        return parts.joinToString("_") + ".gcode"
+    }
+
     /** Suggested name for the G-code of a model. */
     fun gcodeName(displayName: String?): String = baseName(displayName) + ".gcode"
 

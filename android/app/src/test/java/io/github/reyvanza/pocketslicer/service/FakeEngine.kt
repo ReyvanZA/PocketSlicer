@@ -11,6 +11,7 @@ import io.github.reyvanza.pocketslicer.engine.OptionsOutcome
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.Progress
 import io.github.reyvanza.pocketslicer.engine.SaveOutcome
+import io.github.reyvanza.pocketslicer.engine.SettingDef
 import io.github.reyvanza.pocketslicer.engine.SliceOutcome
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import io.github.reyvanza.pocketslicer.engine.SlicingEngine
@@ -89,6 +90,9 @@ class FakeEngine : SlicingEngine {
 
     override fun getProfileOptions(keys: List<String>) = keys.associateWith { profileValues[it].orEmpty() }
 
+    var defs = listOf(SettingDef("sparse_infill_density", "Sparse infill density", "Strength", type = "percent"))
+    override fun settingDefs() = defs
+
     override fun slice(gcodePath: String): SliceOutcome {
         beforeSlice()
         progress = Progress(-1, "")
@@ -104,7 +108,7 @@ class FakeEngine : SlicingEngine {
             Thread.sleep(stepMs)
         }
         File(gcodePath).writeText("G28\n")
-        return SliceOutcome(true, false, "", stats = SliceStats(60.0, 1000.0, 3.0, 10))
+        return SliceOutcome(true, false, "", stats = SliceStats(60.0, 1000.0, 3.0, 10, 0.06, "PLA", 0.2))
     }
 
     var progressThrows = false

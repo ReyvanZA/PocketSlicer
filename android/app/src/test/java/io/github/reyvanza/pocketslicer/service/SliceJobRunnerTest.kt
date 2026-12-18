@@ -334,4 +334,9 @@ class SliceJobRunnerTest {
         // Setting changes come first: the engine re-centres an STL on a setting change.
         assertEquals(listOf("options", "place", "place"), engine.order)
     }
+
+    @Test
+    fun settingDefsComeFromTheEngine() {
+        assertEquals(engine.defs, runner.settingDefs())
+    }
 }

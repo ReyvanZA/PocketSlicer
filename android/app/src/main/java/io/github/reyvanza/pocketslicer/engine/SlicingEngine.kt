@@ -32,6 +32,9 @@ interface SlicingEngine : AutoCloseable {
      */
     fun getProfileOptions(keys: List<String>): Map<String, String>
 
+    /** The settings the advanced list offers; the same for every call. */
+    fun settingDefs(): List<SettingDef>
+
     /** Blocks until the slice ends. Writes [gcodePath] only on success. */
     fun slice(gcodePath: String): SliceOutcome
 

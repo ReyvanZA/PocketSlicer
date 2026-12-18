@@ -60,6 +60,18 @@
         <item quantity="one">%1$d copy</item>
         <item quantity="other">%1$d copies</item>
     </plurals>
+    <string name="advanced_title">All settings</string>
+    <string name="advanced_open">All settings</string>
+    <string name="advanced_search">Search settings</string>
+    <string name="advanced_show_all">Show advanced and expert settings</string>
+    <string name="advanced_reset">Back to imported value</string>
+    <string name="advanced_reset_all">Reset all</string>
+    <plurals name="advanced_changed_count">
+        <item quantity="one">%1$d setting changed</item>
+        <item quantity="other">%1$d settings changed</item>
+    </plurals>
+    <string name="retry">Try again</string>
+    <string name="result_cost">Filament cost: %1$s</string>
     <string name="notification_channel">Slicing</string>
     <string name="notification_title">Slicing %1$s</string>
     <string name="notification_preparing">Preparing</string>

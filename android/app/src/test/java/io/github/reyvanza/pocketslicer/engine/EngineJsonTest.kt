@@ -152,4 +152,27 @@ class EngineJsonTest {
         assertTrue(EngineJson.loadOutcome("""{"ok":true,"error":"","hasEmbeddedProfile":true,"notices":[]}""").hasEmbeddedProfile)
         assertFalse(EngineJson.loadOutcome("""{"ok":false,"error":"x"}""").hasEmbeddedProfile)
     }
+
+    @Test
+    fun settingDefsAndTheNewResultFields() {
+        val json = """{"ok":true,"settings":[{"key":"wall_loops","label":"Wall loops","category":"Strength","tooltip":"t",""" +
+            """"type":"int","unit":"","part":"process","mode":"simple","enumValues":[],"enumLabels":[],"min":0},""" +
+            """{"key":"support_type","label":"Type","category":"Support","type":"enum","enumValues":["normal(auto)"],""" +
+            """"enumLabels":["Normal (auto)"]}]}"""
+        val defs = EngineJson.settingDefs(json)
+        assertEquals(2, defs.size)
+        assertEquals(0.0, defs[0].min!!, 0.0)
+        assertNull(defs[0].max)
+        assertEquals(listOf("Normal (auto)"), defs[1].enumLabels)
+        assertEquals("process", defs[1].part)
+        assertThrows(IllegalStateException::class.java) { EngineJson.settingDefs("""{"ok":false,"error":"x"}""") }
+
+        val s = EngineJson.sliceOutcome(
+            """{"ok":true,"printTimeS":60,"filamentMm":1,"filamentG":2,"layerCount":3,"cost":0.5,"filamentType":"PETG","layerHeight":0.28}""",
+        ).stats!!
+        assertEquals(0.5, s.cost, 0.0)
+        assertEquals("PETG", s.filamentType)
+        assertEquals(0.28, s.layerHeight, 0.0)
+        assertTrue(EngineJson.sliceOutcome("""{"ok":true}""").stats!!.cost.isNaN())
+    }
 }

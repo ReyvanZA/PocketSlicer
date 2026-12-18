@@ -65,10 +65,16 @@ class MainActivity : ComponentActivity() {
                         onShare = ::share,
                         onProfiles = { screen = Screen.PROFILES },
                         onUseProjectSettings = viewModel::useProjectSettings,
+                        onAdvanced = { screen = Screen.ADVANCED },
                     )
                     Screen.PROFILES -> ProfilesScreen(
                         controller = viewModel.profiles,
                         onImport = { pickProfile.launch(ProfileFiles.PICKER_MIME_TYPES) },
+                        onBack = { screen = Screen.MAIN },
+                    )
+                    Screen.ADVANCED -> AdvancedScreen(
+                        advanced = viewModel.advanced,
+                        controller = viewModel.controller,
                         onBack = { screen = Screen.MAIN },
                     )
                 }
@@ -114,7 +120,7 @@ class MainActivity : ComponentActivity() {
             if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
         }
 
-    private enum class Screen { MAIN, PROFILES }
+    private enum class Screen { MAIN, PROFILES, ADVANCED }
 
     companion object {
         /** No registered type exists; this one keeps the .gcode name in the save dialog. */

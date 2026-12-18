@@ -99,7 +99,27 @@ struct SliceResult
     double               print_time_s = 0.;   // normal mode estimate
     double               filament_mm = 0.;
     double               filament_g = 0.;
+    double               cost = 0.;           // filament cost, in the profile's currency (0 when it has no price)
     int                  layer_count = 0;
+    std::string          filament_type;       // e.g. "PLA", for the file name
+    double               layer_height = 0.;   // mm, with setting changes
+};
+
+// One setting the app can show and change in its advanced list, from
+// OrcaSlicer's own definitions (labels and help in English).
+struct SettingDef
+{
+    std::string              key;
+    std::string              label;
+    std::string              category;   // e.g. "Quality", "Strength", "Support"
+    std::string              tooltip;
+    std::string              type;       // bool, int, float, percent, float_or_percent, string, enum
+    std::string              unit;       // e.g. "mm", "mm/s"; may be empty
+    std::string              part;       // process or filament
+    std::string              mode;       // simple, advanced or expert
+    std::vector<std::string> enum_values; // the values set_option() takes, for enum
+    std::vector<std::string> enum_labels; // what to show for each
+    double                   min = -1e300, max = 1e300;
 };
 
 // percent rises from 0 to 100 and never goes back; stage is a short, untranslated
@@ -175,6 +195,7 @@ public:
     // Reads or changes one setting of the active profile (the loaded profile, or
     // the model's embedded one). Values use OrcaSlicer's text format.
     // set_option() returns false with `error` filled for an unknown key or a bad value.
+    // A single value for a per-filament list is repeated for every filament.
     std::string get_option(const std::string &key) const;
     bool        set_option(const std::string &key, const std::string &value, std::string *error = nullptr);
     // Drops every set_option() change, so the active profile's own values apply again.
@@ -182,6 +203,12 @@ public:
     // The active profile's own value of a setting: no set_option() change and no
     // plate's settings, so it does not depend on the model loaded. "" for an unknown key.
     std::string get_profile_option(const std::string &key) const;
+
+    // The process and filament settings, in OrcaSlicer's order, that set_option()
+    // can change and a person may want to: no developer-only settings, and only
+    // types the app can edit (a per-filament list counts as one value, which
+    // set_option() repeats for every filament). The same on every call.
+    static std::vector<SettingDef> setting_defs();
 
     // Runs OrcaSlicer's config and print validation for the selected plate.
     // Any Error-level message means slice_to_file() will fail.

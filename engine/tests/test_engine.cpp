@@ -1029,3 +1029,74 @@ TEST_CASE("setting changes after the model tools re-centre an STL; the app sets 
     REQUIRE(engine.scale(25.4));
     CHECK(std::abs(engine.objects()[0].size_x - 20.) < 0.001);
 }
+
+TEST_CASE("the advanced settings list holds the editable print and filament settings")
+{
+    const auto defs = Engine::setting_defs();
+    REQUIRE(defs.size() > 200);
+    auto find = [&defs](const std::string &key) -> const pocketslicer::SettingDef * {
+        for (const auto &d : defs)
+            if (d.key == key)
+                return &d;
+        return nullptr;
+    };
+    const auto *layer = find("layer_height");
+    REQUIRE(layer != nullptr);
+    CHECK(layer->part == "process");
+    CHECK(layer->type == "float");
+    CHECK(layer->unit == "mm");
+    CHECK_FALSE(layer->category.empty());
+    const auto *support = find("support_type");
+    REQUIRE(support != nullptr);
+    CHECK(support->type == "enum");
+    CHECK(support->enum_values.size() == support->enum_labels.size());
+    CHECK_FALSE(support->enum_values.empty());
+    const auto *temp = find("nozzle_temperature");
+    REQUIRE(temp != nullptr);
+    CHECK(temp->part == "filament");
+    CHECK(temp->type == "int");
+    // Bookkeeping and raw G-code stay out of the list.
+    CHECK(find("inherits") == nullptr);
+    CHECK(find("machine_start_gcode") == nullptr);
+    CHECK(find("print_settings_id") == nullptr);
+    for (const auto &d : defs) {
+        CHECK_FALSE(d.label.empty());
+        CHECK_FALSE(d.category.empty());
+        CHECK((d.mode == "simple" || d.mode == "advanced" || d.mode == "expert"));
+        CHECK(d.min <= d.max);
+    }
+}
+
+TEST_CASE("a single value for a per-filament setting is used for every filament")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.set_option("nozzle_temperature", "205"));
+    TempFile out("filament_temp.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    REQUIRE(s.ok);
+    std::ifstream     in(out.str());
+    std::stringstream text;
+    text << in.rdbuf();
+    CHECK(text.str().find("M104 S205") != std::string::npos);
+}
+
+TEST_CASE("a slice reports cost, filament type and layer height for the result")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.set_option("filament_cost", "20"));
+    TempFile out("cost.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    REQUIRE(s.ok);
+    CHECK(s.cost > 0.);
+    CHECK_FALSE(s.filament_type.empty());
+    CHECK(s.layer_height > 0.);
+    REQUIRE(engine.set_option("layer_height", "0.28"));
+    TempFile out2("cost2.gcode");
+    auto     s2 = engine.slice_to_file(out2.str());
+    REQUIRE(s2.ok);
+    CHECK(std::abs(s2.layer_height - 0.28) < 1e-9);
+}

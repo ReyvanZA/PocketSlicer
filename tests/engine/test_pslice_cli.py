@@ -63,6 +63,18 @@ class PsliceCliTests(unittest.TestCase):
                 self.assertEqual(self.run_pslice(*args).returncode, 2)
         self.assertFalse(self.out.exists())
 
+    def test_list_settings(self):
+        proc = self.run_pslice("--list-settings")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        rows = [line.split("\t") for line in proc.stdout.splitlines()]
+        self.assertGreater(len(rows), 200)
+        self.assertTrue(all(len(r) == 6 for r in rows))
+        keys = {r[4]: r for r in rows}
+        self.assertEqual(keys["layer_height"][0], "process")
+        self.assertEqual(keys["nozzle_temperature"][0], "filament")
+        self.assertNotIn("inherits", keys)
+        self.assertNotIn("machine_start_gcode", keys)
+
     def test_list_plates(self):
         proc = self.run_pslice("--list-plates", PROJECT)
         self.assertEqual(proc.returncode, 0, proc.stderr)

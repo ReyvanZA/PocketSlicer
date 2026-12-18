@@ -3,6 +3,7 @@ package io.github.reyvanza.pocketslicer.service
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.Progress
+import io.github.reyvanza.pocketslicer.engine.SettingDef
 import io.github.reyvanza.pocketslicer.engine.SlicingEngine
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
@@ -121,6 +122,9 @@ class SliceJobRunner(
         if (!place.ok) return ModelInspection(false, place.error.ifEmpty { "Could not place the model" }, load.notices)
         return ModelInspection(true, "", load.notices, load.hasEmbeddedProfile, e.modelInfo())
     }
+
+    /** The advanced list's settings. Same thread as [run]. */
+    fun settingDefs(): List<SettingDef> = engine().settingDefs()
 
     /** Stops job [jobId] as soon as the engine allows: at once if it is slicing, or before it starts. */
     fun cancel(jobId: Long) {

@@ -194,6 +194,20 @@ class SliceService : Service() {
                     main.post { trySend(reply, result) }
                 }
             }
+            SliceProtocol.MSG_GET_SETTING_DEFS -> msg.replyTo?.let { reply ->
+                val requestId = msg.data.getLong(SliceProtocol.KEY_REQUEST_ID)
+                if (worker.isShutdown) return@let
+                worker.execute {
+                    val data = Bundle().apply { putLong(SliceProtocol.KEY_REQUEST_ID, requestId) }
+                    try {
+                        data.putString(SliceProtocol.KEY_RESULT, JobJson.encodeSettingDefs(runner.settingDefs()))
+                    } catch (t: Exception) {
+                        Log.e(TAG, "Could not list the settings", t)
+                        data.putString(SliceProtocol.KEY_ERROR, t.message ?: t.javaClass.simpleName)
+                    }
+                    main.post { trySend(reply, Message.obtain(null, SliceProtocol.MSG_SETTING_DEFS).apply { this.data = data }) }
+                }
+            }
             SliceProtocol.MSG_DEBUG_CRASH -> if (BuildConfig.DEBUG) Process.killProcess(Process.myPid())
         }
     }

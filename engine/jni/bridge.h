@@ -35,7 +35,11 @@ std::string json_string(const std::string &text);
 //   ProfileInfo:   {"printerName":str,"filamentName":str,"processName":str,"source":str,
 //                   "printerKeys":int,"filamentKeys":int,"processKeys":int}
 //   SliceResult:   {"ok":bool,"canceled":bool,"error":str,"warnings":[Message],
-//                   "printTimeS":num,"filamentMm":num,"filamentG":num,"layerCount":int}
+//                   "printTimeS":num,"filamentMm":num,"filamentG":num,"layerCount":int,
+//                   "cost":num,"filamentType":str,"layerHeight":num}
+//   SettingDefs:   {"ok":true,"settings":[{"key":str,"label":str,"category":str,"tooltip":str,
+//                   "type":str,"unit":str,"part":str,"mode":str,"enumValues":[str],
+//                   "enumLabels":[str],"min":num?,"max":num?}]}   (Engine::setting_defs)
 //   Message:       {"severity":"info"|"warning"|"error","text":str,"optionKey":str}
 // A number that is not finite is written as null.
 std::string to_json(const LoadResult &result);
@@ -43,6 +47,7 @@ std::string to_json(const ProfileResult &result);
 std::string to_json(const ProfileInfo &info);
 std::string to_json(const std::vector<std::string> &strings);
 std::string to_json(const SliceResult &result);
+std::string to_json(const std::vector<SettingDef> &defs);
 std::string to_json(const std::vector<Message> &messages);
 
 // Setting changes cross JNI as one text, a line per setting: "key=value\n".

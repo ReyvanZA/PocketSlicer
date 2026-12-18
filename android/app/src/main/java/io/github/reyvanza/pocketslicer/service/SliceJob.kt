@@ -4,6 +4,7 @@ import io.github.reyvanza.pocketslicer.engine.EngineJson
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.ModelInfo
 import io.github.reyvanza.pocketslicer.engine.Placement
+import io.github.reyvanza.pocketslicer.engine.SettingDef
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import org.json.JSONArray
@@ -190,6 +191,27 @@ object JobJson {
         )
     }
 
+    fun encodeSettingDefs(defs: List<SettingDef>): String = JSONObject()
+        .put("ok", true)
+        .put(
+            "settings",
+            JSONArray().apply {
+                defs.forEach { d ->
+                    put(
+                        JSONObject()
+                            .put("key", d.key).put("label", d.label).put("category", d.category).put("tooltip", d.tooltip)
+                            .put("type", d.type).put("unit", d.unit).put("part", d.part).put("mode", d.mode)
+                            .put("enumValues", JSONArray(d.enumValues)).put("enumLabels", JSONArray(d.enumLabels))
+                            .apply {
+                                d.min?.let { put("min", finite(it)) }
+                                d.max?.let { put("max", finite(it)) }
+                            },
+                    )
+                }
+            },
+        )
+        .toString()
+
     fun encodeValues(values: Map<String, String>): String =
         JSONObject().apply { values.forEach { (k, v) -> put(k, v) } }.toString()
 
@@ -212,7 +234,10 @@ object JobJson {
                     .put("printTimeS", finite(s.printTimeS))
                     .put("filamentMm", finite(s.filamentMm))
                     .put("filamentG", finite(s.filamentG))
-                    .put("layerCount", s.layerCount),
+                    .put("layerCount", s.layerCount)
+                    .put("cost", finite(s.cost))
+                    .put("filamentType", s.filamentType)
+                    .put("layerHeight", finite(s.layerHeight)),
             )
         }
         return o.toString()
@@ -233,6 +258,9 @@ object JobJson {
                     filamentMm = number(it, "filamentMm"),
                     filamentG = number(it, "filamentG"),
                     layerCount = it.optInt("layerCount"),
+                    cost = number(it, "cost"),
+                    filamentType = it.optString("filamentType"),
+                    layerHeight = number(it, "layerHeight"),
                 )
             },
         )

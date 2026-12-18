@@ -52,4 +52,12 @@ object Format {
         val v = text.trim().replace(',', '.').toDoubleOrNull() ?: return null
         return if (v.isFinite() && v > 0) v / 100 else null
     }
+
+    /** A plain number without needless decimals: 5 -> "5", 0.25 -> "0.25". */
+    fun number(v: Double): String =
+        if (v == Math.rint(v) && kotlin.math.abs(v) < 1e15) v.toLong().toString()
+        else java.math.BigDecimal(v).round(java.math.MathContext(6)).stripTrailingZeros().toPlainString()
+
+    /** A filament cost; the profile's currency is not known, so no symbol. */
+    fun cost(cost: Double): String = String.format(Locale.ROOT, "%.2f", cost)
 }
