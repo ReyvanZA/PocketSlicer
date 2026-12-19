@@ -46,7 +46,7 @@ your desktop would make with the same settings.
 | --- | --- |
 | 📂 **Open models** | STL and 3MF, from the file picker, from "Open with" in your file manager, or shared from another app |
 | 🧩 **3MF projects** | Pick a plate (with the project's own plate pictures), keep the desktop placement or centre it on the bed |
-| 🧊 **3D view** | See the plate exactly as it will be sliced: the bed, every part, and anything that does not fit in orange. Drag to turn, pinch to zoom |
+| 🧊 **3D view** | See the plate exactly as it will be sliced: the bed, every part, and anything that does not fit in orange. After slicing, step through the G-code layer by layer. Drag to turn, pinch to zoom |
 | 📐 **Model tools** | Lay flat, scale, fix models drawn in inches or centimetres, scale to fit the bed, with a fit check after every change |
 | ⚙️ **Profiles** | Import from an OrcaSlicer project (.3mf) or OrcaSlicer G-code, with OrcaSlicer's own checks. Rename, duplicate, delete |
 | 🎚️ **Quick settings** | Layer height, walls and supports right on the main screen, plus a searchable list of every setting |
