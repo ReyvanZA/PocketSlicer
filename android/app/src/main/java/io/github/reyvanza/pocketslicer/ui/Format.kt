@@ -60,4 +60,7 @@ object Format {
 
     /** A filament cost; the profile's currency is not known, so no symbol. */
     fun cost(cost: Double): String = String.format(Locale.ROOT, "%.2f", cost)
+
+    /** A layer's height to 0.01 mm, e.g. "0.20" or "12.40"; "–" when unknown. */
+    fun layerHeight(z: Float): String = if (z.isFinite()) String.format(Locale.ROOT, "%.2f", z) else "–"
 }
