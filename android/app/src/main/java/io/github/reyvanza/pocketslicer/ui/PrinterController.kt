@@ -1,5 +1,6 @@
 package io.github.reyvanza.pocketslicer.ui
 
+import android.util.Log
 import io.github.reyvanza.pocketslicer.printer.PrinterAddress
 import io.github.reyvanza.pocketslicer.printer.PrinterConfig
 import io.github.reyvanza.pocketslicer.printer.PrinterLink
@@ -134,6 +135,7 @@ class PrinterController(
         cancelRequested = false
         resultGone = false
         _state.update { it.copy(send = SendState.Sending(gcode, print), message = null) }
+        Log.i(TAG, "Sending ${gcode.name} to the printer" + if (print) " and printing" else "")
         scope.launch {
             val next = try {
                 val r = withContext(io) {
@@ -153,6 +155,7 @@ class PrinterController(
             } catch (e: Exception) {
                 SendState.Failed(gcode, print, e.message ?: e.javaClass.simpleName)
             }
+            Log.i(TAG, if (next is SendState.Failed) "Send failed: ${next.error}" else "Send finished")
             // The result's card shows the outcome; a message too would cover the buttons
             // under it. Only a result that has left the screen needs the message.
             _state.update { it.copy(send = next, message = if (resultGone) sentMessage(next) else null) }
@@ -191,5 +194,9 @@ class PrinterController(
         }
         is SendState.Failed -> "Could not send ${s.gcode.name}: ${s.error}"
         else -> null
+    }
+
+    private companion object {
+        const val TAG = "PrinterController"
     }
 }

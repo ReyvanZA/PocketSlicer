@@ -96,6 +96,14 @@ when the user turns them on, crashes of either process and the process ends Andr
 (native engine crashes, out of memory) are kept as text files on the phone, at most ten, and leave
 it only through the user's own Share.
 
+### Log viewer
+
+The document icon at the top right of the main screen opens the log viewer: the app's own log lines
+(both processes, read from Android's log buffer, no permission needed) and any kept crash reports.
+Share (as a text file) and Save (a file dialog) are the user's own actions; nothing is uploaded.
+Everything shown or exported goes through `log/Redactor`, which hides the saved Mainsail address and
+API key plus anything shaped like an API key, token, password, IP address, `.local` name or URL host.
+
 ## Tests
 
 ```sh

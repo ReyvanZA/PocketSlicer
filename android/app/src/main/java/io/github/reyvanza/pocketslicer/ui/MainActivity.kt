@@ -20,6 +20,9 @@ import androidx.core.net.toUri
 import io.github.reyvanza.pocketslicer.BuildConfig
 import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.crash.PocketSlicerApp
+import io.github.reyvanza.pocketslicer.log.LogReport
+import io.github.reyvanza.pocketslicer.log.Logcat
+import io.github.reyvanza.pocketslicer.log.Redactor
 import io.github.reyvanza.pocketslicer.model.ModelFiles
 import io.github.reyvanza.pocketslicer.profile.ProfileFiles
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +42,11 @@ class MainActivity : ComponentActivity() {
 
     private val createGcode = registerForActivityResult(ActivityResultContracts.CreateDocument(GCODE_MIME)) { uri ->
         if (uri != null) viewModel.save(uri, displayName(uri) ?: "G-code")
+    }
+
+    /** The exported log is written to the cache first, so a rotation between the dialog and its result loses nothing. */
+    private val createLog = registerForActivityResult(ActivityResultContracts.CreateDocument(LOG_MIME)) { uri ->
+        if (uri != null) saveLog(uri)
     }
 
     private val pickProfile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -72,6 +80,7 @@ class MainActivity : ComponentActivity() {
                         onUseProjectSettings = viewModel::useProjectSettings,
                         onAdvanced = { screen = Screen.ADVANCED },
                         onAbout = { screen = Screen.ABOUT },
+                        onLog = { screen = Screen.LOG },
                         printer = viewModel.printer,
                         onPrinterSettings = { screen = Screen.PRINTER },
                         onOpenUrl = ::openUrl,
@@ -90,6 +99,12 @@ class MainActivity : ComponentActivity() {
                     Screen.ADVANCED -> AdvancedScreen(
                         advanced = viewModel.advanced,
                         controller = viewModel.controller,
+                        onBack = { screen = Screen.MAIN },
+                    )
+                    Screen.LOG -> LogScreen(
+                        load = ::buildLog,
+                        onShare = ::shareLog,
+                        onSave = { text -> if (stageLog(text) != null) createLog.launch(logFileName()) },
                         onBack = { screen = Screen.MAIN },
                     )
                     Screen.ABOUT -> AboutScreen(
@@ -135,6 +150,47 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, null))
     }
 
+    /** The app log and crash reports, with the printer address and API key hidden. */
+    private fun buildLog(): String {
+        val config = viewModel.printer.state.value.config
+        val secrets = listOfNotNull(config?.apiKey, config?.address?.toString(), config?.address?.host)
+        return LogReport.build(
+            about = PocketSlicerApp.about(),
+            appLog = Logcat().read(),
+            crashReports = PocketSlicerApp.reports(application).shareText(),
+            redactor = Redactor(secrets),
+        )
+    }
+
+    private fun logFile() = File(cacheDir, "log/$LOG_FILE")
+
+    private fun logFileName(): String {
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(java.util.Date())
+        return "pocketslicer-log-$stamp.txt"
+    }
+
+    private fun stageLog(text: String): File? = runCatching {
+        logFile().also { it.parentFile?.mkdirs(); it.writeText(text) }
+    }.getOrNull()
+
+    private fun shareLog(text: String) {
+        val file = stageLog(text) ?: return
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(LOG_MIME)
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_SUBJECT, getString(R.string.log_subject))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(send, getString(R.string.log_subject)))
+    }
+
+    private fun saveLog(uri: Uri) {
+        val ok = runCatching {
+            contentResolver.openOutputStream(uri)?.use { out -> logFile().inputStream().use { it.copyTo(out) } } != null
+        }.getOrDefault(false)
+        android.widget.Toast.makeText(this, if (ok) R.string.log_saved else R.string.log_save_failed, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     private fun share(gcode: File) {
         val uri = FileProvider.getUriForFile(this, "$packageName.files", gcode)
         val send = Intent(Intent.ACTION_SEND)
@@ -158,10 +214,12 @@ class MainActivity : ComponentActivity() {
             if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
         }
 
-    private enum class Screen { MAIN, PROFILES, ADVANCED, ABOUT, PRINTER }
+    private enum class Screen { MAIN, PROFILES, ADVANCED, ABOUT, PRINTER, LOG }
 
     companion object {
         /** No registered type exists; this one keeps the .gcode name in the save dialog. */
         const val GCODE_MIME = "text/x-gcode"
+        const val LOG_MIME = "text/plain"
+        private const val LOG_FILE = "pocketslicer-log.txt"
     }
 }

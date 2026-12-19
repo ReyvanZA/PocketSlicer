@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,7 @@ fun SliceScreen(
     onUseProjectSettings: () -> Unit,
     onAdvanced: () -> Unit = {},
     onAbout: () -> Unit = {},
+    onLog: () -> Unit = {},
     printer: PrinterController,
     onPrinterSettings: () -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -118,7 +120,17 @@ fun SliceScreen(
                 Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    // Log viewer: what is happening in the app, with export.
+                    IconButton(onClick = onLog, modifier = Modifier.testTag("log")) {
+                        Text("📄", style = MaterialTheme.typography.titleLarge)
+                    }
+                }
                 val phase = state.phase
                 val busy = phase is Phase.Importing || phase is Phase.Slicing
                 // A new import or slice would delete the G-code being sent.
