@@ -193,5 +193,5 @@ fun formatDuration(seconds: Int): String {
     val h = seconds / 3600
     val m = seconds % 3600 / 60
     val sec = seconds % 60
-    return if (h > 0) "%d h %02d min".format(h, m) else "%d min %02d s".format(m, sec)
+    return if (h > 0) String.format(java.util.Locale.ROOT, "%d h %02d min", h, m) else String.format(java.util.Locale.ROOT, "%d min %02d s", m, sec)
 }

@@ -104,6 +104,7 @@ class PrinterController(
     fun save(addressText: String, apiKey: String): String? {
         val config = configFrom(addressText, apiKey).getOrElse { return it.message }
         if (config == _state.value.config) return null
+        stopMonitoring()
         val saved = runCatching { store.save(config) }
         saved.exceptionOrNull()?.let { return it.message ?: "Could not save the printer settings" }
         _state.update { it.copy(config = config, message = "Printer saved") }
@@ -214,18 +215,27 @@ class PrinterController(
         if (monitoring?.isActive == true) return
         _state.update { it.copy(monitor = MonitorState.Connecting) }
         monitoring = scope.launch {
+            var seenActive = false
+            var polls = 0
             while (true) {
-                var last: PrintSnapshot? = null
+                polls++
                 try {
                     val snap = withContext(io) { link.printSnapshot(config) }
-                    last = snap
-                    _state.update { it.copy(monitor = MonitorState.Live(snap)) }
-                    if (snap.finished) return@launch
+                    if (!snap.finished) seenActive = true
+                    // Right after a print starts the printer can still report the last job's
+                    // "complete" or "standby"; wait for it to move on before believing it.
+                    val stale = snap.finished && !seenActive && polls <= STALE_POLLS
+                    if (!stale) _state.update { it.copy(monitor = MonitorState.Live(snap)) }
+                    if (snap.finished && !stale) return@launch
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     _state.update {
-                        val kept = (it.monitor as? MonitorState.Live)?.snapshot
+                        val kept = when (val m = it.monitor) {
+                            is MonitorState.Live -> m.snapshot
+                            is MonitorState.Lost -> m.last
+                            else -> null
+                        }
                         it.copy(monitor = MonitorState.Lost(e.message ?: e.javaClass.simpleName, kept))
                     }
                 }
@@ -255,5 +265,7 @@ class PrinterController(
 
     private companion object {
         const val TAG = "PrinterController"
+        /** Polls that may still show the previous job before a finished state is believed. */
+        const val STALE_POLLS = 5
     }
 }

@@ -303,4 +303,41 @@ class PrinterControllerTest {
         c.startMonitoring()
         assertEquals(MonitorState.Idle, c.state.value.monitor)
     }
+
+    @Test fun monitoringIgnoresThePreviousJobsFinishedState() = runTest {
+        val c = controller()
+        c.save("192.168.1.50", "")
+        link.snapshots += Result.success(snap("complete", 1f))
+        link.snapshots += Result.success(snap("printing", 0.1f))
+        c.startMonitoring()
+        runCurrent()
+        assertEquals(MonitorState.Connecting, c.state.value.monitor)
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertEquals("printing", (c.state.value.monitor as MonitorState.Live).snapshot.state)
+        c.stopMonitoring()
+    }
+
+    @Test fun monitoringKeepsTheReadingThroughSeveralFailures() = runTest {
+        val c = controller()
+        c.save("192.168.1.50", "")
+        link.snapshots += Result.success(snap("printing"))
+        link.snapshots += Result.failure(java.io.IOException("gone"))
+        c.startMonitoring()
+        runCurrent()
+        advanceTimeBy(3_001)
+        runCurrent()
+        assertEquals("printing", (c.state.value.monitor as MonitorState.Lost).last?.state)
+        c.stopMonitoring()
+    }
+
+    @Test fun savingADifferentPrinterStopsMonitoring() = runTest {
+        val c = controller()
+        c.save("192.168.1.50", "")
+        link.snapshots += Result.success(snap("printing"))
+        c.startMonitoring()
+        runCurrent()
+        c.save("192.168.1.51", "")
+        assertEquals(MonitorState.Idle, c.state.value.monitor)
+    }
 }
