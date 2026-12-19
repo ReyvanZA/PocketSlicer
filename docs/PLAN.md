@@ -31,6 +31,10 @@ decisions the code depends on.
   layer slider, "only this layer" and a colour key. Travel moves are not shown. Read in the app
   from the sliced file; at most 4 million extrusion segments are drawn.
 
+- Log viewer (post-v1, added at the owner's request on 2026-12-19): a document icon at the top right
+  opens the app log and local crash reports with Share and Save; local only, with the printer
+  address and API key redacted (`log/Redactor`).
+
 ## Fixed decisions
 
 | Decision | Value |
@@ -65,8 +69,5 @@ decisions the code depends on.
   release and ASan builds) and to the app's parsers (`FuzzTest` in the JVM unit tests). A bad input must
   be refused cleanly: no crash, hang, sanitizer report or unexpected exception. Fixed seeds; findings are
   turned into regression tests. Added at the owner's request on 2026-12-19.
-- Log viewer (post-v1, added at the owner's request on 2026-12-19): a document icon at the top right
-  opens the app log and local crash reports with Share and Save; local only, with the printer
-  address and API key redacted (`log/Redactor`).
 - Leak tests: ASan/LSan and a 50-run soak test on Linux from Phase 1, HWASan on the S24 from
   Phase 2, LeakCanary and 20 repeated slice cycles in the app from Phase 3.
