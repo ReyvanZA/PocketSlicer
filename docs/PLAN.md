@@ -61,5 +61,9 @@ decisions the code depends on.
   Review findings and fixes are recorded in the PR description.
 - Unit tests: every change to code comes with tests, run by CI on every pull request. A PR merges
   only with CI green.
+- Fuzz tests: damaged STL, 3MF and G-code files are fed to the engine (`tools/fuzz_inputs.py`, on the
+  release and ASan builds) and to the app's parsers (`FuzzTest` in the JVM unit tests). A bad input must
+  be refused cleanly: no crash, hang, sanitizer report or unexpected exception. Fixed seeds; findings are
+  turned into regression tests. Added at the owner's request on 2026-12-19.
 - Leak tests: ASan/LSan and a 50-run soak test on Linux from Phase 1, HWASan on the S24 from
   Phase 2, LeakCanary and 20 repeated slice cycles in the app from Phase 3.

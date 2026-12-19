@@ -113,3 +113,20 @@ pslice --profile p.3mf --fit too_big.stl -o out.gcode              # scale to fi
 pslice --profile project.3mf --profile-info --save-profile mine.ini  # what a profile holds; store it
 pslice --profile p.3mf --set layer_height=0.28 model.stl -o out.gcode
 ```
+
+## Fuzzing the file readers
+
+`tools/fuzz_inputs.py` damages the corpus's STL, 3MF and G-code files (bit flips, cuts, inserts; for a
+3MF also inside one zip entry, so the XML and config parsers see it) and runs `pslice` on each. A bad
+file must be refused with exit status 0, 1 or 2. A signal, any other status, a hang or a sanitizer
+report is a finding, and the file is copied to `--out` with a note on how to reproduce it.
+
+```sh
+python3 tools/fuzz_inputs.py --pslice build/engine/pslice --iterations 300
+# longer, with another seed, against the ASan build:
+ASAN_OPTIONS=detect_leaks=1 python3 tools/fuzz_inputs.py --pslice build-asan/engine/pslice --seed 7 --iterations 2000 --timeout 300
+```
+
+Runs are deterministic: iteration N of a seed always makes the same file. CI runs 300 iterations on the
+release build and 60 on the ASan build with a fixed seed. Turn each finding into a case in
+`tests/engine/test_pslice_cli.py` once it is fixed.

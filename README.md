@@ -37,6 +37,8 @@ your desktop would make with the same settings.
 - **Fast.** A 20 mm test cube slices in well under a second on a Galaxy S24; bigger models take seconds.
 - **See it before you slice.** A 3D view shows the plate on your printer's bed, after every
   scale, lay flat or centre, so a model that does not fit is obvious.
+- **Straight to the printer.** On a Klipper printer, one tap sends the G-code to Mainsail over your
+  home network, with no SD card to carry.
 - **Made for a phone.** Big buttons, a short path from file to G-code, and only the settings you
   change often up front. Everything else is one search away.
 
@@ -50,6 +52,7 @@ your desktop would make with the same settings.
 | 📐 **Model tools** | Lay flat, scale, fix models drawn in inches or centimetres, scale to fit the bed, with a fit check after every change |
 | ⚙️ **Profiles** | Import from an OrcaSlicer project (.3mf) or OrcaSlicer G-code, with OrcaSlicer's own checks. Rename, duplicate, delete |
 | 🎚️ **Quick settings** | Layer height, walls and supports right on the main screen, plus a searchable list of every setting |
+| 🖨️ **Send to Mainsail** | Set up a Klipper printer by its Mainsail address (and API key, if it has one), test the connection, then **Send to printer** (upload, and open it in Mainsail's viewer) or **Print** (upload and start, after a confirmation) |
 | ⏱️ **Results** | Print time, filament used and filament cost, then save or share the G-code with a sensible file name |
 | 🛡️ **Safe slicing** | The engine runs in its own process with a Cancel button in the notification; a crash or an out-of-memory never takes the app down with it |
 
@@ -133,7 +136,7 @@ checked against desktop OrcaSlicer 2.5.3 on every change.
 
 The engine is [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) `v2.5.3`, built for Android
 arm64 and called from a Kotlin and Jetpack Compose app. Every change runs unit tests, golden G-code
-comparisons with the desktop, and AddressSanitizer and LeakSanitizer on Linux; each phase is also
+comparisons with the desktop, fuzz tests that feed damaged models, projects and G-code to the engine and the app's readers, and AddressSanitizer and LeakSanitizer on Linux; each phase is also
 tested on a real phone.
 
 - [docs/PLAN.md](docs/PLAN.md): scope and decisions

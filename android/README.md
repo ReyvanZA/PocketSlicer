@@ -104,6 +104,11 @@ cd android
 python3 tools/app_gate.py --apk app-debug.apk --test-apk app-debug-androidTest.apk   # on the S24
 ```
 
+The JVM unit tests include `FuzzTest`, which feeds random and damaged input to the G-code and plate
+preview readers, the printer address and Moonraker reply parsers, the engine's JSON, model detection and
+file naming, and 3MF thumbnails. Bad input must be refused the documented way. The seed is fixed; to
+look further: `FUZZ_SEED=5 FUZZ_ITERATIONS=20000 ./gradlew :app:testDebugUnitTest --tests '*FuzzTest*'`.
+
 `tools/app_gate.py` (from the repository root) installs both APKs over adb and runs the on-phone
 tests: 20 import, slice and save cycles with the engine process's memory checked for growth and
 LeakCanary checking the app for leaks, an engine crash in the middle of a slice, and "Open with"
