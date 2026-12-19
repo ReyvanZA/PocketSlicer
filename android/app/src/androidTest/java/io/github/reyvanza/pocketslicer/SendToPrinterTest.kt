@@ -44,6 +44,8 @@ class SendToPrinterTest {
 
     /** Each request's head and body as text. */
     private val requests = Collections.synchronizedList(mutableListOf<String>())
+    /** The print monitor's status reads, kept apart from the uploads. */
+    private val polls = Collections.synchronizedList(mutableListOf<String>())
     private val server = ServerSocket(0)
     private val printerFile = File(TestModels.target.filesDir, "printer.json")
     /** A printer the phone's owner set up; put back afterwards. */
@@ -71,6 +73,16 @@ class SendToPrinterTest {
                         read += n
                     }
                     val text = head.toString() + String(body, Charsets.ISO_8859_1)
+                    if (text.startsWith("GET /printer/objects/query")) {
+                        polls += text
+                        val snapshot = """{"result":{"status":{"print_stats":{"state":"printing","filename":"x.gcode","print_duration":65},"virtual_sdcard":{"progress":0.5},"extruder":{"temperature":199.5,"target":200},"heater_bed":{"temperature":60,"target":60}}}}""".toByteArray()
+                        s.getOutputStream().apply {
+                            write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${snapshot.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                            write(snapshot)
+                            flush()
+                        }
+                        return@use
+                    }
                     requests += text
                     val print = text.contains("name=\"print\"\r\n\r\ntrue")
                     val name = Regex("filename=\"([^\"]+)\"").find(text)?.groupValues?.get(1) ?: "x.gcode"
@@ -121,6 +133,12 @@ class SendToPrinterTest {
             assertEquals(2, requests.size)
             assertTrue(requests[1].contains("name=\"print\"\r\n\r\ntrue"))
             compose.onNode(hasText("Printing cube_20mm", substring = true)).assertExists()
+            // The monitor reads the printer's status and shows progress and temperatures.
+            compose.waitUntil(15_000) { compose.onAllNodes(hasTestTag("monitorState")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(hasText("Printing, 50%")).assertExists()
+            compose.onNode(hasText("Nozzle 199 / 200", substring = true)).assertExists()
+            assertTrue(polls.isNotEmpty())
+            assertEquals("Only uploads are counted above", 2, requests.size)
         }
     }
 }

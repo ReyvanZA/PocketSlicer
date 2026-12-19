@@ -30,7 +30,7 @@ class SliceSettingsTest {
             val profile = ProfileBasics.from(withTimeout(60_000) { client.profileValues(ProfileBasics.KEYS) })
             // The built-in profile: Rey's Ender 3 Pro project.
             // `checked` (the values for the check before slicing) is read too, but is not what this test is about.
-            assertEquals(ProfileBasics(0.2, 0.12, 0.32, 3, 0.65, 0.65, SupportChoice.NORMAL, false), profile.copy(checked = emptyMap()))
+            assertEquals(ProfileBasics(0.2, 0.12, 0.32, 3, 0.65, 0.65, SupportChoice.NORMAL, false, "default", 0.2), profile.copy(checked = emptyMap()))
 
             val importer = ModelImporter(context.contentResolver, File(context.cacheDir, "import"))
             val model = withContext(Dispatchers.IO) { importer.import(TestModels.contentUri("cube_20mm.stl")) }
