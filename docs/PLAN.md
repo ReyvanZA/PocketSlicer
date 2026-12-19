@@ -20,7 +20,7 @@ decisions the code depends on.
   No automatic arrange of several objects.
 - One profile for all objects. Per-object and per-plate settings, modifiers and support
   enforcers/blockers are ignored, with a notice. Model parts and negative volumes are kept.
-- Single extruder. G-code thumbnail deferred to after v1.
+- Single extruder.
 
 ## Additions to v1 agreed with the owner
 
@@ -45,6 +45,12 @@ decisions the code depends on.
   Dropbox share links. https only (also across redirects), 512 MB cap, no cookies or login. Sites that
   need a login or a private API (Printables, Thingiverse, MakerWorld, ...) are named and refused with
   a hint to download in the browser and use Open model. Any support for them needs the owner's say-so.
+
+- G-code thumbnail (Rey, 2026-12-19): after a slice the app draws the part from the G-code's own
+  extrusions (the preview's colours, seen from the front right and above, transparent background) and writes
+  a 48x48 and a 300x300 PNG as Klipper-style `thumbnail begin ... thumbnail end` comments after the header, so Mainsail
+  and Fluidd show it. A switch under Settings turns it off (default on). The engine and its golden G-code are
+  unchanged; a failure only adds a warning. No other formats (JPG, QOI) or sizes.
 
 ## Fixed decisions
 
