@@ -3,7 +3,8 @@
 #include <charconv>
 #include <cmath>
 #include <exception>
-#include <system_error>
+#include <locale>
+#include <sstream>
 #include <vector>
 
 namespace pocketslicer::bridge {
@@ -340,10 +341,14 @@ std::vector<std::string> split(const std::string &text, char separator)
 
 bool parse_number(const std::string &text, double &value)
 {
-    // from_chars ignores the C locale, unlike strtod.
-    const char *end = text.data() + text.size();
-    auto [at, ec]   = std::from_chars(text.data(), end, value);
-    return ec == std::errc() && at == end && std::isfinite(value);
+    // A stream with the classic locale ignores the C locale, unlike strtod
+    // (and libc++ has no from_chars for doubles).
+    if (text.empty())
+        return false;
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    in >> value;
+    return !in.fail() && in.peek() == std::char_traits<char>::eof() && std::isfinite(value);
 }
 
 // Applies one edit (see place_model); false when it is malformed or has no copy to act on.
