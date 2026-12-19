@@ -174,9 +174,12 @@ fun PreviewTab(state: UiState, modifier: Modifier = Modifier, toolpathCache: Too
     }
     val toolpaths = (toolpathLoad as? ToolpathLoad.Ready)?.gcode
     // The layer shown: the top one for a new G-code.
-    var lastLayer by remember(toolpaths) { mutableFloatStateOf(((toolpaths?.layerCount ?: 1) - 1).toFloat()) }
-    var onlyThisLayer by remember(toolpaths) { mutableStateOf(false) }
-    val shownLayer = lastLayer.roundToInt().coerceIn(0, ((toolpaths?.layerCount ?: 1) - 1).coerceAtLeast(0))
+    // Kept per G-code, not per loaded toolpaths: switching to the model view and back keeps the place.
+    var chosenLayer by remember(gcode) { mutableStateOf<Float?>(null) }
+    var onlyThisLayer by remember(gcode) { mutableStateOf(false) }
+    val layerCount = toolpaths?.layerCount ?: 1
+    val lastLayer = LayerChoice.position(chosenLayer, layerCount)
+    val shownLayer = LayerChoice.shown(chosenLayer, layerCount)
 
     Column(modifier) {
         if (state.inspecting && mode == PreviewMode.MODEL) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -222,7 +225,7 @@ fun PreviewTab(state: UiState, modifier: Modifier = Modifier, toolpathCache: Too
                     gcode = toolpaths,
                     layer = shownLayer,
                     position = lastLayer,
-                    onPosition = { lastLayer = it },
+                    onPosition = { chosenLayer = it },
                     onlyThisLayer = onlyThisLayer,
                     onOnlyThisLayer = { onlyThisLayer = it },
                 )
@@ -421,3 +424,15 @@ private fun SceneView(plate: PlatePreview?, toolpaths: ToolpathView?, resetKey: 
 private val TOOLPATH_LINE_WIDTH = 1.5.dp
 private const val MIN_ZOOM = 0.05f
 private const val MAX_ZOOM = 10f
+
+/** Which layer the G-code view shows: the one the user picked, or the top one while none is picked. No Android types. */
+object LayerChoice {
+    /** The slider's position: [chosen], or the top layer. */
+    fun position(chosen: Float?, layerCount: Int): Float {
+        val top = (layerCount - 1).coerceAtLeast(0).toFloat()
+        return chosen?.coerceIn(0f, top) ?: top
+    }
+
+    /** The layer index shown, within the G-code's layers. */
+    fun shown(chosen: Float?, layerCount: Int): Int = position(chosen, layerCount).roundToInt().coerceIn(0, (layerCount - 1).coerceAtLeast(0))
+}

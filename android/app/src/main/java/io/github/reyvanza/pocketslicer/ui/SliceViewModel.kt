@@ -18,13 +18,14 @@ import io.github.reyvanza.pocketslicer.service.EngineClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
 
 /** Holds the controllers across screen rotations; owns the engine connection. */
-class SliceViewModel(app: Application) : AndroidViewModel(app) {
+class SliceViewModel(app: Application, private val saved: androidx.lifecycle.SavedStateHandle) : AndroidViewModel(app) {
     private val client = EngineClient(app)
     private val importer = ModelImporter(app.contentResolver, File(app.cacheDir, "import"))
     private val downloader = ModelDownloader()
@@ -43,6 +44,11 @@ class SliceViewModel(app: Application) : AndroidViewModel(app) {
     val advanced = AdvancedSettingsController(viewModelScope, client, profiles::activeProfilePath)
 
     init {
+        // Android may end the app in the background: the model and choices come back from the saved state.
+        SavedSession.fromJson(saved.get<String>(SESSION_KEY))?.let(controller::restore)
+        viewModelScope.launch {
+            controller.state.map { it.session() }.filterNotNull().distinctUntilChanged().collect { saved[SESSION_KEY] = it.toJson() }
+        }
         // A different profile means different values behind the quick settings.
         viewModelScope.launch {
             profiles.state.map { it.active.id }.distinctUntilChanged().drop(1).collect { controller.profileChanged() }
@@ -110,6 +116,10 @@ class SliceViewModel(app: Application) : AndroidViewModel(app) {
             model.file.inputStream().use { ModelFiles.copyAtomically(it, target) }
             PickedProfileFile(model.displayName, target)
         }
+    }
+
+    private companion object {
+        const val SESSION_KEY = "session"
     }
 
     override fun onCleared() {
