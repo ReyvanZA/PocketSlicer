@@ -52,7 +52,7 @@ fun SettingsCard(
                 ProfileState.NotLoaded, ProfileState.Loading -> Text("Reading the profile…")
                 is ProfileState.Failed -> {
                     Text(
-                        "Could not read the profile's settings: ${profile.error}. Slicing uses the profile as it is.",
+                        "Could not read the profile's settings: ${ErrorText.clean(profile.error)}. Slicing uses the profile as it is.",
                         color = MaterialTheme.colorScheme.error,
                     )
                     OutlinedButton(onClick = onRetry) { Text("Try again") }

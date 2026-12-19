@@ -82,9 +82,12 @@ class SliceViewModel(app: Application) : AndroidViewModel(app) {
     /** Copies a picked OrcaSlicer file into the cache, named so the engine knows its kind. */
     fun importProfile(uri: Uri) = profiles.import {
         val resolver = getApplication<Application>().contentResolver
-        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        var size: Long? = null
+        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(1)) size = c.getLong(1)
             if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
         } ?: uri.lastPathSegment ?: "profile"
+        ProfileFiles.sizeProblem(size)?.let { throw IOException(it) }
         val header = (resolver.openInputStream(uri) ?: throw IOException("Could not open the file")).use {
             ProfileFiles.readHeader(it)
         }
@@ -94,7 +97,7 @@ class SliceViewModel(app: Application) : AndroidViewModel(app) {
         dir.deleteRecursively()
         val target = File(dir, "source." + kind.extension)
         (resolver.openInputStream(uri) ?: throw IOException("Could not open the file")).use {
-            ModelFiles.copyAtomically(it, target)
+            ModelFiles.copyAtomically(it, target, ProfileFiles.MAX_BYTES)
         }
         PickedProfileFile(name, target)
     }

@@ -78,6 +78,8 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     }
     private var pending: Pending? = null
     private var pidRequest: CompletableDeferred<Int>? = null
+    /** When each waiting profile import or model inspection was sent: the exit reason of a death is looked up from the oldest. */
+    private val sentAt = mutableMapOf<Long, Long>()
     private val profileRequests = mutableMapOf<Long, CompletableDeferred<ProfileOutcome>>()
     private val valueRequests = mutableMapOf<Long, CompletableDeferred<Map<String, String>>>()
     private val inspectRequests = mutableMapOf<Long, CompletableDeferred<ModelInspection>>()
@@ -166,6 +168,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         val request = ProfileRequest(nextRequestId++, sourcePath, targetPath)
         val answer = CompletableDeferred<ProfileOutcome>()
         profileRequests[request.id] = answer
+        sentAt[request.id] = System.currentTimeMillis()
         try {
             val m = try {
                 ensureConnected()
@@ -187,6 +190,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             return answer.await()
         } finally {
             profileRequests.remove(request.id)
+            sentAt.remove(request.id)
         }
     }
 
@@ -197,6 +201,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         )
         val answer = CompletableDeferred<ModelInspection>()
         inspectRequests[request.id] = answer
+        sentAt[request.id] = System.currentTimeMillis()
         try {
             val m = try {
                 ensureConnected()
@@ -218,6 +223,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             return answer.await()
         } finally {
             inspectRequests.remove(request.id)
+            sentAt.remove(request.id)
         }
     }
 
@@ -416,11 +422,16 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 p.result.complete(JobResult(p.job.id, JobResult.Status.ENGINE_CRASHED, EngineExit.message(reason)))
             }, EXIT_REASON_DELAY_MS)
         }
-        for (request in profileRequests.values.toList()) {
-            request.complete(ProfileOutcome(false, "The slicing engine stopped unexpectedly. Please try again."))
-        }
-        for (request in inspectRequests.values.toList()) {
-            request.complete(ModelInspection(false, "The slicing engine stopped unexpectedly. Please try again."))
+        // Loading a model or profile can run out of memory too: say so, as for a slice.
+        val importing = profileRequests.values.toList()
+        val inspecting = inspectRequests.values.toList()
+        if (importing.isNotEmpty() || inspecting.isNotEmpty()) {
+            val since = sentAt.values.minOrNull() ?: System.currentTimeMillis()
+            main.postDelayed({
+                val message = EngineExit.loadMessage(EngineExit.lastReason(app, since))
+                importing.forEach { it.complete(ProfileOutcome(false, message)) }
+                inspecting.forEach { it.complete(ModelInspection(false, message)) }
+            }, EXIT_REASON_DELAY_MS)
         }
         // Copied first: a waiter resumed at once removes its own entry.
         val waiting = valueRequests.values.toList()

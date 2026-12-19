@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -52,13 +53,28 @@ fun AboutScreen(
         Scaffold { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
                 TextButton(onClick = { shown = null }) { Text("‹ " + stringResource(R.string.back)) }
-                val text = remember(legal) { readLegal(legal) }
-                Text(
-                    text,
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.verticalScroll(rememberScrollState()).testTag("legalText"),
-                )
+                val source = remember(legal) { readLegal(legal) }
+                if (!legal.endsWith(".md")) {
+                    // The licence is plain text: shown as it is.
+                    Text(
+                        source,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.verticalScroll(rememberScrollState()).testTag("legalText"),
+                    )
+                    return@Column
+                }
+                val lines = LegalMarkdown.toLines(source)
+                LazyColumn(Modifier.testTag("legalText")) {
+                    items(lines.size) { i ->
+                        val line = lines[i]
+                        Text(
+                            line.text,
+                            style = if (line.heading) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
+                            modifier = if (line.heading) Modifier.padding(top = 8.dp) else Modifier,
+                        )
+                    }
+                }
             }
         }
         return
