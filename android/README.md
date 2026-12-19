@@ -69,11 +69,11 @@ the app uninstalled first (imported profiles are lost; export them as G-code fro
 
 ### Publishing a beta
 
-Set `versionName` (for example `0.9.0-beta.2`) and raise `versionCode` in `app/build.gradle.kts`,
+Set `versionName` (for example `0.9.0-beta.3`) and raise `versionCode` in `app/build.gradle.kts`,
 merge, then push a matching tag from `main`:
 
 ```sh
-git tag v0.9.0-beta.2 && git push origin v0.9.0-beta.2
+git tag v0.9.0-beta.3 && git push origin v0.9.0-beta.3
 ```
 
 CI builds everything and, once every job passes, its `release` job publishes the release APK as a
