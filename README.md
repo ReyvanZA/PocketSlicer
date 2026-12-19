@@ -1,15 +1,141 @@
+<div align="center">
+
+<img src="docs/images/icon.svg" width="96" alt="PocketSlicer icon">
+
 # PocketSlicer
 
-Turn an STL or 3MF file into G-code on an Android phone, in as few taps as possible, using your own OrcaSlicer desktop profiles.
+**Slice 3D models into G-code on your Android phone, with your own OrcaSlicer settings.**
 
-Powered by the [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) engine. PocketSlicer is not affiliated with the OrcaSlicer project.
+No computer, no cloud, no account. Open an STL or 3MF, tap Slice, and send the G-code to your printer.
 
-## Status
+[![Download the beta](https://img.shields.io/github/v/release/ReyvanZA/PocketSlicer?include_prereleases&label=download%20beta&color=1F6F5C)](https://github.com/ReyvanZA/PocketSlicer/releases)
+![Android 10+](https://img.shields.io/badge/Android-10%2B-1F6F5C)
+[![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-1F6F5C)](LICENSE)
 
-Phases 0 to 3 are done: the engine slices on the phone and the app opens a model, slices it and
-saves the G-code. Phase 4 adds profiles imported from OrcaSlicer desktop files. See
-[docs/PLAN.md](docs/PLAN.md), [engine/README.md](engine/README.md) and [android/README.md](android/README.md).
+<sub>Powered by the OrcaSlicer engine · not made or endorsed by the OrcaSlicer project</sub>
+
+</div>
+
+<p align="center">
+  <img src="docs/screenshots/02-model.png" width="30%" alt="A 3MF project opened, with its size, fit check and model tools">
+  &nbsp;
+  <img src="docs/screenshots/03-settings.png" width="30%" alt="Quick settings: layer height, walls and supports">
+  &nbsp;
+  <img src="docs/screenshots/05-result.png" width="30%" alt="Slicing finished: print time, filament and cost">
+</p>
+
+## Why PocketSlicer
+
+You found a model on your phone, the printer is right there, and the computer is off. PocketSlicer
+runs the real OrcaSlicer slicing engine on the phone itself, so the G-code it makes is the G-code
+your desktop would make with the same settings.
+
+- **Your settings, not generic ones.** Import a project or G-code you sliced in OrcaSlicer on the
+  desktop, and the phone uses exactly those printer, filament and process settings.
+- **Fully offline.** Your models and settings never leave the phone. There is no account and no
+  server behind the app.
+- **Fast.** A 20 mm test cube slices in well under a second on a Galaxy S24; bigger models take seconds.
+- **Made for a phone.** Big buttons, a short path from file to G-code, and only the settings you
+  change often up front. Everything else is one search away.
+
+## What it does
+
+| | |
+| --- | --- |
+| 📂 **Open models** | STL and 3MF, from the file picker, from "Open with" in your file manager, or shared from another app |
+| 🧩 **3MF projects** | Pick a plate (with the project's own plate pictures), keep the desktop placement or centre it on the bed |
+| 📐 **Model tools** | Lay flat, scale, fix models drawn in inches or centimetres, scale to fit the bed, with a fit check after every change |
+| ⚙️ **Profiles** | Import from an OrcaSlicer project (.3mf) or OrcaSlicer G-code, with OrcaSlicer's own checks. Rename, duplicate, delete |
+| 🎚️ **Quick settings** | Layer height, walls and supports right on the main screen, plus a searchable list of every setting |
+| ⏱️ **Results** | Print time, filament used and filament cost, then save or share the G-code with a sensible file name |
+| 🛡️ **Safe slicing** | The engine runs in its own process with a Cancel button in the notification; a crash or an out-of-memory never takes the app down with it |
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/01-home.png" width="200" alt="Main screen"><br><sub>Start: open a model</sub></td>
+    <td align="center"><img src="docs/screenshots/02-model.png" width="200" alt="A 3MF project opened"><br><sub>Size, fit check and model tools</sub></td>
+    <td align="center"><img src="docs/screenshots/03-settings.png" width="200" alt="Quick settings"><br><sub>Quick settings</sub></td>
+    <td align="center"><img src="docs/screenshots/04-slicing.png" width="200" alt="Slicing in progress"><br><sub>Slicing on the phone</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/05-result.png" width="200" alt="Slice result"><br><sub>Time, filament and cost</sub></td>
+    <td align="center"><img src="docs/screenshots/06-profiles.png" width="200" alt="Profiles"><br><sub>Your OrcaSlicer profiles</sub></td>
+    <td align="center"><img src="docs/screenshots/07-advanced.png" width="200" alt="All settings"><br><sub>Every setting, searchable</sub></td>
+    <td align="center"><img src="docs/screenshots/08-about.png" width="200" alt="About"><br><sub>Free software, AGPL-3.0</sub></td>
+  </tr>
+</table>
+
+## Install
+
+PocketSlicer is in **beta** and is not in the Play Store yet. You install it straight from this page.
+It needs Android 10 or newer on a 64-bit phone (almost every phone from 2019 on).
+
+1. **Download the APK on your phone.** Open the
+   [latest release](https://github.com/ReyvanZA/PocketSlicer/releases) and tap
+   `PocketSlicer-<version>.apk` under **Assets**.
+2. **Open the downloaded file.** Tap the download notification, or find the file in **Files → Downloads**.
+3. **Allow the install.** The first time, Android asks whether your browser (or Files app) may
+   install apps. Tap **Settings**, turn on **Allow from this source**, then go back.
+4. **Tap Install.** Google Play Protect may say it does not know this app, because it is not from
+   the Play Store. Tap **More details → Install anyway**.
+5. **Open PocketSlicer.** Allow notifications when asked: the slicing progress and its Cancel button
+   live there.
+
+Updating is the same: install the new APK over the old one and your profiles stay.
+
+<details>
+<summary>Installing from a computer with adb instead</summary>
+
+```sh
+adb install -r PocketSlicer-<version>.apk
+```
+
+</details>
+
+## First slice in a minute
+
+1. **Bring your settings over (once).** In OrcaSlicer on your computer, open a project that prints
+   well on your printer and save it (**File → Save Project**, a `.3mf`), or keep any G-code it sliced.
+   Copy that file to the phone, then in PocketSlicer tap **Change → Import from OrcaSlicer** and pick it.
+   PocketSlicer comes with an Ender 3 Pro profile, so you can also try it straight away.
+2. **Open a model.** Tap **Open model**, or open an STL or 3MF from your downloads with PocketSlicer.
+3. **Check the plate.** Too big or drawn in inches? One tap fixes it: **Scale to fit** or **Inches → mm**.
+4. **Slice.** Tap **Slice**, then **Save G-code** or **Share G-code** to put it on the printer's
+   SD card, a USB stick or your printer's web interface.
+
+## Beta notes
+
+This is a beta for people who want to try slicing on the phone and tell us how it goes. It has been
+tested on a Samsung Galaxy S24 with a Creality Ender 3 Pro (Marlin), and the engine's output is
+checked against desktop OrcaSlicer 2.5.3 on every change.
+
+- One profile for the whole plate and a single extruder. Per-object settings and modifiers from a
+  3MF are skipped, with a notice.
+- No 3D preview yet.
+- Very large models can run out of memory on phones with little RAM; the app warns you first.
+- Found a problem, or does it work on your phone and printer? Please
+  [open an issue](https://github.com/ReyvanZA/PocketSlicer/issues), with the phone model and,
+  if you can, the model file.
+
+**Coming next:** sending G-code straight to a Klipper printer through Mainsail/Moonraker.
+
+## For developers
+
+The engine is [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) `v2.5.3`, built for Android
+arm64 and called from a Kotlin and Jetpack Compose app. Every change runs unit tests, golden G-code
+comparisons with the desktop, and AddressSanitizer and LeakSanitizer on Linux; each phase is also
+tested on a real phone.
+
+- [docs/PLAN.md](docs/PLAN.md): scope and decisions
+- [engine/README.md](engine/README.md): building and testing the engine
+- [android/README.md](android/README.md): building and testing the app
 
 ## Licence
 
-AGPL-3.0, the same as OrcaSlicer. See [LICENSE](LICENSE).
+PocketSlicer is free software under the GNU Affero General Public License v3.0, the same as
+OrcaSlicer. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+PocketSlicer is powered by the OrcaSlicer engine. It is not affiliated with or endorsed by the
+OrcaSlicer project.
