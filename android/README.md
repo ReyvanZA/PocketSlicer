@@ -103,6 +103,7 @@ The document icon at the top right of the main screen opens the log viewer: the 
 Share (as a text file) and Save (a file dialog) are the user's own actions; nothing is uploaded.
 Everything shown or exported goes through `log/Redactor`, which hides the saved Mainsail address and
 API key plus anything shaped like an API key, token, password, IP address, `.local` name or URL host.
+The About screen's crash-report Share goes through it too.
 
 ## Tests
 

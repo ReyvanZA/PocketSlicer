@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
                     Screen.LOG -> LogScreen(
                         load = ::buildLog,
                         onShare = ::shareLog,
-                        onSave = { text -> if (stageLog(text) != null) createLog.launch(logFileName()) },
+                        onSave = { text -> if (stageLog(text) != null) createLog.launch(logFileName()) else logFailed() },
                         onBack = { screen = Screen.MAIN },
                     )
                     Screen.ABOUT -> AboutScreen(
@@ -146,20 +146,21 @@ class MainActivity : ComponentActivity() {
         val send = Intent(Intent.ACTION_SEND)
             .setType("text/plain")
             .putExtra(Intent.EXTRA_SUBJECT, getString(R.string.crash_reports_subject))
-            .putExtra(Intent.EXTRA_TEXT, text)
+            .putExtra(Intent.EXTRA_TEXT, redactor().redact(text))
         startActivity(Intent.createChooser(send, null))
     }
 
     /** The app log and crash reports, with the printer address and API key hidden. */
     private fun buildLog(): String {
+        val crashes = runCatching { PocketSlicerApp.reports(application).shareText() }
+            .getOrElse { "(could not read the crash reports: ${it.message ?: it.javaClass.simpleName})" }
+        return LogReport.build(PocketSlicerApp.about(), Logcat().read(), crashes, redactor())
+    }
+
+    /** Hides the saved printer address and API key (and anything shaped like them) from text that leaves the viewer. */
+    private fun redactor(): Redactor {
         val config = viewModel.printer.state.value.config
-        val secrets = listOfNotNull(config?.apiKey, config?.address?.toString(), config?.address?.host)
-        return LogReport.build(
-            about = PocketSlicerApp.about(),
-            appLog = Logcat().read(),
-            crashReports = PocketSlicerApp.reports(application).shareText(),
-            redactor = Redactor(secrets),
-        )
+        return Redactor(listOfNotNull(config?.apiKey, config?.address?.toString(), config?.address?.host))
     }
 
     private fun logFile() = File(cacheDir, "log/$LOG_FILE")
@@ -174,7 +175,7 @@ class MainActivity : ComponentActivity() {
     }.getOrNull()
 
     private fun shareLog(text: String) {
-        val file = stageLog(text) ?: return
+        val file = stageLog(text) ?: return logFailed()
         val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
         val send = Intent(Intent.ACTION_SEND)
             .setType(LOG_MIME)
@@ -183,6 +184,9 @@ class MainActivity : ComponentActivity() {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         startActivity(Intent.createChooser(send, getString(R.string.log_subject)))
     }
+
+    private fun logFailed() =
+        android.widget.Toast.makeText(this, R.string.log_save_failed, android.widget.Toast.LENGTH_SHORT).show()
 
     private fun saveLog(uri: Uri) {
         val ok = runCatching {

@@ -61,4 +61,22 @@ class RedactorTest {
         val out = Redactor(listOf("192.168.1.50", "http://192.168.1.50:7125")).redact("at http://192.168.1.50:7125/x")
         assertEquals("at [hidden]/x", out)
     }
+
+    @Test
+    fun hidesTheWholeAuthorizationValue() {
+        val none = Redactor()
+        assertEquals("Authorization: [hidden]", none.redact("Authorization: Basic dXNlcjpwdw=="))
+        assertEquals("Authorization: [hidden]", none.redact("Authorization: Token abc123"))
+    }
+
+    @Test
+    fun hidesIpv6ButNotClockTimes() {
+        val none = Redactor()
+        assertEquals("connect to /[address hidden] refused", none.redact("connect to /fd00::5 refused"))
+        assertEquals("on [address hidden] now", none.redact("on fe80::1c2:3ff:fe4:5678%wlan0 now"))
+        assertEquals("[address hidden]", none.redact("2001:db8:0:0:0:0:0:1"))
+        assertEquals("[address hidden]", none.redact("::1"))
+        val line = "12-19 12:00:00.123 I Tag: at 12:00:00 done"
+        assertEquals(line, none.redact(line))
+    }
 }

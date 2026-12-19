@@ -18,4 +18,13 @@ class LogcatTest {
         val text = Logcat(listOf("/no/such/logcat-binary")).read()
         assertTrue(text.startsWith("(could not read the log: "))
     }
+
+    @Test
+    fun aStalledCommandIsGivenUpOn() {
+        assumeTrue(File("/bin/sleep").canExecute() || File("/usr/bin/sleep").canExecute())
+        val started = System.nanoTime()
+        val text = Logcat(listOf("sleep", "30"), timeoutMs = 300).read()
+        assertEquals("(could not read the log: it took too long)", text)
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 5_000)
+    }
 }

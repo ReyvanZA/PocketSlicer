@@ -31,6 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -127,8 +130,9 @@ fun SliceScreen(
                         modifier = Modifier.weight(1f),
                     )
                     // Log viewer: what is happening in the app, with export.
-                    IconButton(onClick = onLog, modifier = Modifier.testTag("log")) {
-                        Text("📄", style = MaterialTheme.typography.titleLarge)
+                    val logLabel = stringResource(R.string.log_open)
+                    IconButton(onClick = onLog, modifier = Modifier.testTag("log").semantics { contentDescription = logLabel }) {
+                        Text("📄", style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {})
                     }
                 }
                 val phase = state.phase

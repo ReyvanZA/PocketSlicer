@@ -1,15 +1,13 @@
 package io.github.reyvanza.pocketslicer.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -49,9 +47,10 @@ fun LogScreen(
     // Not saved across rotation: up to 300 kB is too much for the saved-state bundle.
     var text by remember { mutableStateOf<String?>(null) }
     var reload by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(reload) { text = withContext(Dispatchers.IO) { load() } }
+    LaunchedEffect(reload) {
+        text = withContext(Dispatchers.IO) { runCatching(load).getOrElse { "(could not build the log: ${it.message ?: it.javaClass.simpleName})" } }
+    }
     val shown = text
-    val vertical = rememberScrollState()
 
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -67,14 +66,15 @@ fun LogScreen(
                     Text(stringResource(R.string.log_save))
                 }
             }
+            // One Text per line in a lazy list: a few thousand lines are never laid out at once.
+            val lines = remember(shown) { shown?.lines().orEmpty() }
             SelectionContainer(Modifier.weight(1f)) {
-                Text(
-                    shown ?: stringResource(R.string.log_loading),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    modifier = Modifier.fillMaxSize().verticalScroll(vertical).horizontalScroll(rememberScrollState()).padding(end = 4.dp).testTag("logText"),
-                )
+                LazyColumn(Modifier.fillMaxSize().testTag("logText")) {
+                    if (shown == null) item { Text(stringResource(R.string.log_loading)) }
+                    items(lines.size) { i ->
+                        Text(lines[i], fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp)
+                    }
+                }
             }
         }
     }
