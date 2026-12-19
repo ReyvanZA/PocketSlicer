@@ -155,7 +155,7 @@ we learn from your feedback.
 | 3 | Print monitoring from Moonraker: progress, temperatures, pause and cancel | Planned |
 | 4 | G-code thumbnail (PNG) embedded for Mainsail | Planned |
 | 5 | Import OBJ models | Planned |
-| 6 | Lay a tapped face on the bed, and move and rotate objects in the 3D view (automatic arrange of several objects is not part of this) | Done |
+| 6 | Lay a tapped face on the bed, and move and rotate objects in the 3D view (automatic arrange of several objects is not part of this) | In progress |
 | 7 | Several saved Orca profiles per printer, with quick switching | Planned |
 | 8 | Nightly soak test on an emulator | Planned |
 | 9 | Per-object settings from a 3MF | On hold |
