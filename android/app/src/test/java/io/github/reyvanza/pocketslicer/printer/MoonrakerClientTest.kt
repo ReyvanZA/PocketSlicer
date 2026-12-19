@@ -69,6 +69,24 @@ class MoonrakerClientTest {
         assertFails("did not accept the API key") { client.status(config.copy(apiKey = "wrong")) }
     }
 
+    @Test fun forbiddenFileIsNotAKeyProblem() = runBlocking {
+        answer = { 403 to """{"error":{"code":403,"message":"File currently in use by Klippy"}}""" }
+        assertFails("The printer refused: File currently in use by Klippy") { client.status(config) }
+        answer = { 403 to "" }
+        assertFails("asks for an API key") { client.status(config) }
+    }
+
+    @Test fun cancelStopsTheUploadBeforeItIsAllSent() = runBlocking {
+        val gcode = tmp.newFile("c.gcode").apply { writeBytes(ByteArray(500_000)) }
+        try {
+            client.upload(config, gcode, "c.gcode", print = true, progress = {}, canceled = { true })
+            fail("Expected the upload to stop")
+        } catch (_: UploadCanceledException) {
+        }
+        // The printer got no complete upload to act on.
+        assertTrue(requests.isEmpty() || requests.single().body.size < 500_000)
+    }
+
     @Test fun otherErrorsShowMoonrakersMessage() = runBlocking {
         answer = { 400 to """{"error":{"code":400,"message":"Klippy Disconnected"}}""" }
         assertFails("error 400: Klippy Disconnected") { client.status(config) }
@@ -95,7 +113,7 @@ class MoonrakerClientTest {
         val bytes = ByteArray(300_000) { (it % 251).toByte() }
         gcode.writeBytes(bytes)
         val progress = mutableListOf<Int>()
-        val r = client.upload(config, gcode, "cube.gcode", print = false) { progress += it }
+        val r = client.upload(config, gcode, "cube.gcode", print = false, progress = { progress += it })
 
         assertEquals(UploadResult("cube.gcode", printStarted = false, printQueued = false), r)
         val req = requests.single()
@@ -117,7 +135,7 @@ class MoonrakerClientTest {
     @Test fun uploadAndPrint() = runBlocking {
         answer = { 201 to """{"result":{"item":{"path":"a.gcode"},"print_started":true,"print_queued":false}}""" }
         val gcode = tmp.newFile("a.gcode").apply { writeText("G28\n") }
-        val r = client.upload(config, gcode, "a.gcode", print = true) {}
+        val r = client.upload(config, gcode, "a.gcode", print = true, progress = {})
         assertTrue(r.printStarted)
         val boundary = requests.single().headers["content-type"]!!.substringAfter("boundary=")
         assertEquals("true", String(parts(requests.single().body, boundary).getValue("print")))
@@ -126,7 +144,7 @@ class MoonrakerClientTest {
     @Test fun uploadErrorsAreExplained() = runBlocking {
         answer = { 413 to "" }
         val gcode = tmp.newFile("big.gcode").apply { writeText("G28\n") }
-        assertFails("too large") { client.upload(config, gcode, "big.gcode", print = false) {} }
+        assertFails("too large") { client.upload(config, gcode, "big.gcode", print = false, progress = {}) }
     }
 
     @Test fun headerNameCannotBreakTheForm() {

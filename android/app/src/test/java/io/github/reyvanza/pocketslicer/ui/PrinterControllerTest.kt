@@ -5,6 +5,7 @@ import io.github.reyvanza.pocketslicer.printer.PrinterException
 import io.github.reyvanza.pocketslicer.printer.PrinterLink
 import io.github.reyvanza.pocketslicer.printer.PrinterStatus
 import io.github.reyvanza.pocketslicer.printer.PrinterStore
+import io.github.reyvanza.pocketslicer.printer.UploadCanceledException
 import io.github.reyvanza.pocketslicer.printer.UploadResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,11 +34,24 @@ class PrinterControllerTest {
 
         override suspend fun status(config: PrinterConfig) = status.getOrThrow()
 
-        override suspend fun upload(config: PrinterConfig, file: File, name: String, print: Boolean, progress: (Int) -> Unit): UploadResult {
+        /** Gate before the last part: the upload can still be canceled there. */
+        var lastPart: CompletableDeferred<Unit>? = null
+
+        override suspend fun upload(
+            config: PrinterConfig,
+            file: File,
+            name: String,
+            print: Boolean,
+            progress: (Int) -> Unit,
+            canceled: () -> Boolean,
+        ): UploadResult {
             uploads += Triple(config, name, print)
             progress(0)
-            gate?.await()
+            lastPart?.await()
+            if (canceled()) throw UploadCanceledException()
             progress(100)
+            // All sent: waiting for the printer's answer, which cancel no longer stops.
+            gate?.await()
             return upload?.getOrThrow() ?: UploadResult(name, printStarted = print, printQueued = false)
         }
     }
@@ -137,7 +151,7 @@ class PrinterControllerTest {
     }
 
     @Test fun oneSendAtATimeWithProgressAndCancel() = runTest {
-        link.gate = CompletableDeferred()
+        val part = CompletableDeferred<Unit>().also { link.lastPart = it }
         val c = controller()
         c.save("192.168.1.50", "")
         val g = gcode()
@@ -149,9 +163,52 @@ class PrinterControllerTest {
         assertNotNull(c.state.value.config)
         assertEquals(1, link.uploads.size)
         c.cancelSend()
+        part.complete(Unit)
         advanceUntilIdle()
         assertEquals(SendState.Idle, c.state.value.send)
         assertEquals("Upload canceled", c.state.value.message)
+        // The next send is not canceled by the old request.
+        link.lastPart = null
+        c.send(g, print = false)
+        advanceUntilIdle()
+        assertTrue(c.state.value.send is SendState.Sent)
+    }
+
+    @Test fun cancelAfterAllIsSentStillShowsThePrintersAnswer() = runTest {
+        val answer = CompletableDeferred<Unit>().also { link.gate = it }
+        val c = controller()
+        c.save("192.168.1.50", "")
+        val g = gcode()
+        c.send(g, print = true)
+        advanceUntilIdle()
+        assertEquals(SendState.Sending(g, true, 100), c.state.value.send)
+        c.cancelSend()
+        answer.complete(Unit)
+        advanceUntilIdle()
+        assertTrue((c.state.value.send as SendState.Sent).printStarted)
+        assertEquals("Printing cube_PLA_0.2mm.gcode", c.state.value.message)
+    }
+
+    @Test fun aNewResultDropsTheOldSend() = runTest {
+        val c = controller()
+        c.save("192.168.1.50", "")
+        c.send(gcode(), print = false)
+        advanceUntilIdle()
+        assertTrue(c.state.value.send is SendState.Sent)
+        c.resultChanged()
+        assertEquals(SendState.Idle, c.state.value.send)
+    }
+
+    @Test fun resultChangedLeavesASendRunning() = runTest {
+        link.gate = CompletableDeferred()
+        val c = controller()
+        c.save("192.168.1.50", "")
+        c.send(gcode(), print = false)
+        advanceUntilIdle()
+        c.resultChanged()
+        assertTrue(c.state.value.send is SendState.Sending)
+        link.gate!!.complete(Unit)
+        advanceUntilIdle()
     }
 
     @Test fun failedSendShowsTheReason() = runTest {

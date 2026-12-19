@@ -83,10 +83,37 @@ class SliceControllerTest {
     private val client = FakeClient()
 
     private var profilePath = ""
+    private var uploading = false
 
     private fun TestScope.controller(): SliceController {
         val d = StandardTestDispatcher(testScheduler)
-        return SliceController(this, client, File(tmp.root, "gcode"), d) { profilePath }
+        return SliceController(this, client, File(tmp.root, "gcode"), d, profilePath = { profilePath }, uploading = { uploading })
+    }
+
+    @Test
+    fun noImportOrSliceWhileTheGcodeIsBeingSent() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.slice()
+        advanceUntilIdle()
+        val first = client.jobs.single()
+        File(first.gcodePath).writeText("G28\n")
+        client.reply.complete(JobResult(first.id, JobResult.Status.OK))
+        advanceUntilIdle()
+        val sliced = c.state.value.phase as Phase.Sliced
+        uploading = true
+        c.slice()
+        c.import { model() }
+        advanceUntilIdle()
+        assertEquals(1, client.jobs.size)
+        assertEquals(sliced, c.state.value.phase)
+        assertTrue(sliced.gcode.isFile)
+        assertEquals("Wait for the upload to the printer to finish", c.state.value.message)
+        uploading = false
+        c.slice()
+        advanceUntilIdle()
+        assertEquals(2, client.jobs.size)
     }
 
     @Test
@@ -419,7 +446,7 @@ class SliceControllerTest {
                 return ENDER
             }
         }
-        val c2 = SliceController(this, slow, File(tmp.root, "gcode2"), StandardTestDispatcher(testScheduler)) { profilePath }
+        val c2 = SliceController(this, slow, File(tmp.root, "gcode2"), StandardTestDispatcher(testScheduler), profilePath = { profilePath })
         c2.loadProfile()
         advanceUntilIdle()
         profilePath = "/files/profiles/new.ini"
@@ -550,7 +577,7 @@ class SliceControllerTest {
             override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement) =
                 ModelInspection(false, "Not supported")
         }
-        val c = SliceController(this, plain, File(tmp.root, "gcode"), StandardTestDispatcher(testScheduler)) { "" }
+        val c = SliceController(this, plain, File(tmp.root, "gcode"), StandardTestDispatcher(testScheduler), profilePath = { "" })
         c.import { model() }
         advanceUntilIdle()
         assertNull(c.state.value.inspection)

@@ -127,6 +127,7 @@
     <string name="printer_send">Send to printer</string>
     <string name="printer_print">Print</string>
     <string name="printer_sending">Sending %1$d%% to %2$s…</string>
+    <string name="printer_waiting">Sent. Waiting for %1$s to answer…</string>
     <string name="printer_sent">%1$s is on the printer.</string>
     <string name="printer_printing">Printing %1$s.</string>
     <string name="printer_queued">%1$s is in the printer\'s queue.</string>

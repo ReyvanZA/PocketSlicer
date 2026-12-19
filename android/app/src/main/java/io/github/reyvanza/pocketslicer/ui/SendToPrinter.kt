@@ -77,10 +77,12 @@ fun SendToPrinter(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            stringResource(R.string.printer_sending, send.percent, config.address.host),
+                            if (send.percent < 100) stringResource(R.string.printer_sending, send.percent, config.address.host)
+                            else stringResource(R.string.printer_waiting, config.address.host),
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+                        // Once all of it is sent the printer may already be printing it: no taking it back.
+                        if (send.percent < 100) TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
                     }
                 }
                 is SendState.Sent -> {

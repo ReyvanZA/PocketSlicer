@@ -5,6 +5,7 @@ import io.github.reyvanza.pocketslicer.printer.PrinterConfig
 import io.github.reyvanza.pocketslicer.printer.PrinterLink
 import io.github.reyvanza.pocketslicer.printer.PrinterStatus
 import io.github.reyvanza.pocketslicer.printer.PrinterStore
+import io.github.reyvanza.pocketslicer.printer.UploadCanceledException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -65,7 +66,8 @@ class PrinterController(
     val state: StateFlow<PrinterUiState> = _state.asStateFlow()
 
     private var checking: Job? = null
-    private var sending: Job? = null
+    /** Set by [cancelSend]; the upload checks it between chunks. */
+    @Volatile private var cancelRequested = false
 
     val sendingNow: Boolean get() = _state.value.send is SendState.Sending
 
@@ -127,32 +129,46 @@ class PrinterController(
     fun send(gcode: File, print: Boolean) {
         val config = _state.value.config ?: return
         if (sendingNow) return
+        cancelRequested = false
         _state.update { it.copy(send = SendState.Sending(gcode, print), message = null) }
-        sending = scope.launch {
+        scope.launch {
             val next = try {
                 val r = withContext(io) {
-                    link.upload(config, gcode, gcode.name, print) { pct ->
+                    link.upload(config, gcode, gcode.name, print, progress = { pct ->
                         _state.update { st ->
                             val s = st.send
                             if (s is SendState.Sending && s.gcode == gcode) st.copy(send = s.copy(percent = pct)) else st
                         }
-                    }
+                    }, canceled = { cancelRequested })
                 }
                 SendState.Sent(gcode, print, r.remoteName, r.printStarted, r.printQueued, config.address)
             } catch (e: CancellationException) {
-                _state.update { it.copy(send = SendState.Idle, message = "Upload canceled") }
                 throw e
+            } catch (_: UploadCanceledException) {
+                _state.update { it.copy(send = SendState.Idle, message = "Upload canceled") }
+                return@launch
             } catch (e: Exception) {
                 SendState.Failed(gcode, print, e.message ?: e.javaClass.simpleName)
-            } finally {
-                sending = null
             }
             _state.update { it.copy(send = next, message = sentMessage(next)) }
         }
     }
 
+    /**
+     * Stops the upload while the file is still being sent. Once all of it is
+     * sent the printer may already be printing it, so the answer is awaited and shown.
+     */
     fun cancelSend() {
-        if (sendingNow) sending?.cancel()
+        if (sendingNow) cancelRequested = true
+    }
+
+    /**
+     * The sliced result changed (a new slice, an import, or changed settings):
+     * a finished send belonged to the old one. Not while sending, which blocks
+     * those changes anyway.
+     */
+    fun resultChanged() {
+        if (!sendingNow && _state.value.send != SendState.Idle) _state.update { it.copy(send = SendState.Idle) }
     }
 
     fun messageShown() = _state.update { it.copy(message = null) }

@@ -85,13 +85,15 @@ fun SliceScreen(
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
                 val phase = state.phase
                 val busy = phase is Phase.Importing || phase is Phase.Slicing
+                // A new import or slice would delete the G-code being sent.
+                val uploading = printerState.send is SendState.Sending
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.profile_label, profileState.active.name),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f).testTag("activeProfile"),
                     )
-                    TextButton(onClick = onProfiles, enabled = !busy, modifier = Modifier.testTag("profiles")) {
+                    TextButton(onClick = onProfiles, enabled = !busy && !uploading, modifier = Modifier.testTag("profiles")) {
                         Text(stringResource(R.string.change))
                     }
                 }
@@ -137,14 +139,14 @@ fun SliceScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onOpen, enabled = !busy) { Text(stringResource(R.string.open_model)) }
+                    OutlinedButton(onClick = onOpen, enabled = !busy && !uploading) { Text(stringResource(R.string.open_model)) }
                     Button(
                         onClick = {
                             // A scale still being typed is applied first (on leaving the field).
                             focusManager.clearFocus()
                             onSlice()
                         },
-                        enabled = !busy && state.model != null,
+                        enabled = !busy && !uploading && state.model != null,
                         modifier = Modifier.testTag("slice"),
                     ) {
                         Text(stringResource(R.string.slice))

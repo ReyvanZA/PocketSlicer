@@ -1,7 +1,5 @@
 package io.github.reyvanza.pocketslicer.printer
 
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -13,7 +11,6 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 import java.util.UUID
-import kotlin.coroutines.cancellation.CancellationException
 
 /** Where to send G-code: the printer's Mainsail address and, if Moonraker asks for one, its API key. */
 data class PrinterConfig(val address: PrinterAddress, val apiKey: String = "")
@@ -31,7 +28,10 @@ data class PrinterStatus(
 data class UploadResult(val remoteName: String, val printStarted: Boolean, val printQueued: Boolean)
 
 /** A failure with a message for the screen. */
-class PrinterException(message: String, cause: Throwable? = null) : IOException(message, cause)
+open class PrinterException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+/** The user stopped the upload before all of the file was sent. */
+class UploadCanceledException : PrinterException("Upload canceled")
 
 /** The printer as the app uses it; faked in unit tests. */
 interface PrinterLink {
@@ -39,15 +39,24 @@ interface PrinterLink {
 
     /**
      * Uploads [file] to the printer's G-code folder as [name], and starts
-     * printing it when [print] is true. [progress] gets 0..100.
+     * printing it when [print] is true. [progress] gets 0..100. [canceled] is
+     * asked while the file is being sent; once it is all sent, the upload can
+     * no longer be taken back and the printer's answer is returned.
      */
-    suspend fun upload(config: PrinterConfig, file: File, name: String, print: Boolean, progress: (Int) -> Unit): UploadResult
+    suspend fun upload(
+        config: PrinterConfig,
+        file: File,
+        name: String,
+        print: Boolean,
+        progress: (Int) -> Unit,
+        canceled: () -> Boolean = { false },
+    ): UploadResult
 }
 
 /**
  * Moonraker's HTTP API (the server behind Mainsail): `GET /server/info` and
  * `POST /server/files/upload`. Blocking I/O: call it off the main thread.
- * Cancelling the calling coroutine stops an upload between chunks.
+ * An upload stops between chunks when its `canceled` check says so.
  */
 class MoonrakerClient(
     private val connectTimeoutMs: Int = 5_000,
@@ -72,8 +81,8 @@ class MoonrakerClient(
         name: String,
         print: Boolean,
         progress: (Int) -> Unit,
+        canceled: () -> Boolean,
     ): UploadResult {
-        val job = currentCoroutineContext()[Job]
         val boundary = "PocketSlicer" + UUID.randomUUID().toString().replace("-", "")
         val head = multipartHead(boundary, name, print)
         val tail = "\r\n--$boundary--\r\n".toByteArray()
@@ -93,7 +102,7 @@ class MoonrakerClient(
                     var sent = 0L
                     var shown = 0
                     while (true) {
-                        if (job?.isActive == false) throw CancellationException("Upload canceled")
+                        if (canceled()) throw UploadCanceledException()
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
@@ -210,7 +219,10 @@ class MoonrakerClient(
         }.getOrNull()
 
         fun httpError(code: Int, message: String?, config: PrinterConfig): String = when (code) {
-            401, 403 -> if (config.apiKey.isBlank()) {
+            // Moonraker also answers 403 for a file it will not replace, e.g. one being printed.
+            401, 403 -> if (code == 403 && message != null && !message.contains("unauthorized", ignoreCase = true)) {
+                "The printer refused: $message"
+            } else if (config.apiKey.isBlank()) {
                 "The printer asks for an API key. Add it in the printer settings."
             } else {
                 "The printer did not accept the API key."
