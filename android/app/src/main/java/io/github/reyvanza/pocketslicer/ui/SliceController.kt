@@ -162,6 +162,25 @@ class SliceController(
         _state.update { it.copy(phase = Phase.Slicing(0, ""), message = null) }
         running = job
         scope.launch {
+            // Nonsense values are named here; the engine's own refusal does not say which setting it dislikes.
+            // Without the quick settings' read of the profile, the profile is read now.
+            val profileChecked = basics?.checked ?: try {
+                client.profileValues(SettingChecks.KEYS, profilePath())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyMap() // the engine's own checks still apply
+            }
+            val issues = SettingChecks.check(profileChecked + overrides)
+            issues.firstOrNull { it.error }?.let { first ->
+                val more = issues.count { it.error } - 1
+                running = null
+                _state.update {
+                    it.copy(phase = Phase.Failed(first.text + if (more > 0) " ($more more setting${if (more == 1) "" else "s"} to fix.)" else ""))
+                }
+                return@launch
+            }
+            val checkWarnings = issues.map { it.toMessage() }
             withContext(io) {
                 gcodeDir.mkdirs()
                 gcodeDir.listFiles()?.forEach { it.delete() }
@@ -193,7 +212,7 @@ class SliceController(
                         result.notices.ifEmpty { st.notices.filter { it.severity != EngineMessage.Severity.ERROR } }
                     },
                     phase = when (result.status) {
-                        JobResult.Status.OK -> Phase.Sliced(finished, finished.name, result.stats, result.warnings, summary, job.id)
+                        JobResult.Status.OK -> Phase.Sliced(finished, finished.name, result.stats, checkWarnings + result.warnings, summary, job.id)
                         JobResult.Status.CANCELED -> Phase.Ready
                         JobResult.Status.FAILED, JobResult.Status.ENGINE_CRASHED -> Phase.Failed(result.error)
                     },
