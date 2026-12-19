@@ -76,7 +76,7 @@ fun ModelDetails(
         return
     }
     val plates = inspection.info.plates
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.inner)) {
         if (plates.size > 1) {
             Text(stringResource(R.string.plates_title), style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

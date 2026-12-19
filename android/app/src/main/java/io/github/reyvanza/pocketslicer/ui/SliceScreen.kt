@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -115,14 +121,39 @@ fun SliceScreen(
                 return@Scaffold
             }
             Column(
-                Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.fillMaxSize().padding(padding).padding(Spacing.screen).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.section),
             ) {
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
                 val phase = state.phase
                 val busy = phase is Phase.Importing || phase is Phase.Slicing
                 // A new import or slice would delete the G-code being sent.
                 val uploading = printerState.send is SendState.Sending
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    var menuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("menu")) {
+                            Text("☰", style = MaterialTheme.typography.titleLarge)
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.printer)) },
+                                enabled = !busy,
+                                onClick = { menuOpen = false; onPrinterSettings() },
+                                modifier = Modifier.testTag("printerSettings"),
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.about)) },
+                                onClick = { menuOpen = false; onAbout() },
+                                modifier = Modifier.testTag("about"),
+                            )
+                        }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.profile_label, profileState.active.name),
@@ -134,7 +165,7 @@ fun SliceScreen(
                     }
                 }
                 Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.padding(Spacing.cardPadding)) {
                         val model = state.model
                         if (model == null) {
                             Text(stringResource(R.string.no_model))
@@ -174,7 +205,7 @@ fun SliceScreen(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.inner)) {
                     OutlinedButton(onClick = onOpen, enabled = !busy && !uploading) { Text(stringResource(R.string.open_model)) }
                     Button(
                         onClick = {
@@ -203,7 +234,7 @@ fun SliceScreen(
                     }
                     is Phase.Sliced -> {
                         Card(Modifier.fillMaxWidth().testTag("result")) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(Modifier.padding(Spacing.cardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(phase.gcodeName, style = MaterialTheme.typography.titleMedium)
                                 phase.settingsSummary?.let { Text(it, modifier = Modifier.testTag("resultSettings")) }
                                 phase.stats?.let { s ->
@@ -214,7 +245,7 @@ fun SliceScreen(
                                 }
                             }
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.inner)) {
                             Button(onClick = { onSave(phase.gcodeName) }, modifier = Modifier.testTag("save")) {
                                 Text(stringResource(R.string.save_gcode))
                             }
@@ -242,17 +273,11 @@ fun SliceScreen(
                 }
                 Messages(state.notices)
 
-                Row(Modifier.padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.credit),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onPrinterSettings, enabled = !busy, modifier = Modifier.testTag("printerSettings")) {
-                        Text(stringResource(R.string.printer))
-                    }
-                    TextButton(onClick = onAbout, modifier = Modifier.testTag("about")) { Text(stringResource(R.string.about)) }
-                }
+                Text(
+                    stringResource(R.string.credit),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = Spacing.footerTop),
+                )
             }
         }
     }
