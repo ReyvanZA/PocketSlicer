@@ -29,7 +29,8 @@ class AboutTest {
         val reports = PocketSlicerApp.reports(TestModels.target.applicationContext as Application)
         reports.setEnabled(false)
         ActivityScenario.launch(MainActivity::class.java).use {
-            compose.onNodeWithTag("about").performScrollTo().performClick()
+            compose.onNodeWithTag("menu").performClick()
+            compose.onNodeWithTag("about").performClick()
             compose.onNodeWithText("Powered by the OrcaSlicer engine 2.5.3").assertExists()
             compose.onNode(hasText("Version ${BuildConfig.VERSION_NAME}", substring = true)).assertExists()
 
