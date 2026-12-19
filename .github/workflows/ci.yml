@@ -312,15 +312,8 @@ jobs:
             if [ -f "$props" ]; then cp "$props" "$backup"; fi
             trap 'rm -f "$RUNNER_TEMP/release.jks"; if [ -f "$backup" ]; then mv "$backup" "$props"; else rm -f "$props"; fi' EXIT
             echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            # Backslashes are escapes in .properties files.
-            esc() { printf '%s' "$1" | sed 's/\\/\\\\/g'; }
-            {
-              echo
-              echo "pocketslicer.releaseStoreFile=$(esc "$RUNNER_TEMP/release.jks")"
-              echo "pocketslicer.releaseStorePassword=$(esc "$RELEASE_STORE_PASSWORD")"
-              echo "pocketslicer.releaseKeyAlias=$(esc "$RELEASE_KEY_ALIAS")"
-              echo "pocketslicer.releaseKeyPassword=$(esc "$RELEASE_KEY_PASSWORD")"
-            } >> "$props"
+            # Escaped for the .properties format; passwords come from the environment.
+            python3 "$GITHUB_WORKSPACE/tools/signing_properties.py" "$props" "$RUNNER_TEMP/release.jks"
           fi
           ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
       - name: Check a tag build is signed with the release key
