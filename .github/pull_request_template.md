@@ -10,6 +10,7 @@ Every box must be ticked, or marked "n/a" with the reason.
 - [ ] **Unit tests:** new or changed code has tests; CI is green
 - [ ] **Leak check:** ASan/LSan (Linux), HWASan (S24) or LeakCanary (app) run on the changed layer, as the plan requires
 - [ ] **Scope:** stays inside v1 scope in docs/PLAN.md
+- [ ] **Roadmap:** if this adds, changes or finishes a feature, the README Roadmap and the [feature priorities doc](https://claude.ai/artifact/J3JczfYwVy9FBvvNQbJ3rY) (Status column) are updated to match, or "n/a"
 
 ## Code review findings
 
