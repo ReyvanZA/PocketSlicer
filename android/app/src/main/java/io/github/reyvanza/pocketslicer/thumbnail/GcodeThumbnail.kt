@@ -182,7 +182,7 @@ object GcodeThumbnail {
             n
         }
         val headText = String(head, 0, headLength, Charsets.ISO_8859_1)
-        if (headText.contains("; thumbnail begin") || headText.contains("; THUMBNAIL_BLOCK_START")) return false
+        if (Regex("; ?thumbnail(_\\w+)? begin|; THUMBNAIL_").containsMatchIn(headText)) return false
 
         val preview = GcodePreview.read(gcode)
         if (preview.segmentCount == 0) return false // nothing to draw
@@ -203,7 +203,13 @@ object GcodeThumbnail {
                 out.write(head, insertAt, headLength - insertAt)
                 if (headLength == HEAD) {
                     gcode.inputStream().use { input ->
-                        input.skip(HEAD.toLong()).also { if (it != HEAD.toLong()) throw IOException("Could not read the G-code") }
+                        // skip() may skip less than asked.
+                        var left = HEAD.toLong()
+                        while (left > 0) {
+                            val n = input.skip(left)
+                            if (n <= 0) throw IOException("Could not read the G-code")
+                            left -= n
+                        }
                         input.copyTo(out, 1 shl 16)
                     }
                 }

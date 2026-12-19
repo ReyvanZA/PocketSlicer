@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.reyvanza.pocketslicer.preview.GcodePreview
 import io.github.reyvanza.pocketslicer.thumbnail.GcodeThumbnail
 import java.io.File
 import java.io.OutputStream
@@ -282,6 +283,8 @@ class SliceController(
         null
     } catch (e: CancellationException) {
         throw e
+    } catch (e: GcodePreview.TooLargeException) {
+        EngineMessage(EngineMessage.Severity.WARNING, "The G-code has no thumbnail: the part has too many moves to draw")
     } catch (e: Exception) {
         EngineMessage(EngineMessage.Severity.WARNING, "The G-code has no thumbnail: ${ErrorText.clean(e.message ?: e.javaClass.simpleName)}")
     } catch (e: OutOfMemoryError) {

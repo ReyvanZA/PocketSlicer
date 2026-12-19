@@ -160,6 +160,14 @@ class GcodeThumbnailTest {
     }
 
     @Test
+    fun otherKindsOfThumbnailAlreadyThereAreRespected() {
+        val text = "; HEADER_BLOCK_END\n; thumbnail_JPG begin 16x16 4\n; AAAA\n; thumbnail_JPG end\n" + gcode(header = false)
+        val f = file(text)
+        assertFalse(GcodeThumbnail.embed(f))
+        assertEquals(text, f.readText())
+    }
+
+    @Test
     fun aFailureLeavesTheFileAsItWas() {
         val text = gcode()
         val f = file(text)
