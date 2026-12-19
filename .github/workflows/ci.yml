@@ -302,17 +302,39 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.RELEASE_KEY_ALIAS || '' }}
           RELEASE_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.RELEASE_KEY_PASSWORD || '' }}
         run: |
-          signing=()
           if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
-            trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
+            # Gradle ignores ORG_GRADLE_PROJECT_ variables whose names have dots,
+            # so the key goes in the user gradle.properties (like -P, but off the
+            # command line), which is put back as it was when the step ends.
+            props="${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
+            mkdir -p "$(dirname "$props")"
+            backup="$RUNNER_TEMP/gradle.properties.orig"
+            if [ -f "$props" ]; then cp "$props" "$backup"; fi
+            trap 'rm -f "$RUNNER_TEMP/release.jks"; if [ -f "$backup" ]; then mv "$backup" "$props"; else rm -f "$props"; fi' EXIT
             echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            # As environment variables, not -P arguments, so the passwords are not on the command line.
-            signing=("ORG_GRADLE_PROJECT_pocketslicer.releaseStoreFile=$RUNNER_TEMP/release.jks"
-                     "ORG_GRADLE_PROJECT_pocketslicer.releaseStorePassword=$RELEASE_STORE_PASSWORD"
-                     "ORG_GRADLE_PROJECT_pocketslicer.releaseKeyAlias=$RELEASE_KEY_ALIAS"
-                     "ORG_GRADLE_PROJECT_pocketslicer.releaseKeyPassword=$RELEASE_KEY_PASSWORD")
+            # Backslashes are escapes in .properties files.
+            esc() { printf '%s' "$1" | sed 's/\\/\\\\/g'; }
+            {
+              echo
+              echo "pocketslicer.releaseStoreFile=$(esc "$RUNNER_TEMP/release.jks")"
+              echo "pocketslicer.releaseStorePassword=$(esc "$RELEASE_STORE_PASSWORD")"
+              echo "pocketslicer.releaseKeyAlias=$(esc "$RELEASE_KEY_ALIAS")"
+              echo "pocketslicer.releaseKeyPassword=$(esc "$RELEASE_KEY_PASSWORD")"
+            } >> "$props"
           fi
-          env "${signing[@]}" ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+          ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+      - name: Check a tag build is signed with the release key
+        # Fails here, before the APKs are uploaded, rather than in the release job.
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          RELEASE_CERT_SHA256: "71:B3:3D:38:52:96:92:5A:77:0E:8D:E3:9B:47:3D:6A:26:D5:5B:58:77:64:2E:98:17:7C:41:C3:7E:52:F6:68"
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/apk-certs.txt"
+          keytool -list -v -keystore android/app/debug.keystore -storepass android > "$RUNNER_TEMP/debug-certs.txt"
+          python3 tools/release_info.py "$GITHUB_REF_NAME" \
+            --apk-certs "$RUNNER_TEMP/apk-certs.txt" --debug-certs "$RUNNER_TEMP/debug-certs.txt" \
+            --release-sha256 "$RELEASE_CERT_SHA256"
       - name: Check the APK carries the engine and its data
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
