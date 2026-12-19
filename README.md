@@ -17,7 +17,7 @@ No computer, no cloud, no account. Open an STL or 3MF, tap Slice, and send the G
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/02-model.png" width="30%" alt="A 3MF project opened, with its plate picture and model tools">
+  <img src="docs/screenshots/02-model.png" width="30%" alt="A 3MF project opened, with its size, fit check and model tools">
   &nbsp;
   <img src="docs/screenshots/03-settings.png" width="30%" alt="Quick settings: layer height, walls and supports">
   &nbsp;
@@ -55,7 +55,7 @@ your desktop would make with the same settings.
 <table>
   <tr>
     <td align="center"><img src="docs/screenshots/01-home.png" width="200" alt="Main screen"><br><sub>Start: open a model</sub></td>
-    <td align="center"><img src="docs/screenshots/02-model.png" width="200" alt="A 3MF project opened"><br><sub>Plates, fit check and model tools</sub></td>
+    <td align="center"><img src="docs/screenshots/02-model.png" width="200" alt="A 3MF project opened"><br><sub>Size, fit check and model tools</sub></td>
     <td align="center"><img src="docs/screenshots/03-settings.png" width="200" alt="Quick settings"><br><sub>Quick settings</sub></td>
     <td align="center"><img src="docs/screenshots/04-slicing.png" width="200" alt="Slicing in progress"><br><sub>Slicing on the phone</sub></td>
   </tr>
