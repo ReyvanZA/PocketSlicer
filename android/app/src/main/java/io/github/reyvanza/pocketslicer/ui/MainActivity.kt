@@ -70,6 +70,8 @@ class MainActivity : ComponentActivity() {
                         controller = viewModel.controller,
                         profiles = viewModel.profiles,
                         onOpen = { pickModel.launch(ModelFiles.PICKER_MIME_TYPES) },
+                        onOpenLink = viewModel::openLink,
+                        sharedLink = viewModel.sharedLink,
                         onSlice = {
                             askForNotificationsOnce()
                             viewModel.controller.slice()
@@ -126,6 +128,11 @@ class MainActivity : ComponentActivity() {
 
     /** "Open with" (ACTION_VIEW) and the share sheet (ACTION_SEND). */
     private fun handleIntent(intent: Intent?) {
+        // A browser shares a page's address as text; a file manager shares the file itself.
+        if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+            viewModel.shareLink(intent.getStringExtra(Intent.EXTRA_TEXT))
+            return
+        }
         val uri = when (intent?.action) {
             Intent.ACTION_VIEW -> intent.data
             Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)

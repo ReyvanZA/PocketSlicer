@@ -10,6 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -52,6 +59,8 @@ import java.io.File
 fun SliceScreen(
     controller: SliceController,
     onOpen: () -> Unit,
+    onOpenLink: (String) -> Unit = {},
+    sharedLink: kotlinx.coroutines.flow.MutableStateFlow<String?> = kotlinx.coroutines.flow.MutableStateFlow(null),
     onSlice: () -> Unit,
     onSave: (suggestedName: String) -> Unit,
     onShare: (File) -> Unit,
@@ -76,6 +85,41 @@ fun SliceScreen(
     val slicedGcode = (state.phase as? Phase.Sliced)?.let { SlicedGcode(it.gcode, it.sliceId) }
     LaunchedEffect(slicedGcode) { toolpathCache.keepOnly(slicedGcode) }
     val focusManager = LocalFocusManager.current
+    var linkDialog by rememberSaveable { mutableStateOf(false) }
+    var linkText by rememberSaveable { mutableStateOf("") }
+    val shared by sharedLink.collectAsStateWithLifecycle()
+    LaunchedEffect(shared) {
+        shared?.let {
+            linkText = io.github.reyvanza.pocketslicer.model.ModelUrl.extract(it) ?: it
+            linkDialog = true
+            sharedLink.value = null
+        }
+    }
+    if (linkDialog) {
+        AlertDialog(
+            onDismissRequest = { linkDialog = false },
+            title = { Text(stringResource(R.string.open_link_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.open_link_hint), style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = linkText,
+                        onValueChange = { linkText = it },
+                        label = { Text(stringResource(R.string.open_link_field)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { linkDialog = false; onOpenLink(linkText); linkText = "" },
+                    enabled = linkText.isNotBlank(),
+                ) { Text(stringResource(R.string.open_link_download)) }
+            },
+            dismissButton = { TextButton(onClick = { linkDialog = false }) { Text(stringResource(R.string.open_link_cancel)) } },
+        )
+    }
     LaunchedEffect(state.message) {
         state.message?.let {
             snackbar.showSnackbar(it)
@@ -214,8 +258,9 @@ fun SliceScreen(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.inner)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.inner), verticalArrangement = Arrangement.spacedBy(Spacing.inner)) {
                     OutlinedButton(onClick = onOpen, enabled = !busy && !uploading) { Text(stringResource(R.string.open_model)) }
+                    OutlinedButton(onClick = { linkDialog = true }, enabled = !busy && !uploading) { Text(stringResource(R.string.open_link)) }
                     Button(
                         onClick = {
                             // A scale still being typed is applied first (on leaving the field).

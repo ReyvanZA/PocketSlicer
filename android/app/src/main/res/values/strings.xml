@@ -3,6 +3,12 @@
     <string name="app_name">PocketSlicer</string>
     <string name="credit">Powered by the OrcaSlicer engine</string>
     <string name="open_model">Open model</string>
+    <string name="open_link">Open link</string>
+    <string name="open_link_title">Open a model from a link</string>
+    <string name="open_link_hint">Paste a link to an STL or 3MF file. Links from GitHub and Dropbox, and direct https links to a file, work. Sites that need a login (Printables, Thingiverse, MakerWorld) do not: download there, then use Open model.</string>
+    <string name="open_link_field">Link</string>
+    <string name="open_link_download">Download</string>
+    <string name="open_link_cancel">Cancel</string>
     <string name="slice">Slice</string>
     <string name="cancel">Cancel</string>
     <string name="save_gcode">Save G-code</string>

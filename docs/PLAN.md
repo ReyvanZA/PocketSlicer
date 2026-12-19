@@ -35,6 +35,13 @@ decisions the code depends on.
   opens the app log and local crash reports with Share and Save; local only, with the printer
   address and API key redacted (`log/Redactor`).
 
+- Open from a link (Rey, 2026-12-19): share a link from the browser to PocketSlicer, or paste one
+  under "Open link", and the STL/3MF is downloaded and imported like a picked file. Supported with
+  no account or key: direct https links to a file, GitHub file pages (fetched as the raw file) and
+  Dropbox share links. https only (also across redirects), 512 MB cap, no cookies or login. Sites that
+  need a login or a private API (Printables, Thingiverse, MakerWorld, ...) are named and refused with
+  a hint to download in the browser and use Open model. Any support for them needs the owner's say-so.
+
 ## Fixed decisions
 
 | Decision | Value |
