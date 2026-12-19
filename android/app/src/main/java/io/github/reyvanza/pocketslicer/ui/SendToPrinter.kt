@@ -12,6 +12,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,6 +37,8 @@ fun SendToPrinter(
     onCancel: () -> Unit,
     onSetUp: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    onStartMonitor: () -> Unit = {},
+    onStopMonitor: () -> Unit = {},
 ) {
     val config = state.config
     if (config == null) {
@@ -100,6 +103,9 @@ fun SendToPrinter(
                         },
                         modifier = Modifier.testTag("sendResult"),
                     )
+                    if (send.print && send.printStarted) {
+                        PrintMonitor(state.monitor, onStartMonitor, onStopMonitor)
+                    }
                     if (send.print) {
                         OutlinedButton(onClick = { onOpenUrl(send.address.dashboardUrl) }, modifier = Modifier.testTag("openPrinter")) {
                             Text(stringResource(R.string.printer_open))
@@ -137,4 +143,55 @@ fun SendToPrinter(
             dismissButton = { TextButton(onClick = { confirmPrint = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+/** Live progress and temperatures of the print just started; polls only while on screen. */
+@Composable
+fun PrintMonitor(monitor: MonitorState, onStart: () -> Unit, onStop: () -> Unit) {
+    DisposableEffect(Unit) {
+        onStart()
+        onDispose(onStop)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.testTag("printMonitor")) {
+        when (monitor) {
+            MonitorState.Idle, MonitorState.Connecting -> Text(stringResource(R.string.monitor_connecting))
+            is MonitorState.Live -> MonitorBody(monitor.snapshot)
+            is MonitorState.Lost -> {
+                Text(
+                    stringResource(R.string.monitor_lost, monitor.error),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("monitorLost"),
+                )
+                monitor.last?.let { MonitorBody(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonitorBody(s: io.github.reyvanza.pocketslicer.printer.PrintSnapshot) {
+    val pct = (s.progress * 100).toInt()
+    val state = when (s.state) {
+        "printing" -> stringResource(R.string.monitor_printing, pct)
+        "paused" -> stringResource(R.string.monitor_paused, pct)
+        "complete" -> stringResource(R.string.monitor_complete)
+        "cancelled" -> stringResource(R.string.monitor_cancelled)
+        "error" -> stringResource(R.string.monitor_error, s.message)
+        else -> stringResource(R.string.monitor_standby)
+    }
+    Text(state, style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("monitorState"))
+    LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
+    Text(
+        stringResource(R.string.monitor_temps, s.hotendTemp.toInt(), s.hotendTarget.toInt(), s.bedTemp.toInt(), s.bedTarget.toInt()),
+        modifier = Modifier.testTag("monitorTemps"),
+    )
+    Text(stringResource(R.string.monitor_elapsed, formatDuration(s.elapsedSeconds)))
+}
+
+/** 3725 -> "1 h 02 min"; under an hour "5 min 07 s". */
+fun formatDuration(seconds: Int): String {
+    val h = seconds / 3600
+    val m = seconds % 3600 / 60
+    val sec = seconds % 60
+    return if (h > 0) String.format(java.util.Locale.ROOT, "%d h %02d min", h, m) else String.format(java.util.Locale.ROOT, "%d min %02d s", m, sec)
 }

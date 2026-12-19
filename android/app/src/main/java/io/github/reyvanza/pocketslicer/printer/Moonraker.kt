@@ -24,6 +24,26 @@ data class PrinterStatus(
     val ready: Boolean get() = klippyState == "ready"
 }
 
+/** One reading of the print job and temperatures. */
+data class PrintSnapshot(
+    /** Klipper's print state: "standby", "printing", "paused", "complete", "cancelled" or "error". */
+    val state: String,
+    val filename: String,
+    /** 0..1 of the file printed. */
+    val progress: Float,
+    /** Seconds spent printing so far. */
+    val elapsedSeconds: Int,
+    val hotendTemp: Float,
+    val hotendTarget: Float,
+    val bedTemp: Float,
+    val bedTarget: Float,
+    /** Klipper's own message, e.g. why a print errored; empty if none. */
+    val message: String = "",
+) {
+    /** The job is over (or never started), so there is nothing more to watch. */
+    val finished: Boolean get() = state == "complete" || state == "cancelled" || state == "error" || state == "standby"
+}
+
 /** The upload's outcome. [remoteName] is the file's path in the printer's G-code folder. */
 data class UploadResult(val remoteName: String, val printStarted: Boolean, val printQueued: Boolean)
 
@@ -36,6 +56,9 @@ class UploadCanceledException : PrinterException("Upload canceled")
 /** The printer as the app uses it; faked in unit tests. */
 interface PrinterLink {
     suspend fun status(config: PrinterConfig): PrinterStatus
+
+    /** The current print job, progress and temperatures. */
+    suspend fun printSnapshot(config: PrinterConfig): PrintSnapshot
 
     /**
      * Uploads [file] to the printer's G-code folder as [name], and starts
@@ -68,6 +91,17 @@ class MoonrakerClient(
         try {
             val body = readResponse(conn, config)
             return parseStatus(body)
+        } catch (e: IOException) {
+            throw explain(e, config)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    override suspend fun printSnapshot(config: PrinterConfig): PrintSnapshot {
+        val conn = open(config, "/printer/objects/query?print_stats&virtual_sdcard&extruder&heater_bed")
+        try {
+            return parseSnapshot(readResponse(conn, config))
         } catch (e: IOException) {
             throw explain(e, config)
         } finally {
@@ -205,6 +239,28 @@ class MoonrakerClient(
                 throw PrinterException("The printer gave an answer that is not Moonraker's. Is this the Mainsail address?")
             }
             return PrinterStatus(r.optString("klippy_state"), r.optString("moonraker_version"))
+        }
+
+        /** Moonraker's `/printer/objects/query` answer: {"result": {"status": {…}}}. */
+        fun parseSnapshot(body: String): PrintSnapshot {
+            val status = unwrap(body).optJSONObject("status")
+                ?: throw PrinterException("The printer gave an answer that is not Moonraker's. Is this the Mainsail address?")
+            val stats = status.optJSONObject("print_stats")
+            val sd = status.optJSONObject("virtual_sdcard")
+            val hot = status.optJSONObject("extruder")
+            val bed = status.optJSONObject("heater_bed")
+            fun JSONObject?.num(key: String) = this?.optDouble(key, 0.0)?.takeIf { it.isFinite() }?.toFloat() ?: 0f
+            return PrintSnapshot(
+                state = stats?.optString("state").orEmpty().ifEmpty { "standby" },
+                filename = stats?.optString("filename").orEmpty(),
+                progress = sd.num("progress").coerceIn(0f, 1f),
+                elapsedSeconds = stats.num("print_duration").toInt().coerceAtLeast(0),
+                hotendTemp = hot.num("temperature"),
+                hotendTarget = hot.num("target"),
+                bedTemp = bed.num("temperature"),
+                bedTarget = bed.num("target"),
+                message = stats?.optString("message").orEmpty(),
+            )
         }
 
         fun parseUpload(body: String, sentName: String): UploadResult {

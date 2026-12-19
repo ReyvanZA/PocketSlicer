@@ -147,6 +147,16 @@
     <string name="printer_printing">Printing %1$s.</string>
     <string name="printer_queued">%1$s is in the printer\'s queue.</string>
     <string name="printer_not_started">%1$s is on the printer, but the print did not start. The printer may be busy or not ready.</string>
+    <string name="monitor_connecting">Reading the print…</string>
+    <string name="monitor_lost">Lost the printer: %1$s</string>
+    <string name="monitor_printing">Printing, %1$d%%</string>
+    <string name="monitor_paused">Paused at %1$d%%</string>
+    <string name="monitor_complete">Print finished.</string>
+    <string name="monitor_cancelled">Print cancelled.</string>
+    <string name="monitor_error">Print stopped with an error. %1$s</string>
+    <string name="monitor_standby">Nothing is printing.</string>
+    <string name="monitor_temps">Nozzle %1$d / %2$d °C · Bed %3$d / %4$d °C</string>
+    <string name="monitor_elapsed">Printing for %1$s</string>
     <string name="printer_view">View in printer</string>
     <string name="printer_open">Open printer</string>
     <string name="printer_confirm_title">Start printing?</string>

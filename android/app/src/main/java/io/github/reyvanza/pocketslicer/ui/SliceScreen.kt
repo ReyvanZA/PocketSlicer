@@ -341,6 +341,8 @@ fun SliceScreen(
                             onCancel = printer::cancelSend,
                             onSetUp = onPrinterSettings,
                             onOpenUrl = onOpenUrl,
+                            onStartMonitor = printer::startMonitoring,
+                            onStopMonitor = printer::stopMonitoring,
                         )
                         Messages(phase.warnings)
                     }
