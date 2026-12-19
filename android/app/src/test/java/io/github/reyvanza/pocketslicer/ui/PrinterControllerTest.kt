@@ -2,6 +2,7 @@ package io.github.reyvanza.pocketslicer.ui
 
 import io.github.reyvanza.pocketslicer.printer.PrinterConfig
 import io.github.reyvanza.pocketslicer.printer.PrinterException
+import io.github.reyvanza.pocketslicer.printer.PrintSnapshot
 import io.github.reyvanza.pocketslicer.printer.PrinterLink
 import io.github.reyvanza.pocketslicer.printer.PrinterStatus
 import io.github.reyvanza.pocketslicer.printer.PrinterStore
@@ -11,7 +12,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -31,6 +34,13 @@ class PrinterControllerTest {
         var upload: Result<UploadResult>? = null
         val uploads = mutableListOf<Triple<PrinterConfig, String, Boolean>>()
         var gate: CompletableDeferred<Unit>? = null
+
+        val snapshots = ArrayDeque<Result<PrintSnapshot>>()
+        var snapshotCalls = 0
+        override suspend fun printSnapshot(config: PrinterConfig): PrintSnapshot {
+            snapshotCalls++
+            return (if (snapshots.size > 1) snapshots.removeFirst() else snapshots.first()).getOrThrow()
+        }
 
         var statusCalls = 0
         override suspend fun status(config: PrinterConfig): PrinterStatus { statusCalls++; return status.getOrThrow() }
@@ -60,7 +70,7 @@ class PrinterControllerTest {
     private val link = FakeLink()
     private val storeFile get() = File(tmp.root, "printer.json")
 
-    private fun TestScope.controller() = PrinterController(this, PrinterStore(storeFile), link, StandardTestDispatcher(testScheduler))
+    private fun TestScope.controller() = PrinterController(this, PrinterStore(storeFile), link, StandardTestDispatcher(testScheduler), pollMs = 1_000)
 
     private fun gcode() = tmp.newFile("cube_PLA_0.2mm.gcode").apply { writeText("G28\n") }
 
@@ -237,5 +247,60 @@ class PrinterControllerTest {
         c.send(g, print = false)
         advanceUntilIdle()
         assertEquals(SendState.Failed(g, false, "The G-code is too large for the printer's web server."), c.state.value.send)
+    }
+
+    private fun snap(state: String, progress: Float = 0.5f) =
+        PrintSnapshot(state, "a.gcode", progress, 60, 200f, 210f, 60f, 60f)
+
+    @Test fun monitoringPollsUntilThePrintIsOver() = runTest {
+        val c = controller()
+        c.save("192.168.1.50", "")
+        link.snapshots += Result.success(snap("printing", 0.2f))
+        link.snapshots += Result.success(snap("complete", 1f))
+        c.startMonitoring()
+        runCurrent()
+        assertEquals(0.2f, (c.state.value.monitor as MonitorState.Live).snapshot.progress)
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertEquals("complete", (c.state.value.monitor as MonitorState.Live).snapshot.state)
+        val calls = link.snapshotCalls
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(calls, link.snapshotCalls)
+    }
+
+    @Test fun monitoringKeepsTheLastReadingWhenTheLinkDrops() = runTest {
+        val c = controller()
+        c.save("192.168.1.50", "")
+        link.snapshots += Result.success(snap("printing"))
+        link.snapshots += Result.failure(java.io.IOException("gone"))
+        c.startMonitoring()
+        runCurrent()
+        advanceTimeBy(1_001)
+        runCurrent()
+        val m = c.state.value.monitor as MonitorState.Lost
+        assertEquals("gone", m.error)
+        assertEquals("printing", m.last?.state)
+        c.stopMonitoring()
+    }
+
+    @Test fun stopMonitoringStopsPolling() = runTest {
+        val c = controller()
+        c.save("192.168.1.50", "")
+        link.snapshots += Result.success(snap("printing"))
+        c.startMonitoring()
+        runCurrent()
+        c.stopMonitoring()
+        val calls = link.snapshotCalls
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(calls, link.snapshotCalls)
+        assertEquals(MonitorState.Idle, c.state.value.monitor)
+    }
+
+    @Test fun monitoringNeedsASavedPrinter() = runTest {
+        val c = controller()
+        c.startMonitoring()
+        assertEquals(MonitorState.Idle, c.state.value.monitor)
     }
 }

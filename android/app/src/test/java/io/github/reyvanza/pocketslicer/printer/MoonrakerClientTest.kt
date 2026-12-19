@@ -178,4 +178,42 @@ class MoonrakerClientTest {
         }
         return out
     }
+
+    @Test fun printSnapshotReadsJobAndTemperatures() = runBlocking {
+        answer = {
+            200 to """{"result":{"status":{"print_stats":{"state":"printing","filename":"a.gcode","print_duration":125.7,"message":""},
+                "virtual_sdcard":{"progress":0.42},"extruder":{"temperature":199.6,"target":210.0},
+                "heater_bed":{"temperature":59.9,"target":60.0}}}}"""
+        }
+        val s = client.printSnapshot(config)
+        assertEquals("printing", s.state)
+        assertEquals("a.gcode", s.filename)
+        assertEquals(0.42f, s.progress, 0.001f)
+        assertEquals(125, s.elapsedSeconds)
+        assertEquals(210f, s.hotendTarget, 0.01f)
+        assertEquals(59.9f, s.bedTemp, 0.01f)
+        assertFalse(s.finished)
+        assertTrue(requests.single().path.startsWith("/printer/objects/query"))
+    }
+
+    @Test fun printSnapshotToleratesMissingObjects() {
+        val s = MoonrakerClient.parseSnapshot("""{"result":{"status":{}}}""")
+        assertEquals("standby", s.state)
+        assertEquals(0f, s.progress, 0f)
+        assertTrue(s.finished)
+    }
+
+    @Test fun printSnapshotClampsProgress() {
+        val s = MoonrakerClient.parseSnapshot("""{"result":{"status":{"virtual_sdcard":{"progress":7}}}}""")
+        assertEquals(1f, s.progress, 0f)
+    }
+
+    @Test fun printSnapshotRejectsOtherAnswers() {
+        try {
+            MoonrakerClient.parseSnapshot("""{"result":{}}""")
+            fail()
+        } catch (e: PrinterException) {
+            assertTrue(e.message!!.contains("Moonraker"))
+        }
+    }
 }

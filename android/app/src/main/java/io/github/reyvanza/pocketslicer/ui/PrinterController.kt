@@ -4,6 +4,7 @@ import android.util.Log
 import io.github.reyvanza.pocketslicer.printer.PrinterAddress
 import io.github.reyvanza.pocketslicer.printer.PrinterConfig
 import io.github.reyvanza.pocketslicer.printer.PrinterLink
+import io.github.reyvanza.pocketslicer.printer.PrintSnapshot
 import io.github.reyvanza.pocketslicer.printer.PrinterStatus
 import io.github.reyvanza.pocketslicer.printer.PrinterStore
 import io.github.reyvanza.pocketslicer.printer.UploadCanceledException
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -43,7 +45,18 @@ sealed interface SendState {
     data class Failed(val gcode: File, val print: Boolean, val error: String) : SendState
 }
 
+/** Watching the print on the printer. */
+sealed interface MonitorState {
+    data object Idle : MonitorState
+    /** Asked, no answer yet. */
+    data object Connecting : MonitorState
+    data class Live(val snapshot: PrintSnapshot) : MonitorState
+    /** The last reading failed; the earlier one, if any, is kept. */
+    data class Lost(val error: String, val last: PrintSnapshot?) : MonitorState
+}
+
 data class PrinterUiState(
+    val monitor: MonitorState = MonitorState.Idle,
     /** The saved connection; null until one is set up. */
     val config: PrinterConfig? = null,
     val check: CheckState = CheckState.Idle,
@@ -62,6 +75,7 @@ class PrinterController(
     private val store: PrinterStore,
     private val link: PrinterLink,
     private val io: CoroutineDispatcher,
+    private val pollMs: Long = 3_000,
 ) {
     private val _state = MutableStateFlow(PrinterUiState(config = store.load()))
     val state: StateFlow<PrinterUiState> = _state.asStateFlow()
@@ -100,6 +114,7 @@ class PrinterController(
     fun forget() {
         if (sendingNow) return
         checking?.cancel()
+        stopMonitoring()
         store.clear()
         _state.update { PrinterUiState(message = "Printer removed") }
     }
@@ -186,6 +201,43 @@ class PrinterController(
             return
         }
         if (_state.value.send != SendState.Idle) _state.update { it.copy(send = SendState.Idle) }
+    }
+
+    private var monitoring: Job? = null
+
+    /**
+     * Reads the printer's print job every few seconds until [stopMonitoring],
+     * or until the job is over (complete, cancelled, error). Safe to call again.
+     */
+    fun startMonitoring() {
+        val config = _state.value.config ?: return
+        if (monitoring?.isActive == true) return
+        _state.update { it.copy(monitor = MonitorState.Connecting) }
+        monitoring = scope.launch {
+            while (true) {
+                var last: PrintSnapshot? = null
+                try {
+                    val snap = withContext(io) { link.printSnapshot(config) }
+                    last = snap
+                    _state.update { it.copy(monitor = MonitorState.Live(snap)) }
+                    if (snap.finished) return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _state.update {
+                        val kept = (it.monitor as? MonitorState.Live)?.snapshot
+                        it.copy(monitor = MonitorState.Lost(e.message ?: e.javaClass.simpleName, kept))
+                    }
+                }
+                delay(pollMs)
+            }
+        }
+    }
+
+    fun stopMonitoring() {
+        monitoring?.cancel()
+        monitoring = null
+        _state.update { it.copy(monitor = MonitorState.Idle) }
     }
 
     fun messageShown() = _state.update { it.copy(message = null) }

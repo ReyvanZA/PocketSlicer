@@ -53,7 +53,7 @@ your desktop would make with the same settings.
 | 📐 **Model tools** | Lay flat, tap a face in the 3D view to lay it on the bed, move and turn objects, scale, fix models drawn in inches or centimetres, scale to fit the bed, with a fit check after every change |
 | ⚙️ **Profiles** | Import from an OrcaSlicer project (.3mf) or OrcaSlicer G-code, with OrcaSlicer's own checks. Keep several, switch from the main screen, rename, duplicate, delete |
 | 🎚️ **Quick settings** | Layer height, walls and supports right on the main screen, plus a searchable list of every setting |
-| 🖨️ **Send to Mainsail** | Set up a Klipper printer by its Mainsail address (and API key, if it has one), test the connection, then **Send to printer** (upload, and open it in Mainsail's viewer) or **Print** (upload and start, after a confirmation) |
+| 🖨️ **Send to Mainsail** | Set up a Klipper printer by its Mainsail address (and API key, if it has one), test the connection, then **Send to printer** (upload, and open it in Mainsail's viewer) or **Print** (upload and start, after a confirmation); after a print starts, the app shows its progress, nozzle and bed temperatures and state, refreshed every 3 seconds |
 | 🖼️ **G-code thumbnail** | A picture of the sliced part is written into the G-code (a switch under Settings, on by default), so Mainsail and Fluidd show it in the file list. Marlin printers ignore it |
 | ⏱️ **Results** | Print time, filament used and filament cost, then save or share the G-code with a sensible file name |
 | 🛡️ **Safe slicing** | The engine runs in its own process with a Cancel button in the notification; a crash or an out-of-memory never takes the app down with it |
@@ -152,16 +152,19 @@ we learn from your feedback.
 | # | Feature | Status |
 | --- | --- | --- |
 | 1 | Log and crash report viewer (document icon at the top right; share and save, printer address and API key hidden) | Done |
-| 2 | Open models and save G-code with Google Drive or OneDrive, through Android's own file picker | Planned |
-| 3 | Print monitoring from Moonraker: progress, temperatures, pause and cancel | Planned |
+| 2 | Open models and save G-code with Google Drive or OneDrive, through Android's own file picker | On hold |
+| 3 | Print monitoring from Mainsail: progress, temperatures and state of the print started from the app (pause and cancel are not included) | Done |
 | 4 | G-code thumbnail (PNG) embedded for Mainsail | Done |
-| 5 | Import OBJ models | Planned |
+| 5 | Import OBJ models | On hold |
 | 6 | Lay a tapped face on the bed, and move and rotate objects in the 3D view (automatic arrange of several objects is not part of this) | Done |
 | 7 | Several saved Orca profiles, with quick switching from the main screen | Done |
-| 8 | Nightly soak test on an emulator | Planned |
+| 8 | Nightly soak test on an emulator | On hold |
 | 9 | Per-object settings from a 3MF | On hold |
 | 10 | Import STEP models | On hold |
-| 11 | Travel moves in the G-code preview | Planned |
+| 11 | Travel moves in the G-code preview | On hold |
+| 12 | Pause, resume and cancel a print from the phone | Planned |
+| 13 | Small material and printer profile library | Planned |
+| 14 | Auto-orient for least support | Planned |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, tablet layout and landscape, sending to OctoPrint or PrusaLink, a webcam view,
