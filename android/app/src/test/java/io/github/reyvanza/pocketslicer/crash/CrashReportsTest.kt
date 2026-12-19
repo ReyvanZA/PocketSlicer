@@ -12,7 +12,7 @@ import org.junit.rules.TemporaryFolder
 class CrashReportsTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private fun reports() = CrashReports(tmp.root.resolve("crash"), about = "PocketSlicer 1.0.0")
+    private fun reports() = CrashReports(tmp.root.resolve("crash"), about = "PocketSlicer 0.9.0-beta.1")
 
     @Test
     fun offByDefaultAndNothingIsKept() {
@@ -29,7 +29,7 @@ class CrashReportsTest {
         r.setEnabled(true)
         r.recordCrash("app", "main", IllegalStateException("boom"), nowMs = 0)
         val text = r.list().single().readText()
-        assertTrue(text.startsWith("Crash in app (thread main)\nTime (UTC): 1970-01-01T00-00-00.000\nPocketSlicer 1.0.0\n"))
+        assertTrue(text.startsWith("Crash in app (thread main)\nTime (UTC): 1970-01-01T00-00-00.000\nPocketSlicer 0.9.0-beta.1\n"))
         assertTrue(text.contains("java.lang.IllegalStateException: boom"))
         assertTrue(text.contains("CrashReportsTest"))
     }

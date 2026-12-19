@@ -30,11 +30,14 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <exception>
 #include <mutex>
 #include <optional>
 #include <regex>
 #include <set>
+#include <type_traits>
 #include <unordered_set>
 
 namespace pocketslicer {
@@ -1018,6 +1021,123 @@ bool Engine::select_plate(int index)
 }
 
 int Engine::selected_plate() const { return m_impl->selected; }
+
+namespace {
+
+static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "write_preview() writes the host's byte order");
+
+// Appends `value`'s bytes (little-endian on every target, see above).
+template<typename T> void put(std::string &out, T value)
+{
+    static_assert(std::is_trivially_copyable_v<T>);
+    char bytes[sizeof(T)];
+    std::memcpy(bytes, &value, sizeof(T));
+    out.append(bytes, sizeof(T));
+}
+
+} // namespace
+
+bool Engine::write_preview(const std::string &path, std::string *error) const
+{
+    Impl &d = *m_impl;
+    if (!d.model_loaded) {
+        if (error)
+            *error = "No model loaded";
+        return false;
+    }
+    // The plate's own coordinates, which are the printer's: the G-code's.
+    Vec3d                origin = Vec3d::Zero();
+    std::vector<Vec2d>   bed;
+    double               height = 0.;
+    if (d.base_profile()) {
+        const DynamicPrintConfig config = d.full_config();
+        origin = d.plate_origin(config, d.selected);
+        bed    = config.option<ConfigOptionPoints>("printable_area")->values;
+        height = config.opt_float("printable_height");
+        d.model.update_print_volume_state(d.build_volume(config, origin));
+    }
+
+    std::string head;
+    head.append("PSPV", 4);
+    put<uint32_t>(head, PREVIEW_VERSION);
+    put<float>(head, float(height));
+    put<uint32_t>(head, uint32_t(bed.size()));
+    for (const Vec2d &p : bed) {
+        put<float>(head, float(p.x()));
+        put<float>(head, float(p.y()));
+    }
+    uint32_t mesh_count = 0;
+    for (const ModelObject *object : d.model.objects) {
+        const size_t copies = d.instances_on_selected_plate(*object).size();
+        for (const ModelVolume *volume : object->volumes)
+            if (volume->is_model_part() || volume->is_negative_volume())
+                mesh_count += uint32_t(copies);
+    }
+    put<uint32_t>(head, mesh_count);
+
+    // Written next to the target and renamed, so a failed write leaves no half file.
+    const std::string tmp = path + ".part";
+    try {
+        boost::nowide::ofstream out(tmp, std::ios::out | std::ios::trunc | std::ios::binary);
+        out.write(head.data(), std::streamsize(head.size()));
+        uint32_t    index = 0; // of the object among the plate's, as objects() lists them
+        std::string chunk;
+        for (const ModelObject *object : d.model.objects) {
+            const std::vector<size_t> here = d.instances_on_selected_plate(*object);
+            if (here.empty())
+                continue;
+            for (size_t i : here) {
+                const ModelInstance &instance = *object->instances[i];
+                const bool           fits     = !bed.empty() && instance.print_volume_state == ModelInstancePVS_Inside;
+                for (const ModelVolume *volume : object->volumes) {
+                    if (!volume->is_model_part() && !volume->is_negative_volume())
+                        continue;
+                    const indexed_triangle_set &its = volume->mesh().its;
+                    Transform3d matrix              = instance.get_matrix() * volume->get_matrix();
+                    matrix.pretranslate(-origin);
+                    // One mesh at a time: a large model is written without a second copy in memory.
+                    chunk.clear();
+                    chunk.reserve(16 + its.vertices.size() * 12 + its.indices.size() * 12);
+                    put<uint8_t>(chunk, volume->is_negative_volume() ? 1 : 0);
+                    put<uint8_t>(chunk, fits ? 1 : 0);
+                    put<uint16_t>(chunk, 0);
+                    put<uint32_t>(chunk, index);
+                    put<uint32_t>(chunk, uint32_t(its.vertices.size()));
+                    for (const stl_vertex &v : its.vertices) {
+                        const Vec3d p = matrix * v.cast<double>();
+                        put<float>(chunk, float(p.x()));
+                        put<float>(chunk, float(p.y()));
+                        put<float>(chunk, float(p.z()));
+                    }
+                    put<uint32_t>(chunk, uint32_t(its.indices.size()));
+                    for (const stl_triangle_vertex_indices &t : its.indices)
+                        for (int k = 0; k < 3; ++k)
+                            put<uint32_t>(chunk, uint32_t(t(k)));
+                    out.write(chunk.data(), std::streamsize(chunk.size()));
+                }
+            }
+            ++index;
+        }
+        out.flush();
+        out.close();
+        if (out.fail())
+            throw std::runtime_error("Could not write " + path);
+        boost::filesystem::rename(tmp, path);
+    } catch (const std::bad_alloc &) {
+        boost::system::error_code ec;
+        boost::filesystem::remove(tmp, ec);
+        if (error)
+            *error = OUT_OF_MEMORY_ERROR;
+        return false;
+    } catch (const std::exception &e) {
+        boost::system::error_code ec;
+        boost::filesystem::remove(tmp, ec);
+        if (error)
+            *error = e.what();
+        return false;
+    }
+    return true;
+}
 
 ProfileResult Engine::load_profile(const std::string &path)
 {

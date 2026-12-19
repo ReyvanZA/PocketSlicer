@@ -33,6 +33,7 @@ class SliceViewModel(app: Application) : AndroidViewModel(app) {
         Dispatchers.IO,
         profilePath = profiles::activeProfilePath,
         uploading = { printer.sendingNow },
+        previewDir = File(app.cacheDir, "preview"),
     )
 
     val advanced = AdvancedSettingsController(viewModelScope, client, profiles::activeProfilePath)

@@ -31,7 +31,7 @@ class AboutTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.onNodeWithTag("about").performScrollTo().performClick()
             compose.onNodeWithText("Powered by the OrcaSlicer engine 2.5.3").assertExists()
-            compose.onNode(hasText("Version 1.0.0", substring = true)).assertExists()
+            compose.onNode(hasText("Version ${BuildConfig.VERSION_NAME}", substring = true)).assertExists()
 
             compose.onNodeWithTag("licence").performClick()
             compose.onNode(hasText("GNU AFFERO GENERAL PUBLIC LICENSE", substring = true)).assertExists()

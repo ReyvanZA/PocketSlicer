@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -13,6 +14,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -50,6 +53,8 @@ fun SliceScreen(
     printer: PrinterController,
     onPrinterSettings: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    tab: MainTab = MainTab.SLICE,
+    onTab: (MainTab) -> Unit = {},
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val printerState by printer.state.collectAsStateWithLifecycle()
@@ -77,7 +82,33 @@ fun SliceScreen(
     }
 
     run {
-        Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                PrimaryTabRow(selectedTabIndex = tab.ordinal, modifier = Modifier.statusBarsPadding()) {
+                    Tab(
+                        selected = tab == MainTab.SLICE,
+                        onClick = { onTab(MainTab.SLICE) },
+                        text = { Text(stringResource(R.string.tab_slice)) },
+                        modifier = Modifier.testTag("tabSlice"),
+                    )
+                    Tab(
+                        selected = tab == MainTab.PREVIEW,
+                        onClick = {
+                            // A scale still being typed is applied first (on leaving the field).
+                            focusManager.clearFocus()
+                            onTab(MainTab.PREVIEW)
+                        },
+                        text = { Text(stringResource(R.string.tab_preview)) },
+                        modifier = Modifier.testTag("tabPreview"),
+                    )
+                }
+            },
+        ) { padding ->
+            if (tab == MainTab.PREVIEW) {
+                PreviewTab(state, Modifier.fillMaxSize().padding(padding))
+                return@Scaffold
+            }
             Column(
                 Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -218,6 +249,9 @@ fun SliceScreen(
         }
     }
 }
+
+/** The main screen's tabs. */
+enum class MainTab { SLICE, PREVIEW }
 
 @Composable
 private fun Messages(messages: List<EngineMessage>) {

@@ -136,4 +136,14 @@
     <string name="printer_open">Open printer</string>
     <string name="printer_confirm_title">Start printing?</string>
     <string name="printer_confirm_text">%1$s will be sent to %2$s and start printing at once. Make sure the bed is clear.</string>
+    <string name="tab_slice">Slice</string>
+    <string name="tab_preview">3D view</string>
+    <string name="preview_no_model">Open an STL or 3MF file to see it here.</string>
+    <string name="preview_waiting">Preparing the 3D view…</string>
+    <string name="preview_failed">Could not show the 3D view: %1$s</string>
+    <string name="preview_too_large">This model has %1$s triangles, too many to show in 3D. It can still be sliced.</string>
+    <string name="preview_reset">Reset view</string>
+    <string name="preview_hint">Drag to turn · pinch to zoom · two fingers to move</string>
+    <string name="preview_caption">%1$s · as it will be sliced</string>
+    <string name="preview_not_fitting">Orange: does not fit the bed</string>
 </resources>

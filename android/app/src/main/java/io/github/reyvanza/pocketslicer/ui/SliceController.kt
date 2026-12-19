@@ -47,6 +47,10 @@ data class UiState(
     val scale: Double = 1.0,
     /** Changes from the advanced list (OrcaSlicer keys and text values); kept across imports. */
     val advanced: Map<String, String> = emptyMap(),
+    /** The plate as the next slice would use it, for the 3D viewer; null until the engine has written it. */
+    val preview: File? = null,
+    /** Why the newest 3D view could not be made; null when it could. */
+    val previewError: String? = null,
 ) {
     val placement: Placement get() = Placement(plate, layFlat, scale, centerOnBed)
 }
@@ -85,6 +89,8 @@ class SliceController(
     private val client: SliceClient,
     private val gcodeDir: File,
     private val io: CoroutineDispatcher,
+    /** Where the engine writes the plate for the 3D viewer; null = no viewer. */
+    private val previewDir: File? = null,
     /** Settings file of the profile to slice with ("" = built-in). */
     private val profilePath: () -> String = { "" },
     /** The G-code is being sent to the printer: a new import or slice would delete it. */
@@ -112,7 +118,10 @@ class SliceController(
         scope.launch {
             val result = runCatching { withContext(io) { read() } }
             result.onSuccess { model ->
-                withContext(io) { gcodeDir.listFiles()?.forEach { it.delete() } }
+                withContext(io) {
+                    gcodeDir.listFiles()?.forEach { it.delete() }
+                    previewDir?.listFiles()?.forEach { it.delete() }
+                }
                 _state.update {
                     UiState(model = model, phase = Phase.Ready, profile = it.profile, settings = it.settings, advanced = it.advanced)
                 }
@@ -281,19 +290,36 @@ class SliceController(
         val generation = ++inspectGeneration
         _state.update { it.copy(inspecting = true) }
         val path = profilePath()
+        // Each inspection writes its own file, so a newer one never overwrites a file being shown.
+        val previewFile = previewDir?.let { File(it, "$PREVIEW_PREFIX$generation$PREVIEW_SUFFIX") }
         scope.launch {
             val inspection = try {
-                client.inspect(model.file.path, path, s.placement)
+                previewDir?.let { withContext(io) { it.mkdirs() } }
+                client.inspect(model.file.path, path, s.placement, previewFile?.path ?: "")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 ModelInspection(false, e.message ?: e.javaClass.simpleName)
             }
-            if (generation != inspectGeneration) return@launch
+            val preview = inspection.previewPath.takeIf { inspection.ok && it.isNotEmpty() }?.let(::File)
+            if (generation != inspectGeneration || _state.value.model != model) {
+                preview?.let { withContext(io) { it.delete() } }
+                if (generation == inspectGeneration) _state.update { it.copy(inspecting = false) }
+                return@launch
+            }
+            // The files of older inspections are no longer shown (a failed one keeps the last view).
+            if (inspection.ok) previewDir?.let { dir -> withContext(io) { deleteOlderPreviews(dir, generation) } }
             _state.update { st ->
                 if (st.model != model) return@update st.copy(inspecting = false)
                 st.copy(
                     inspecting = false,
+                    // A failed inspection keeps the last view, as it keeps the last description.
+                    preview = if (inspection.ok) preview else st.preview,
+                    previewError = when {
+                        !inspection.ok -> st.previewError
+                        preview == null && previewDir != null -> inspection.previewError.ifEmpty { null }
+                        else -> null
+                    },
                     // A failed description keeps the last one for the screen, but its
                     // fit factor was for other choices: Scale to fit must not use it.
                     inspection = inspection.takeIf { it.ok }
@@ -383,8 +409,18 @@ class SliceController(
         inspect()
     }
 
+    /** Deletes the preview files of inspections before [generation]. */
+    private fun deleteOlderPreviews(dir: File, generation: Int) {
+        dir.listFiles()?.forEach { f ->
+            val n = f.name.removePrefix(PREVIEW_PREFIX).substringBefore(PREVIEW_SUFFIX).toIntOrNull()
+            if (n == null || n < generation) f.delete()
+        }
+    }
+
     companion object {
         const val MIN_SCALE = 0.001
+        private const val PREVIEW_PREFIX = "plate-"
+        private const val PREVIEW_SUFFIX = ".preview"
         const val MAX_SCALE = 1000.0
 
         /** To 0.1 %: 25.4 × 0.1 stays 2.54, and float noise does not pile up over repeated taps. */

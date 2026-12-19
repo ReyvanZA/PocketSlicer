@@ -73,10 +73,19 @@ class SliceControllerTest {
                 info = ModelInfo(plates, if (plate in plates.indices) plate else 0, listOf(ObjectSummary("cube", 20.0, 20.0, 20.0)), fitScale),
             )
         }
-        override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement): ModelInspection {
+        /** The preview path of each inspect() call. */
+        val previewPaths = mutableListOf<String>()
+        /** When set, inspect() reports this instead of writing the preview it was asked for. */
+        var previewError: String? = null
+        override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String): ModelInspection {
             inspections += placement.plate to placement.centerOnBed
             placements += placement
-            return inspection(placement.plate, placement.centerOnBed)
+            previewPaths += previewPath
+            val answer = inspection(placement.plate, placement.centerOnBed)
+            if (previewPath.isEmpty() || !answer.ok) return answer
+            previewError?.let { return answer.copy(previewError = it) }
+            File(previewPath).writeText("PSPV")
+            return answer.copy(previewPath = previewPath)
         }
     }
 
@@ -574,7 +583,7 @@ class SliceControllerTest {
     @Test
     fun aClientWithoutInspectionStillSlices() = runTest {
         val plain = object : SliceClient by client {
-            override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement) =
+            override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String) =
                 ModelInspection(false, "Not supported")
         }
         val c = SliceController(this, plain, File(tmp.root, "gcode"), StandardTestDispatcher(testScheduler), profilePath = { "" })
@@ -707,5 +716,78 @@ class SliceControllerTest {
         assertEquals(mapOf("sparse_infill_density" to "40%"), c.state.value.advanced)
         c.resetAdvanced()
         assertTrue(c.state.value.advanced.isEmpty())
+    }
+
+    private fun TestScope.previewController(previewDir: File): SliceController =
+        SliceController(this, client, File(tmp.root, "gcode"), StandardTestDispatcher(testScheduler), previewDir, profilePath = { profilePath })
+
+    @Test
+    fun theViewerShowsEachInspectionsPlateAndDropsOlderOnes() = runTest {
+        val dir = File(tmp.root, "preview")
+        val c = previewController(dir)
+        c.import { model() }
+        advanceUntilIdle()
+        val first = c.state.value.preview
+        assertTrue(first != null && first.isFile)
+        assertEquals(first!!.path, client.previewPaths.single())
+        assertEquals(dir, first.parentFile)
+        assertNull(c.state.value.previewError)
+
+        c.setLayFlat(true)
+        advanceUntilIdle()
+        val second = c.state.value.preview!!
+        assertTrue(second != first && second.isFile)
+        assertFalse("the older plate's file is deleted", first.exists())
+        assertEquals(listOf(second), dir.listFiles()!!.toList())
+    }
+
+    @Test
+    fun aPreviewThatCouldNotBeMadeIsReportedAndTheModelStillDescribed() = runTest {
+        client.previewError = "Not enough memory for this model."
+        val c = previewController(File(tmp.root, "preview"))
+        c.import { model() }
+        advanceUntilIdle()
+        assertNull(c.state.value.preview)
+        assertEquals("Not enough memory for this model.", c.state.value.previewError)
+        assertTrue(c.state.value.inspection != null)
+
+        client.previewError = null
+        c.setLayFlat(true)
+        advanceUntilIdle()
+        assertTrue(c.state.value.preview != null)
+        assertNull(c.state.value.previewError)
+    }
+
+    @Test
+    fun aFailedInspectionKeepsTheLastViewAndANewModelClearsIt() = runTest {
+        val dir = File(tmp.root, "preview")
+        val c = previewController(dir)
+        c.import { model() }
+        advanceUntilIdle()
+        val shown = c.state.value.preview!!
+
+        client.inspection = { _, _ -> ModelInspection(false, "engine stopped") }
+        c.setLayFlat(true)
+        advanceUntilIdle()
+        assertEquals(shown, c.state.value.preview)
+        assertTrue(shown.isFile)
+
+        client.inspection = { _, _ -> ModelInspection(true, info = ModelInfo(listOf(PlateInfo(0, "", 1)))) }
+        c.import { model() }
+        // The old model's view goes as soon as the new one is open.
+        advanceUntilIdle()
+        val next = c.state.value.preview!!
+        assertFalse(shown.exists())
+        assertTrue(next.isFile)
+    }
+
+    @Test
+    fun withoutAViewerNoPreviewIsAskedFor() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        assertEquals(listOf(""), client.previewPaths)
+        assertNull(c.state.value.preview)
+        assertNull(c.state.value.previewError)
     }
 }

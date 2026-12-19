@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 var screen by rememberSaveable { mutableStateOf(Screen.MAIN) }
+                var tab by rememberSaveable { mutableStateOf(MainTab.SLICE) }
                 when (screen) {
                     Screen.MAIN -> SliceScreen(
                         controller = viewModel.controller,
@@ -74,6 +75,8 @@ class MainActivity : ComponentActivity() {
                         printer = viewModel.printer,
                         onPrinterSettings = { screen = Screen.PRINTER },
                         onOpenUrl = ::openUrl,
+                        tab = tab,
+                        onTab = { tab = it },
                     )
                     Screen.PRINTER -> PrinterScreen(
                         controller = viewModel.printer,
