@@ -150,7 +150,7 @@ we learn from your feedback.
 
 | # | Feature | Status |
 | --- | --- | --- |
-| 1 | Log and crash report viewer (document icon at the top right; share and save, printer address and API key hidden) | In review |
+| 1 | Log and crash report viewer (document icon at the top right; share and save, printer address and API key hidden) | Done |
 | 2 | Open models and save G-code with Google Drive or OneDrive, through Android's own file picker | Planned |
 | 3 | Print monitoring from Moonraker: progress, temperatures, pause and cancel | Planned |
 | 4 | G-code thumbnail (PNG) embedded for Mainsail | Planned |
