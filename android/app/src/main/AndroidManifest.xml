@@ -3,9 +3,11 @@
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
+        android:name=".crash.PocketSlicerApp"
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
@@ -57,8 +59,14 @@
         <service
             android:name=".service.SliceService"
             android:exported="false"
-            android:foregroundServiceType="dataSync"
-            android:process=":engine" />
+            android:foregroundServiceType="dataSync|specialUse"
+            android:process=":engine">
+            <!-- Android 14+: specialUse, because dataSync has a daily time limit
+                 on Android 15 (SliceService.foregroundType). -->
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Slicing a 3D model into G-code for a 3D printer, started by the user" />
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

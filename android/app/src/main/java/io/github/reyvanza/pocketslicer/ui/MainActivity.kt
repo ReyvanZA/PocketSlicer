@@ -16,7 +16,17 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.core.content.edit
+import androidx.core.net.toUri
+import io.github.reyvanza.pocketslicer.BuildConfig
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.crash.PocketSlicerApp
 import io.github.reyvanza.pocketslicer.model.ModelFiles
+import io.github.reyvanza.pocketslicer.profile.ProfileFiles
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -31,6 +41,10 @@ class MainActivity : ComponentActivity() {
         if (uri != null) viewModel.save(uri, displayName(uri) ?: "G-code")
     }
 
+    private val pickProfile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.importProfile(uri)
+    }
+
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Slicing works either way; without the permission the progress notification is hidden.
     }
@@ -40,16 +54,43 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
-            SliceScreen(
-                controller = viewModel.controller,
-                onOpen = { pickModel.launch(ModelFiles.PICKER_MIME_TYPES) },
-                onSlice = {
-                    askForNotificationsOnce()
-                    viewModel.controller.slice()
-                },
-                onSave = { name -> createGcode.launch(name) },
-                onShare = ::share,
-            )
+            MaterialTheme {
+                var screen by rememberSaveable { mutableStateOf(Screen.MAIN) }
+                when (screen) {
+                    Screen.MAIN -> SliceScreen(
+                        controller = viewModel.controller,
+                        profiles = viewModel.profiles,
+                        onOpen = { pickModel.launch(ModelFiles.PICKER_MIME_TYPES) },
+                        onSlice = {
+                            askForNotificationsOnce()
+                            viewModel.controller.slice()
+                        },
+                        onSave = { name -> createGcode.launch(name) },
+                        onShare = ::share,
+                        onProfiles = { screen = Screen.PROFILES },
+                        onUseProjectSettings = viewModel::useProjectSettings,
+                        onAdvanced = { screen = Screen.ADVANCED },
+                        onAbout = { screen = Screen.ABOUT },
+                    )
+                    Screen.PROFILES -> ProfilesScreen(
+                        controller = viewModel.profiles,
+                        onImport = { pickProfile.launch(ProfileFiles.PICKER_MIME_TYPES) },
+                        onBack = { screen = Screen.MAIN },
+                    )
+                    Screen.ADVANCED -> AdvancedScreen(
+                        advanced = viewModel.advanced,
+                        controller = viewModel.controller,
+                        onBack = { screen = Screen.MAIN },
+                    )
+                    Screen.ABOUT -> AboutScreen(
+                        reports = PocketSlicerApp.reports(application),
+                        readLegal = { path -> runCatching { assets.open(path).use { it.reader().readText() } }.getOrDefault("") },
+                        onOpenSource = ::openSource,
+                        onShareReports = ::shareText,
+                        onBack = { screen = Screen.MAIN },
+                    )
+                }
+            }
         }
     }
 
@@ -66,6 +107,20 @@ class MainActivity : ComponentActivity() {
             else -> null
         } ?: return
         viewModel.open(uri)
+    }
+
+    private fun openSource() {
+        val url = BuildConfig.SOURCE_URL
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+    }
+
+    /** Crash reports go out only when the user shares them (AboutScreen). */
+    private fun shareText(text: String) {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, getString(R.string.crash_reports_subject))
+            .putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, null))
     }
 
     private fun share(gcode: File) {
@@ -90,6 +145,8 @@ class MainActivity : ComponentActivity() {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
         }
+
+    private enum class Screen { MAIN, PROFILES, ADVANCED, ABOUT }
 
     companion object {
         /** No registered type exists; this one keeps the .gcode name in the save dialog. */

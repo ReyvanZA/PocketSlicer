@@ -7,6 +7,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import zipfile
 from collections import Counter
 from pathlib import Path
 
@@ -143,7 +144,72 @@ class StlWriterTests(unittest.TestCase):
                     mc.main()
             finally:
                 sys.argv = argv
-            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), sorted(mc.MODELS))
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), sorted([*mc.MODELS, *mc.PROJECTS]))
+
+
+def read_project(path):
+    import json
+    import xml.etree.ElementTree as ET
+    with zipfile.ZipFile(path) as z:
+        names = set(z.namelist())
+        settings = ET.fromstring(z.read("Metadata/model_settings.config"))
+        project = json.loads(z.read("Metadata/project_settings.config"))
+        main = z.read("3D/3dmodel.model").decode()
+    return names, settings, project, main
+
+
+class ProjectTests(unittest.TestCase):
+    def test_committed_projects_match_generator(self):
+        # Fixed zip timestamps and no floating point output, so byte for byte.
+        with tempfile.TemporaryDirectory() as d:
+            for name, make in mc.PROJECTS.items():
+                with self.subTest(name=name):
+                    make(Path(d) / name)
+                    committed = ROOT / "test-corpus" / "generated" / name
+                    self.assertTrue(committed.exists(), f"{name} missing; run tools/make_corpus.py")
+                    self.assertEqual(committed.read_bytes(), (Path(d) / name).read_bytes())
+
+    def test_two_plates_has_named_plates_with_thumbnails(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "p.3mf"
+            mc.two_plates(path)
+            names, settings, project, main = read_project(path)
+        plates = settings.findall("plate")
+        self.assertEqual([p.find("metadata[@key='plater_name']").get("value") for p in plates], ["Cubes", "Cylinder"])
+        self.assertEqual([len(p.findall("model_instance")) for p in plates], [2, 1])
+        self.assertLessEqual({"Metadata/plate_1.png", "Metadata/plate_2.png"}, names)
+        self.assertIn('<metadata name="OrcaSlicer">2.5.3</metadata>', main)
+        self.assertEqual(project["filament_settings_id"], ["PLA"])
+
+    def test_parts_and_modifiers_has_every_part_type_and_two_filaments(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "p.3mf"
+            mc.parts_and_modifiers(path)
+            _, settings, project, _ = read_project(path)
+        subtypes = [p.get("subtype") for p in settings.iter("part")]
+        self.assertEqual(subtypes, ["normal_part", "normal_part", "negative_part", "modifier_part", "support_enforcer"])
+        self.assertEqual(len(project["filament_settings_id"]), 2)
+        self.assertEqual(len(project["filament_colour"]), 2)
+        self.assertEqual(project["flush_volumes_matrix"], ["0", "280", "280", "0"])
+
+    def test_painting_and_copies_are_written(self):
+        tri = (((0, 0, 0), (1, 0, 0), (0, 1, 0)),)
+        self.assertIn('paint_seam="4"', mc.mesh_xml(1, tri, {0: {"paint_seam": "4"}}))
+        self.assertNotIn("paint", mc.mesh_xml(1, tri))
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "c.3mf"
+            mc.copies_on_two_plates(path)
+            _, settings, _, main = read_project(path)
+        self.assertEqual(main.count('<item objectid="100"'), 2)
+        plates = settings.findall("plate")
+        self.assertEqual([[i.find("metadata[@key='instance_id']").get("value") for i in p.findall("model_instance")]
+                          for p in plates], [["0"], ["1"], []])
+
+    def test_png_is_a_valid_image(self):
+        data = mc.png(4, 3, (1, 2, 3))
+        self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+        width, height = struct.unpack(">II", data[16:24])
+        self.assertEqual((width, height), (4, 3))
 
 
 if __name__ == "__main__":

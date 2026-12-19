@@ -1,0 +1,137 @@
+package io.github.reyvanza.pocketslicer.profile
+
+import io.github.reyvanza.pocketslicer.engine.ProfileInfo
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class ProfileStoreTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val dir get() = File(tmp.root, "profiles")
+
+    private fun ProfileStore.import(name: String, info: ProfileInfo = ProfileInfo(processName = name)): StoredProfile {
+        val (id, file) = newFile()
+        file.writeText("layer_height = 0.2\n")
+        return add(StoredProfile(id, name, info, unknownKeys = listOf("k"), problems = listOf("p"), importedFrom = "$name.3mf"))
+    }
+
+    @Test
+    fun startsWithOnlyTheBuiltInProfileActive() {
+        val store = ProfileStore(dir)
+        assertEquals(listOf(ProfileStore.BUILT_IN), store.profiles())
+        assertEquals(ProfileStore.BUILT_IN, store.active())
+        assertEquals("", store.pathOf(store.active()))
+    }
+
+    @Test
+    fun addedProfilesBecomeActiveAndSurviveARestart() {
+        val store = ProfileStore(dir)
+        val a = store.import("PLA fine")
+        val b = store.import("PETG")
+        assertEquals(b, store.active())
+        assertEquals(File(dir, "${b.id}.ini").path, store.pathOf(b))
+        store.setActive(a.id)
+
+        val reopened = ProfileStore(dir)
+        assertEquals(listOf(ProfileStore.BUILT_IN, a, b), reopened.profiles())
+        assertEquals(a, reopened.active())
+        assertEquals(listOf("k"), reopened.find(a.id)!!.unknownKeys)
+        assertEquals(listOf("p"), reopened.find(a.id)!!.problems)
+    }
+
+    @Test
+    fun namesAreKeptUnique() {
+        val store = ProfileStore(dir)
+        assertEquals("PLA", store.import("PLA").name)
+        assertEquals("PLA (2)", store.import("PLA").name)
+        assertEquals("PLA (3)", store.import(" PLA ").name)
+        val built = store.import(ProfileStore.BUILT_IN.name)
+        assertEquals(ProfileStore.BUILT_IN.name + " (2)", built.name)
+    }
+
+    @Test
+    fun rename() {
+        val store = ProfileStore(dir)
+        val a = store.import("A")
+        val b = store.import("B")
+        assertEquals("Fine", store.rename(a.id, "  Fine "))
+        assertEquals("Fine (2)", store.rename(b.id, "Fine"))
+        assertEquals("Fine", store.rename(a.id, "Fine")) // its own name is not a clash
+        assertThrows(IllegalArgumentException::class.java) { store.rename(a.id, " ") }
+        assertThrows(IllegalArgumentException::class.java) { store.rename(ProfileStore.BUILT_IN_ID, "Mine") }
+        assertEquals("Fine", ProfileStore(dir).find(a.id)!!.name)
+    }
+
+    @Test
+    fun duplicateCopiesTheSettingsFile() {
+        val store = ProfileStore(dir)
+        val a = store.import("A")
+        File(store.pathOf(a)).writeText("special = 1\n")
+        val copy = store.duplicate(a.id)
+        assertEquals("A (copy)", copy.name)
+        assertEquals(copy, store.active())
+        assertEquals("special = 1\n", File(store.pathOf(copy)).readText())
+        assertEquals(a.info, copy.info)
+        assertEquals("A (copy) (2)", store.duplicate(a.id).name)
+    }
+
+    @Test
+    fun deleteRemovesTheFileAndFallsBackToBuiltIn() {
+        val store = ProfileStore(dir)
+        val a = store.import("A")
+        val file = File(store.pathOf(a))
+        store.delete(a.id)
+        assertFalse(file.exists())
+        assertNull(store.find(a.id))
+        assertEquals(ProfileStore.BUILT_IN, store.active())
+        assertThrows(IllegalArgumentException::class.java) { store.delete(ProfileStore.BUILT_IN_ID) }
+    }
+
+    @Test
+    fun addNeedsTheSettingsFile() {
+        val store = ProfileStore(dir)
+        assertThrows(IllegalArgumentException::class.java) {
+            store.add(StoredProfile("missing", "X", ProfileInfo()))
+        }
+        assertThrows(IllegalArgumentException::class.java) { store.setActive("nope") }
+    }
+
+    @Test
+    fun aDamagedListOrMissingFileIsSurvived() {
+        val store = ProfileStore(dir)
+        val a = store.import("A")
+        val b = store.import("B")
+        File(store.pathOf(b)).delete()
+        // b's file is gone, and b was active: the reopened list drops it and falls back.
+        val reopened = ProfileStore(dir)
+        assertEquals(listOf(ProfileStore.BUILT_IN, a), reopened.profiles())
+        assertEquals(ProfileStore.BUILT_IN, reopened.active())
+
+        File(dir, "profiles.json").writeText("{not json")
+        assertEquals(listOf(ProfileStore.BUILT_IN), ProfileStore(dir).profiles())
+
+        // Bad entries are dropped one by one; good ones stay.
+        File(dir, "profiles.json").writeText(
+            """{"active":"${a.id}","profiles":[{"name":"no id"},42,{"id":"${a.id}","name":"A"},{"id":"${a.id}","name":"dup"}]}""",
+        )
+        val partial = ProfileStore(dir)
+        assertEquals(listOf("A"), partial.profiles().filterNot { it.builtIn }.map { it.name })
+        assertEquals(a.id, partial.active().id)
+    }
+
+    @Test
+    fun defaultNames() {
+        assertEquals("Ender · PLA 0.2", ProfileStore.defaultName(ProfileInfo(printerName = "Ender", processName = "PLA 0.2"), "x.3mf"))
+        assertEquals("PLA 0.2", ProfileStore.defaultName(ProfileInfo(processName = "PLA 0.2"), "x.3mf"))
+        assertEquals("bracket", ProfileStore.defaultName(ProfileInfo(), "bracket.gcode"))
+        assertEquals("Profile", ProfileStore.defaultName(ProfileInfo(), ".gcode"))
+        assertTrue(ProfileStore.BUILT_IN.builtIn)
+    }
+}

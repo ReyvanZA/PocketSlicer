@@ -88,6 +88,26 @@ object ModelFiles {
         return cleaned.take(100).ifEmpty { "model" }
     }
 
+    /**
+     * The finished G-code's name, as the desktop's file name format does it:
+     * model, filament type, layer height and print time, e.g.
+     * "bracket_PLA_0.2mm_1h23m.gcode". Unknown parts are left out.
+     */
+    fun resultName(displayName: String?, filamentType: String, layerHeight: Double, printTimeS: Double): String {
+        val parts = mutableListOf(baseName(displayName))
+        filamentType.trim().map { c -> if (c.isLetterOrDigit() || c == '-' || c == '+') c else '_' }.joinToString("")
+            .trim('_').take(20).takeIf { it.isNotEmpty() }?.let { parts += it }
+        if (layerHeight.isFinite() && layerHeight > 0) {
+            val text = java.math.BigDecimal(layerHeight).setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+            parts += "${text}mm"
+        }
+        if (printTimeS.isFinite() && printTimeS >= 0) {
+            val minutes = Math.round(printTimeS / 60.0)
+            parts += if (minutes >= 60) "${minutes / 60}h${minutes % 60}m" else "${maxOf(minutes, 1)}m"
+        }
+        return parts.joinToString("_") + ".gcode"
+    }
+
     /** Suggested name for the G-code of a model. */
     fun gcodeName(displayName: String?): String = baseName(displayName) + ".gcode"
 
@@ -122,4 +142,25 @@ object ModelFiles {
 
     /** Larger models are out of reach of the phone's memory anyway (Phase 8 adds a proper check). */
     const val MAX_MODEL_BYTES = 512L * 1024 * 1024
+
+    /**
+     * The picture the desktop saved for plate [plateIndex] (0-based) of a 3MF
+     * project, or null when there is none. Read in the app process: the engine
+     * never sees it.
+     */
+    fun plateThumbnail(file: File, plateIndex: Int, maxBytes: Long = MAX_THUMBNAIL_BYTES): ByteArray? = try {
+        java.util.zip.ZipFile(file).use { zip ->
+            val entry = zip.getEntry("Metadata/plate_${plateIndex + 1}.png") ?: return null
+            if (entry.isDirectory || entry.size > maxBytes) return null
+            zip.getInputStream(entry).use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                copyLimited(input, out, maxBytes)
+                out.toByteArray()
+            }
+        }
+    } catch (e: Exception) {
+        null // a broken or odd zip only costs the picture
+    }
+
+    const val MAX_THUMBNAIL_BYTES = 2L * 1024 * 1024
 }

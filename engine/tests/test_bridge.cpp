@@ -61,7 +61,21 @@ TEST_CASE("LoadResult and ProfileResult as JSON", "[bridge]")
     ProfileResult profile;
     profile.error            = "bad";
     profile.substituted_keys = {"a", "b\"c"};
-    CHECK(to_json(profile) == "{\"ok\":false,\"error\":\"bad\",\"substitutedKeys\":[\"a\",\"b\\\"c\"]}");
+    profile.unknown_keys     = {"future_key"};
+    profile.info.printer_name  = "Ender-3 Pro 0.6 nozzle";
+    profile.info.filament_name = "PLA";
+    profile.info.process_name  = "PLA 0.20mm 0.6";
+    profile.info.source        = "OrcaSlicer 2.5.3";
+    profile.info.printer_keys  = 1;
+    profile.info.filament_keys = 2;
+    profile.info.process_keys  = 3;
+    profile.problems.push_back({Severity::Error, "too thin", "wall_loops"});
+    CHECK(to_json(profile) ==
+          "{\"ok\":false,\"error\":\"bad\",\"substitutedKeys\":[\"a\",\"b\\\"c\"],\"unknownKeys\":[\"future_key\"],"
+          "\"info\":{\"printerName\":\"Ender-3 Pro 0.6 nozzle\",\"filamentName\":\"PLA\",\"processName\":\"PLA 0.20mm 0.6\","
+          "\"source\":\"OrcaSlicer 2.5.3\",\"printerKeys\":1,\"filamentKeys\":2,\"processKeys\":3},"
+          "\"problems\":[{\"severity\":\"error\",\"text\":\"too thin\",\"optionKey\":\"wall_loops\"}]}");
+    CHECK(to_json(std::vector<std::string>{}) == "[]");
 }
 
 TEST_CASE("SliceResult as JSON, with non-finite numbers as null", "[bridge]")
@@ -76,11 +90,36 @@ TEST_CASE("SliceResult as JSON, with non-finite numbers as null", "[bridge]")
     CHECK(to_json(r) == "{\"ok\":true,\"canceled\":false,\"error\":\"\",\"warnings\":"
                         "[{\"severity\":\"error\",\"text\":\"x\",\"optionKey\":\"\"},"
                         "{\"severity\":\"info\",\"text\":\"y\",\"optionKey\":\"\"}],"
-                        "\"printTimeS\":1234.5,\"filamentMm\":0.1,\"filamentG\":null,\"layerCount\":100}");
+                        "\"printTimeS\":1234.5,\"filamentMm\":0.1,\"filamentG\":null,\"layerCount\":100,"
+                        "\"cost\":0,\"filamentType\":\"\",\"layerHeight\":0}");
 
     r.filament_g = std::numeric_limits<double>::infinity();
     CHECK(to_json(r).find("\"filamentG\":null") != std::string::npos);
     CHECK(to_json(std::vector<Message>{}) == "[]");
+}
+
+TEST_CASE("setting definitions as JSON, without unbounded ends", "[bridge]")
+{
+    SettingDef d;
+    d.key         = "support_type";
+    d.label       = "Type";
+    d.category    = "Support";
+    d.tooltip     = "Say \"hi\"";
+    d.type        = "enum";
+    d.part        = "process";
+    d.mode        = "simple";
+    d.enum_values = {"normal(auto)", "tree(auto)"};
+    d.enum_labels = {"Normal (auto)", "Tree (auto)"};
+    SettingDef n;
+    n.key  = "wall_loops";
+    n.type = "int";
+    n.min  = 0;
+    CHECK(to_json(std::vector<SettingDef>{d, n}) ==
+          "{\"ok\":true,\"settings\":[{\"key\":\"support_type\",\"label\":\"Type\",\"category\":\"Support\","
+          "\"tooltip\":\"Say \\\"hi\\\"\",\"type\":\"enum\",\"unit\":\"\",\"part\":\"process\",\"mode\":\"simple\","
+          "\"enumValues\":[\"normal(auto)\",\"tree(auto)\"],\"enumLabels\":[\"Normal (auto)\",\"Tree (auto)\"]},"
+          "{\"key\":\"wall_loops\",\"label\":\"\",\"category\":\"\",\"tooltip\":\"\",\"type\":\"int\",\"unit\":\"\","
+          "\"part\":\"\",\"mode\":\"\",\"enumValues\":[],\"enumLabels\":[],\"min\":0}]}");
 }
 
 TEST_CASE("guarded() turns exceptions into an error result", "[bridge]")
@@ -89,7 +128,8 @@ TEST_CASE("guarded() turns exceptions into an error result", "[bridge]")
     CHECK(guarded([]() -> std::string { throw std::runtime_error("mesh \"broken\""); }) ==
           "{\"ok\":false,\"error\":\"Engine error: mesh \\\"broken\\\"\"}");
     CHECK(guarded([]() -> std::string { throw 42; }) == "{\"ok\":false,\"error\":\"Engine error: unknown exception\"}");
-    CHECK(guarded([]() -> std::string { throw std::bad_alloc(); }).rfind("{\"ok\":false,\"error\":\"Engine error: ", 0) == 0);
+    CHECK(guarded([]() -> std::string { throw std::bad_alloc(); }) ==
+          "{\"ok\":false,\"error\":" + json_string(pocketslicer::OUT_OF_MEMORY_ERROR) + "}");
 }
 
 TEST_CASE("ProgressBox keeps the latest, highest progress", "[bridge]")

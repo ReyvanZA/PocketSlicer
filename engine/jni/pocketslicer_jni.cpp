@@ -88,6 +88,18 @@ JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngi
     return to_java(env, bridge::guarded([&] { return bridge::to_json(session_of(handle)->engine.load_profile(p)); }));
 }
 
+JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeSaveProfile(JNIEnv *env, jclass,
+                                                                                                    jlong   handle,
+                                                                                                    jstring path)
+{
+    const std::string p = from_java(env, path);
+    return to_java(env, bridge::guarded([&] {
+                       std::string error;
+                       const bool  ok = session_of(handle)->engine.save_profile(p, &error);
+                       return "{\"ok\":" + std::string(ok ? "true" : "false") + ",\"error\":" + bridge::json_string(error) + "}";
+                   }));
+}
+
 JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeLoadModel(JNIEnv *env, jclass,
                                                                                                   jlong   handle,
                                                                                                   jstring path)
@@ -97,6 +109,30 @@ JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngi
     // a progress poll before nativeSlice() starts does not show the old 100%.
     session_of(handle)->progress.reset();
     return to_java(env, bridge::guarded([&] { return bridge::to_json(session_of(handle)->engine.load_model(p)); }));
+}
+
+JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeSettingDefs(JNIEnv *env, jclass)
+{
+    return to_java(env, bridge::guarded([] { return bridge::to_json(pocketslicer::Engine::setting_defs()); }));
+}
+
+JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeModelInfo(JNIEnv *env, jclass,
+                                                                                                  jlong handle)
+{
+    return to_java(env, bridge::guarded([&] { return bridge::model_info(session_of(handle)->engine); }));
+}
+
+JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativePlaceModel(JNIEnv *env, jclass,
+                                                                                                   jlong    handle,
+                                                                                                   jint     plate,
+                                                                                                   jboolean lay_flat,
+                                                                                                   jdouble  scale,
+                                                                                                   jboolean center)
+{
+    return to_java(env, bridge::guarded([&] {
+                       return bridge::place_model(session_of(handle)->engine, int(plate), lay_flat == JNI_TRUE, double(scale),
+                                                  center == JNI_TRUE);
+                   }));
 }
 
 JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeSetOptions(JNIEnv *env, jclass,

@@ -30,14 +30,24 @@ std::string json_string(const std::string &text);
 
 // The JSON documents the app parses (app/.../engine/EngineJson.kt).
 //   LoadResult:    {"ok":bool,"error":str,"hasEmbeddedProfile":bool,"notices":[Message]}
-//   ProfileResult: {"ok":bool,"error":str,"substitutedKeys":[str]}
+//   ProfileResult: {"ok":bool,"error":str,"substitutedKeys":[str],"unknownKeys":[str],
+//                   "info":ProfileInfo,"problems":[Message]}
+//   ProfileInfo:   {"printerName":str,"filamentName":str,"processName":str,"source":str,
+//                   "printerKeys":int,"filamentKeys":int,"processKeys":int}
 //   SliceResult:   {"ok":bool,"canceled":bool,"error":str,"warnings":[Message],
-//                   "printTimeS":num,"filamentMm":num,"filamentG":num,"layerCount":int}
+//                   "printTimeS":num,"filamentMm":num,"filamentG":num,"layerCount":int,
+//                   "cost":num,"filamentType":str,"layerHeight":num}
+//   SettingDefs:   {"ok":true,"settings":[{"key":str,"label":str,"category":str,"tooltip":str,
+//                   "type":str,"unit":str,"part":str,"mode":str,"enumValues":[str],
+//                   "enumLabels":[str],"min":num?,"max":num?}]}   (Engine::setting_defs)
 //   Message:       {"severity":"info"|"warning"|"error","text":str,"optionKey":str}
 // A number that is not finite is written as null.
 std::string to_json(const LoadResult &result);
 std::string to_json(const ProfileResult &result);
+std::string to_json(const ProfileInfo &info);
+std::string to_json(const std::vector<std::string> &strings);
 std::string to_json(const SliceResult &result);
+std::string to_json(const std::vector<SettingDef> &defs);
 std::string to_json(const std::vector<Message> &messages);
 
 // Setting changes cross JNI as one text, a line per setting: "key=value\n".
@@ -58,6 +68,20 @@ std::string set_options(Engine &engine, const std::string &text);
 //   {"ok":true,"values":{key:str,...}}
 // An unknown key gets "".
 std::string get_profile_options(const Engine &engine, const std::string &keys);
+
+// The loaded model's plates and the selected plate's objects (Engine::plates,
+// Engine::objects), as
+//   {"ok":true,"selected":int,"plates":[{"index":int,"name":str,"objectCount":int}],
+//    "objects":[{"name":str,"sizeX":num,"sizeY":num,"sizeZ":num,"instances":int,
+//                "parts":int,"negativeVolumes":int,"fits":bool}],
+//    "fitScale":num}   the factor at which the plate's objects fit (Engine::fit_scale)
+std::string model_info(const Engine &engine);
+
+// Chooses the plate to slice, then applies the model tools in this order: lay
+// flat (if `lay_flat`), scale by `scale` (1 = unchanged), and centre on the
+// bed (if `center`; nothing to do on an empty plate).
+//   {"ok":bool,"error":str}
+std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, bool center);
 
 // Latest progress of a running slice. libslic3r may report progress from its
 // worker threads, where no JNIEnv exists, so the engine's callback only stores

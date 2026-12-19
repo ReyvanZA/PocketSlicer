@@ -17,12 +17,16 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,7 +34,7 @@ import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import java.io.File
 
-/** The one screen of the Phase 3 skeleton: open, slice, save. */
+/** The main screen: profile, open, slice, save. */
 @Composable
 fun SliceScreen(
     controller: SliceController,
@@ -38,27 +42,49 @@ fun SliceScreen(
     onSlice: () -> Unit,
     onSave: (suggestedName: String) -> Unit,
     onShare: (File) -> Unit,
+    profiles: ProfilesController,
+    onProfiles: () -> Unit,
+    onUseProjectSettings: () -> Unit,
+    onAdvanced: () -> Unit = {},
+    onAbout: () -> Unit = {},
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
+    val profileState by profiles.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val focusManager = LocalFocusManager.current
     LaunchedEffect(state.message) {
         state.message?.let {
             snackbar.showSnackbar(it)
             controller.messageShown()
         }
     }
+    // "Use this project's settings" imports from here, so its outcome shows here too.
+    LaunchedEffect(profileState.message) {
+        profileState.message?.let {
+            snackbar.showSnackbar(it)
+            profiles.messageShown()
+        }
+    }
 
-    MaterialTheme {
+    run {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
             Column(
                 Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-                Text(stringResource(R.string.profile_label), style = MaterialTheme.typography.bodyMedium)
-
                 val phase = state.phase
                 val busy = phase is Phase.Importing || phase is Phase.Slicing
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.profile_label, profileState.active.name),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f).testTag("activeProfile"),
+                    )
+                    TextButton(onClick = onProfiles, enabled = !busy, modifier = Modifier.testTag("profiles")) {
+                        Text(stringResource(R.string.change))
+                    }
+                }
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         val model = state.model
@@ -67,6 +93,17 @@ fun SliceScreen(
                         } else {
                             Text(model.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("modelName"))
                             Text("${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}")
+                            ModelDetails(
+                                state = state,
+                                enabled = !busy && !profileState.busy,
+                                onSelectPlate = controller::selectPlate,
+                                onCenterOnBed = controller::setCenterOnBed,
+                                onUseProjectSettings = onUseProjectSettings,
+                                onLayFlat = controller::setLayFlat,
+                                onScale = controller::setScale,
+                                onScaleBy = controller::scaleBy,
+                                onScaleToFit = controller::scaleToFit,
+                            )
                         }
                     }
                 }
@@ -80,11 +117,26 @@ fun SliceScreen(
                         onReset = controller::resetSettings,
                         onRetry = controller::loadProfile,
                     )
+                    OutlinedButton(onClick = onAdvanced, enabled = !busy, modifier = Modifier.testTag("advanced")) {
+                        Text(
+                            if (state.advanced.isEmpty()) stringResource(R.string.advanced_open)
+                            else stringResource(R.string.advanced_open) + " · " +
+                                pluralStringResource(R.plurals.advanced_changed_count, state.advanced.size, state.advanced.size),
+                        )
+                    }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onOpen, enabled = !busy) { Text(stringResource(R.string.open_model)) }
-                    Button(onClick = onSlice, enabled = !busy && state.model != null, modifier = Modifier.testTag("slice")) {
+                    Button(
+                        onClick = {
+                            // A scale still being typed is applied first (on leaving the field).
+                            focusManager.clearFocus()
+                            onSlice()
+                        },
+                        enabled = !busy && state.model != null,
+                        modifier = Modifier.testTag("slice"),
+                    ) {
                         Text(stringResource(R.string.slice))
                     }
                 }
@@ -110,6 +162,7 @@ fun SliceScreen(
                                     Text("Print time: ${Format.duration(s.printTimeS)}")
                                     Text("Filament: ${Format.filament(s.filamentMm, s.filamentG)}")
                                     Text("Layers: ${s.layerCount}")
+                                    if (s.cost.isFinite() && s.cost > 0) Text(stringResource(R.string.result_cost, Format.cost(s.cost)))
                                 }
                             }
                         }
@@ -130,11 +183,14 @@ fun SliceScreen(
                 }
                 Messages(state.notices)
 
-                Text(
-                    stringResource(R.string.credit),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 24.dp),
-                )
+                Row(Modifier.padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.credit),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onAbout, modifier = Modifier.testTag("about")) { Text(stringResource(R.string.about)) }
+                }
             }
         }
     }

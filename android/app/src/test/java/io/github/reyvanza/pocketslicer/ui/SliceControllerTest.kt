@@ -5,7 +5,12 @@ import io.github.reyvanza.pocketslicer.engine.Progress
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import io.github.reyvanza.pocketslicer.model.ImportedModel
 import io.github.reyvanza.pocketslicer.model.ModelType
+import io.github.reyvanza.pocketslicer.engine.ModelInfo
+import io.github.reyvanza.pocketslicer.engine.ObjectSummary
+import io.github.reyvanza.pocketslicer.engine.Placement
+import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.service.JobResult
+import io.github.reyvanza.pocketslicer.service.ModelInspection
 import io.github.reyvanza.pocketslicer.service.SliceClient
 import io.github.reyvanza.pocketslicer.service.SliceJob
 import kotlinx.coroutines.CompletableDeferred
@@ -15,6 +20,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -45,18 +51,56 @@ class SliceControllerTest {
         }
 
         var profileRequests = 0
+        val profilePathsRead = mutableListOf<String>()
         var values: () -> Map<String, String> = { ENDER }
-        override suspend fun profileValues(keys: List<String>): Map<String, String> {
+        override suspend fun profileValues(keys: List<String>, profilePath: String): Map<String, String> {
             profileRequests++
+            profilePathsRead += profilePath
             return values()
+        }
+
+        /** Every inspect() call: plate and centring. */
+        val inspections = mutableListOf<Pair<Int, Boolean>>()
+        /** Answers inspect(); the default describes two plates, falling back to the first for others. */
+        val placements = mutableListOf<Placement>()
+        var fitScale = 0.5
+        var inspection: suspend (Int, Boolean) -> ModelInspection = { plate, _ ->
+            val plates = listOf(PlateInfo(0, "Cubes", 2), PlateInfo(1, "Cylinder", 1))
+            ModelInspection(
+                ok = true,
+                notices = listOf(EngineMessage(EngineMessage.Severity.WARNING, "1 modifier ignored")),
+                hasEmbeddedProfile = true,
+                info = ModelInfo(plates, if (plate in plates.indices) plate else 0, listOf(ObjectSummary("cube", 20.0, 20.0, 20.0)), fitScale),
+            )
+        }
+        override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement): ModelInspection {
+            inspections += placement.plate to placement.centerOnBed
+            placements += placement
+            return inspection(placement.plate, placement.centerOnBed)
         }
     }
 
     private val client = FakeClient()
 
+    private var profilePath = ""
+
     private fun TestScope.controller(): SliceController {
         val d = StandardTestDispatcher(testScheduler)
-        return SliceController(this, client, File(tmp.root, "gcode"), d)
+        return SliceController(this, client, File(tmp.root, "gcode"), d) { profilePath }
+    }
+
+    @Test
+    fun theJobNamesTheActiveProfile() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        profilePath = "/files/profiles/mine.ini"
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals("/files/profiles/mine.ini", job.profilePath)
+        client.reply.complete(JobResult(job.id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
     }
 
     private fun model(name: String = "Cube 20.STL") =
@@ -84,7 +128,7 @@ class SliceControllerTest {
         client.reply.complete(JobResult(job.id, JobResult.Status.OK, notices = listOf(notice), stats = SliceStats(60.0, 1.0, 1.0, 5)))
         advanceUntilIdle()
         val sliced = c.state.value.phase as Phase.Sliced
-        assertEquals("Cube 20.gcode", sliced.gcodeName)
+        assertEquals("Cube 20_1m.gcode", sliced.gcodeName)
         assertEquals(5, sliced.stats!!.layerCount)
         assertEquals(listOf(notice), c.state.value.notices)
 
@@ -173,7 +217,7 @@ class SliceControllerTest {
             override suspend fun slice(job: SliceJob, onProgress: (Progress) -> Unit): JobResult =
                 throw IllegalStateException("Could not start the slicing engine")
             override fun cancel(jobId: Long) {}
-            override suspend fun profileValues(keys: List<String>): Map<String, String> =
+            override suspend fun profileValues(keys: List<String>, profilePath: String): Map<String, String> =
                 throw IllegalStateException("Could not start the slicing engine")
         }
         val c = SliceController(this, failing, File(tmp.root, "gcode"), StandardTestDispatcher(testScheduler))
@@ -230,7 +274,7 @@ class SliceControllerTest {
         // The profile read is still running when a second, failing import starts.
         val gate = CompletableDeferred<Unit>()
         val slow = object : SliceClient by client {
-            override suspend fun profileValues(keys: List<String>): Map<String, String> { gate.await(); return ENDER }
+            override suspend fun profileValues(keys: List<String>, profilePath: String): Map<String, String> { gate.await(); return ENDER }
         }
         val c2 = SliceController(this, slow, File(tmp.root, "gcode"), StandardTestDispatcher(testScheduler))
         c2.import { model("a.stl") }
@@ -326,5 +370,315 @@ class SliceControllerTest {
             "inner_wall_line_width" to "0.65", "wall_loops" to "3", "enable_support" to "1",
             "support_type" to "normal(auto)", "support_style" to "default", "support_on_build_plate_only" to "0",
         )
+    }
+
+    @Test
+    fun aNewProfileStartsTheQuickSettingsOverAndReadsItsValues() = runTest {
+        val c = controller()
+        c.loadProfile()
+        advanceUntilIdle()
+        c.changeSettings { it.copy(walls = 5) }
+        assertEquals(5, c.state.value.settings.walls)
+
+        profilePath = "/files/profiles/petg.ini"
+        c.profileChanged()
+        advanceUntilIdle()
+        assertEquals(QuickSettings(), c.state.value.settings)
+        assertEquals(listOf("", "/files/profiles/petg.ini"), client.profilePathsRead)
+        assertEquals("/files/profiles/petg.ini", (c.state.value.profile as ProfileState.Loaded).profilePath)
+    }
+
+    @Test
+    fun valuesFromAnOldProfileAreNotSentWithANewOne() = runTest {
+        val c = controller()
+        c.loadProfile()
+        advanceUntilIdle()
+        c.changeSettings { it.copy(walls = 5) }
+        c.import { model() }
+        advanceUntilIdle()
+        // The profile changed, but profileChanged() has not run yet.
+        profilePath = "/files/profiles/petg.ini"
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals(emptyMap<String, String>(), job.overrides)
+        assertEquals("/files/profiles/petg.ini", job.profilePath)
+        client.reply.complete(JobResult(job.id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun aProfileChangeDuringARead() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        client.values = { ENDER }
+        val c = controller()
+        val slow = object : SliceClient by client {
+            override suspend fun profileValues(keys: List<String>, profilePath: String): Map<String, String> {
+                client.profilePathsRead += profilePath
+                gate.await()
+                return ENDER
+            }
+        }
+        val c2 = SliceController(this, slow, File(tmp.root, "gcode2"), StandardTestDispatcher(testScheduler)) { profilePath }
+        c2.loadProfile()
+        advanceUntilIdle()
+        profilePath = "/files/profiles/new.ini"
+        c2.profileChanged() // the read in flight is for the old profile
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("", "/files/profiles/new.ini"), client.profilePathsRead)
+        assertEquals("/files/profiles/new.ini", (c2.state.value.profile as ProfileState.Loaded).profilePath)
+        assertTrue(c.state.value.profile is ProfileState.NotLoaded)
+    }
+
+    @Test
+    fun anImportedModelIsDescribedWithItsNotices() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        val st = c.state.value
+        assertEquals(listOf(0 to false), client.inspections)
+        assertEquals(2, st.inspection!!.info.plates.size)
+        assertFalse(st.inspecting)
+        assertEquals("1 modifier ignored", st.notices.single().text)
+    }
+
+    @Test
+    fun theChosenPlateAndCentringAreSliced() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.selectPlate(1)
+        c.setCenterOnBed(true)
+        advanceUntilIdle()
+        assertEquals(listOf(0 to false, 1 to false, 1 to true), client.inspections)
+        assertEquals(1, c.state.value.plate)
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals(1, job.plateIndex)
+        assertTrue(job.centerOnBed)
+        client.reply.complete(JobResult(job.id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun aPlateChoiceClearsTheOldResultAndIsIgnoredWhileSlicing() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.slice()
+        advanceUntilIdle()
+        c.selectPlate(1) // busy: ignored
+        c.setCenterOnBed(true)
+        assertEquals(0, c.state.value.plate)
+        assertFalse(c.state.value.centerOnBed)
+        val job = client.jobs.single()
+        File(job.gcodePath).writeText("G28\n")
+        client.reply.complete(JobResult(job.id, JobResult.Status.OK))
+        advanceUntilIdle()
+        assertTrue(c.state.value.phase is Phase.Sliced)
+        c.selectPlate(1)
+        assertEquals(Phase.Ready, c.state.value.phase)
+        c.selectPlate(7) // not a plate
+        assertEquals(1, c.state.value.plate)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun onlyTheNewestInspectionCounts() = runTest {
+        val first = CompletableDeferred<Unit>()
+        val c = controller()
+        val default = client.inspection
+        client.inspection = { plate, center ->
+            if (plate == 0 && !center) first.await()
+            default(plate, center)
+        }
+        c.import { model() }
+        advanceUntilIdle()
+        // The first answer is held back; a centring choice asks again.
+        assertTrue(c.state.value.inspecting)
+        c.setCenterOnBed(true)
+        advanceUntilIdle()
+        assertFalse(c.state.value.inspecting)
+        first.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(0 to false, 0 to true), client.inspections)
+        assertFalse(c.state.value.inspecting)
+        assertTrue(c.state.value.centerOnBed)
+    }
+
+    @Test
+    fun aFailedInspectionShowsItsErrorAndKeepsTheLastDescription() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        val described = c.state.value.inspection
+        client.inspection = { _, _ -> ModelInspection(false, "The slicing engine stopped unexpectedly. Please try again.") }
+        c.setCenterOnBed(true)
+        advanceUntilIdle()
+        // The last description stays on screen, without its stale fit factor.
+        assertEquals(described!!.copy(info = described.info.copy(fitScale = 0.0)), c.state.value.inspection)
+        val error = c.state.value.notices.single()
+        assertEquals(EngineMessage.Severity.ERROR, error.severity)
+        assertTrue(error.text.startsWith("The slicing engine stopped"))
+
+        // A later slice that works does not keep showing the old error.
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        File(job.gcodePath).writeText("G28\n")
+        client.reply.complete(JobResult(job.id, JobResult.Status.OK))
+        advanceUntilIdle()
+        assertTrue(c.state.value.notices.isEmpty())
+    }
+
+    @Test
+    fun aNewProfileDescribesTheModelAgain() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        profilePath = "/files/profiles/other.ini"
+        c.profileChanged()
+        advanceUntilIdle()
+        assertEquals(2, client.inspections.size)
+    }
+
+    @Test
+    fun aClientWithoutInspectionStillSlices() = runTest {
+        val plain = object : SliceClient by client {
+            override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement) =
+                ModelInspection(false, "Not supported")
+        }
+        val c = SliceController(this, plain, File(tmp.root, "gcode"), StandardTestDispatcher(testScheduler)) { "" }
+        c.import { model() }
+        advanceUntilIdle()
+        assertNull(c.state.value.inspection)
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals(0, job.plateIndex)
+        client.reply.complete(JobResult(job.id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun anInchModelIsFixedInOneTapAndSlicedScaled() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.scaleBy(25.4)
+        advanceUntilIdle()
+        assertEquals(25.4, c.state.value.scale, 0.0)
+        assertEquals(25.4, client.placements.last().scale, 0.0)
+        c.setLayFlat(true)
+        advanceUntilIdle()
+        assertTrue(client.placements.last().layFlat)
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals(25.4, job.scale, 0.0)
+        assertTrue(job.layFlat)
+        client.reply.complete(JobResult(job.id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun scaleToFitMultipliesTheCurrentScaleRoundedDownAndCentres() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.setScale(2.0)
+        advanceUntilIdle()
+        client.fitScale = 0.33337 // relative to the 200 % now shown
+        c.setScale(2.0) // unchanged: no new inspection
+        c.setLayFlat(true)
+        advanceUntilIdle()
+        c.scaleToFit()
+        advanceUntilIdle()
+        assertEquals(0.666, c.state.value.scale, 1e-12)
+        assertTrue(c.state.value.centerOnBed)
+    }
+
+    @Test
+    fun scalesThatCannotWorkAreIgnored() = runTest {
+        val c = controller()
+        c.setScale(2.0) // no model yet
+        assertEquals(1.0, c.state.value.scale, 0.0)
+        c.import { model() }
+        advanceUntilIdle()
+        for (bad in listOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY, 2000.0)) c.setScale(bad)
+        assertEquals(1.0, c.state.value.scale, 0.0)
+        client.fitScale = 0.0 // the engine could not tell
+        c.setLayFlat(true)
+        advanceUntilIdle()
+        c.scaleToFit()
+        assertEquals(1.0, c.state.value.scale, 0.0)
+        // Repeated taps do not pile up float noise.
+        c.scaleBy(0.1)
+        c.scaleBy(10.0)
+        assertEquals(1.0, c.state.value.scale, 0.0)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun aFailedInspectionDisablesScaleToFit() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        val default = client.inspection
+        client.inspection = { _, _ -> ModelInspection(false, "engine stopped") }
+        c.scaleBy(25.4)
+        advanceUntilIdle()
+        assertEquals(0.0, c.state.value.inspection!!.info.fitScale, 0.0)
+        c.scaleToFit() // the old factor was for 100 %, not 2540 %
+        assertEquals(25.4, c.state.value.scale, 0.0)
+        client.inspection = default
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun advancedChangesGoIntoTheJobAndCanBeTakenBack() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.setAdvanced("sparse_infill_density", "40%", "15%")
+        c.setAdvanced("ironing_type", "top", "no ironing")
+        c.setAdvanced("wall_loops", "9", "3") // a quick setting's key: refused
+        c.setAdvanced("ironing_type", "no ironing", "no ironing") // back to the profile's value
+        assertEquals(mapOf("sparse_infill_density" to "40%"), c.state.value.advanced)
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals("40%", job.overrides["sparse_infill_density"])
+        assertFalse("wall_loops" in job.overrides)
+        File(job.gcodePath).writeText("G28\n")
+        client.reply.complete(JobResult(job.id, JobResult.Status.OK, stats = SliceStats(83 * 60.0, 1.0, 1.0, 5, 0.1, "PLA", 0.2)))
+        advanceUntilIdle()
+        // The finished G-code is named like the desktop's: model, filament, layers, time.
+        val sliced = c.state.value.phase as Phase.Sliced
+        assertEquals("Cube 20_PLA_0.2mm_1h23m.gcode", sliced.gcodeName)
+        assertEquals("G28\n", sliced.gcode.readText())
+        // A change clears the old result; a new profile clears the changes.
+        c.setAdvanced("sparse_infill_density", null)
+        assertEquals(Phase.Ready, c.state.value.phase)
+        c.setAdvanced("sparse_infill_density", "30%")
+        profilePath = "/other.ini"
+        c.profileChanged()
+        assertTrue(c.state.value.advanced.isEmpty())
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun advancedChangesSurviveANewModel() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.setAdvanced("sparse_infill_density", "40%")
+        c.import { model("other.stl") }
+        advanceUntilIdle()
+        assertEquals(mapOf("sparse_infill_density" to "40%"), c.state.value.advanced)
+        c.resetAdvanced()
+        assertTrue(c.state.value.advanced.isEmpty())
     }
 }

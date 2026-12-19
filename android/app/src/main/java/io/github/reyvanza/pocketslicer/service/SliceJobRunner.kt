@@ -1,26 +1,31 @@
 package io.github.reyvanza.pocketslicer.service
 
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.Progress
+import io.github.reyvanza.pocketslicer.engine.SettingDef
 import io.github.reyvanza.pocketslicer.engine.SlicingEngine
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Runs slice jobs on one engine, in the engine process. [run] is called from a
- * single worker thread; [cancel] from any thread, also before its job's [run]
- * has begun.
+ * Runs slice jobs and profile imports on one engine, in the engine process.
+ * [run] and [importProfile] are called from a single worker thread; [cancel]
+ * from any thread, also before its job's [run] has begun.
  *
- * The engine is created and the built-in profile loaded on the first job, then
- * kept for later jobs, so a slice after the first one starts at once.
+ * The engine is created on the first request and kept, and so is the last
+ * profile loaded: a job with the same, unchanged profile file starts at once.
  */
 class SliceJobRunner(
     private val createEngine: () -> SlicingEngine,
-    private val profilePath: () -> String,
+    /** The built-in profile, used by jobs whose profilePath is empty. */
+    private val builtInProfilePath: () -> String,
     private val pollIntervalMs: Long = 200,
 ) : AutoCloseable {
 
     private var engine: SlicingEngine? = null
+    /** The profile the engine holds: path, modification time and size, or null. */
+    private var loadedProfile: String? = null
     /** Id of the job to cancel. Ids are unique, so an old request never stops a new job. */
     private val canceledJobId = AtomicLong(NO_JOB)
 
@@ -38,20 +43,26 @@ class SliceJobRunner(
         File(job.gcodePath).apply { delete(); parentFile?.mkdirs() }
 
         val e = try {
-            engine ?: createWithProfile().also { engine = it }
+            engine()
         } catch (t: Exception) {
             return failed("Could not start the slicing engine: ${t.message}")
+        }
+        val profile = loadProfile(e, job.profilePath)
+        if (profile != null && !profile.ok) {
+            return failed("Could not read the profile: ${profile.error.ifEmpty { "unknown error" }}")
         }
         if (cancelRequested()) return canceled()
 
         val load = e.loadModel(job.modelPath)
         if (!load.ok) return failed(load.error.ifEmpty { "Could not read the model" }, load.notices)
-
         // Every job states all its changes; the last job's never carry over.
+        // Before the model tools: a setting change re-centres an STL on the bed.
         val options = e.setOptions(job.overrides)
         if (!options.ok) {
             return failed("Setting not accepted: ${options.error.ifEmpty { options.optionKey }}", load.notices)
         }
+        val place = e.placeModel(job.placement)
+        if (!place.ok) return failed(place.error.ifEmpty { "Could not place the model" }, load.notices)
 
         val problems = e.validate()
         val errors = problems.filter { it.severity == EngineMessage.Severity.ERROR }
@@ -77,12 +88,43 @@ class SliceJobRunner(
 
     /**
      * The profile's own values of [keys], without any job's changes, for the
-     * settings screen. Same thread as [run], never during a job.
+     * settings screen, from the profile in [profilePath] ("" = built-in).
+     * Same thread as [run], never during a job.
      */
-    fun profileValues(keys: List<String>): Map<String, String> {
-        val e = engine ?: createWithProfile().also { engine = it }
+    fun profileValues(keys: List<String>, profilePath: String = ""): Map<String, String> {
+        val e = engine()
+        val loaded = loadProfile(e, profilePath)
+        if (loaded != null && !loaded.ok) throw IllegalStateException("Could not read the profile: ${loaded.error}")
         return e.getProfileOptions(keys)
     }
+
+    /**
+     * Loads [InspectRequest.modelPath] with its profile and describes it: plates,
+     * the chosen plate's objects and their fit, and the load's notices. Same
+     * thread as [run], never during a job. Every job loads its model afresh, so
+     * this leaves nothing behind that a job could pick up.
+     */
+    fun inspect(request: InspectRequest): ModelInspection {
+        val e = try {
+            engine()
+        } catch (t: Exception) {
+            return ModelInspection(false, "Could not start the slicing engine: ${t.message}")
+        }
+        val profile = loadProfile(e, request.profilePath)
+        if (profile != null && !profile.ok) {
+            return ModelInspection(false, "Could not read the profile: ${profile.error.ifEmpty { "unknown error" }}")
+        }
+        val load = e.loadModel(request.modelPath)
+        if (!load.ok) return ModelInspection(false, load.error.ifEmpty { "Could not read the model" }, load.notices)
+        // A plate the model does not have (a stale choice) shows the first one.
+        val plate = if (request.plateIndex in e.modelInfo().plates.indices) request.plateIndex else 0
+        val place = e.placeModel(request.placement.copy(plate = plate))
+        if (!place.ok) return ModelInspection(false, place.error.ifEmpty { "Could not place the model" }, load.notices)
+        return ModelInspection(true, "", load.notices, load.hasEmbeddedProfile, e.modelInfo())
+    }
+
+    /** The advanced list's settings. Same thread as [run]. */
+    fun settingDefs(): List<SettingDef> = engine().settingDefs()
 
     /** Stops job [jobId] as soon as the engine allows: at once if it is slicing, or before it starts. */
     fun cancel(jobId: Long) {
@@ -100,19 +142,43 @@ class SliceJobRunner(
         const val NO_JOB = Long.MIN_VALUE
     }
 
-    private fun createWithProfile(): SlicingEngine {
-        val e = createEngine()
-        val profile = try {
-            e.loadProfile(profilePath())
+    /**
+     * Reads a profile from an OrcaSlicer project 3MF or G-code ([source]; "" for
+     * the built-in one) and stores it at [target] as an .ini that jobs can name.
+     * Nothing is left at [target] unless the result is ok.
+     */
+    fun importProfile(source: String, target: String): ProfileOutcome {
+        val e = try {
+            engine()
         } catch (t: Exception) {
-            e.close()
-            throw t
+            return ProfileOutcome(false, "Could not start the slicing engine: ${t.message}")
         }
-        if (!profile.ok) {
-            e.close()
-            throw IllegalStateException("the built-in profile did not load: ${profile.error}")
+        val outcome = loadProfile(e, source, force = true) ?: error("unreachable: a forced load always reports")
+        if (!outcome.ok) return outcome
+        File(target).parentFile?.mkdirs()
+        val saved = e.saveProfile(target)
+        if (!saved.ok) {
+            File(target).delete()
+            return outcome.copy(ok = false, error = "Could not store the profile: ${saved.error}")
         }
-        return e
+        return outcome
+    }
+
+    private fun engine(): SlicingEngine = engine ?: createEngine().also { engine = it }
+
+    /**
+     * Loads [path] ("" = built-in) unless the engine already holds that file
+     * unchanged. Returns null when nothing had to be loaded.
+     */
+    private fun loadProfile(e: SlicingEngine, path: String, force: Boolean = false): ProfileOutcome? {
+        val resolved = path.ifEmpty { builtInProfilePath() }
+        val f = File(resolved)
+        val key = "$resolved|${f.lastModified()}|${f.length()}"
+        if (!force && key == loadedProfile) return null
+        loadedProfile = null
+        val outcome = e.loadProfile(resolved)
+        if (outcome.ok) loadedProfile = key
+        return outcome
     }
 
     /**

@@ -190,15 +190,29 @@ std::string to_json(const LoadResult &r)
            ",\"hasEmbeddedProfile\":" + bool_json(r.has_embedded_profile) + ",\"notices\":" + to_json(r.notices) + "}";
 }
 
+std::string to_json(const std::vector<std::string> &strings)
+{
+    std::string out = "[";
+    for (size_t i = 0; i < strings.size(); ++i) {
+        if (i) out += ',';
+        out += json_string(strings[i]);
+    }
+    return out + "]";
+}
+
+std::string to_json(const ProfileInfo &i)
+{
+    return "{\"printerName\":" + json_string(i.printer_name) + ",\"filamentName\":" + json_string(i.filament_name) +
+           ",\"processName\":" + json_string(i.process_name) + ",\"source\":" + json_string(i.source) +
+           ",\"printerKeys\":" + std::to_string(i.printer_keys) + ",\"filamentKeys\":" + std::to_string(i.filament_keys) +
+           ",\"processKeys\":" + std::to_string(i.process_keys) + "}";
+}
+
 std::string to_json(const ProfileResult &r)
 {
-    std::string keys = "[";
-    for (size_t i = 0; i < r.substituted_keys.size(); ++i) {
-        if (i) keys += ',';
-        keys += json_string(r.substituted_keys[i]);
-    }
-    keys += "]";
-    return "{\"ok\":" + bool_json(r.ok) + ",\"error\":" + json_string(r.error) + ",\"substitutedKeys\":" + keys + "}";
+    return "{\"ok\":" + bool_json(r.ok) + ",\"error\":" + json_string(r.error) +
+           ",\"substitutedKeys\":" + to_json(r.substituted_keys) + ",\"unknownKeys\":" + to_json(r.unknown_keys) +
+           ",\"info\":" + to_json(r.info) + ",\"problems\":" + to_json(r.problems) + "}";
 }
 
 std::string to_json(const SliceResult &r)
@@ -206,7 +220,27 @@ std::string to_json(const SliceResult &r)
     return "{\"ok\":" + bool_json(r.ok) + ",\"canceled\":" + bool_json(r.canceled) +
            ",\"error\":" + json_string(r.error) + ",\"warnings\":" + to_json(r.warnings) +
            ",\"printTimeS\":" + json_number(r.print_time_s) + ",\"filamentMm\":" + json_number(r.filament_mm) +
-           ",\"filamentG\":" + json_number(r.filament_g) + ",\"layerCount\":" + std::to_string(r.layer_count) + "}";
+           ",\"filamentG\":" + json_number(r.filament_g) + ",\"layerCount\":" + std::to_string(r.layer_count) +
+           ",\"cost\":" + json_number(r.cost) + ",\"filamentType\":" + json_string(r.filament_type) +
+           ",\"layerHeight\":" + json_number(r.layer_height) + "}";
+}
+
+std::string to_json(const std::vector<SettingDef> &defs)
+{
+    std::string out = "{\"ok\":true,\"settings\":[";
+    for (size_t i = 0; i < defs.size(); ++i) {
+        const SettingDef &d = defs[i];
+        if (i) out += ',';
+        out += "{\"key\":" + json_string(d.key) + ",\"label\":" + json_string(d.label) + ",\"category\":" +
+               json_string(d.category) + ",\"tooltip\":" + json_string(d.tooltip) + ",\"type\":" + json_string(d.type) +
+               ",\"unit\":" + json_string(d.unit) + ",\"part\":" + json_string(d.part) + ",\"mode\":" + json_string(d.mode) +
+               ",\"enumValues\":" + to_json(d.enum_values) + ",\"enumLabels\":" + to_json(d.enum_labels);
+        // Unbounded ends are left out rather than written as huge numbers.
+        if (d.min > -1e299) out += ",\"min\":" + json_number(d.min);
+        if (d.max < 1e299) out += ",\"max\":" + json_number(d.max);
+        out += '}';
+    }
+    return out + "]}";
 }
 
 OptionList parse_options(const std::string &text)
@@ -262,6 +296,52 @@ std::string get_profile_options(const Engine &engine, const std::string &keys)
     return "{\"ok\":true,\"values\":{" + values + "}}";
 }
 
+std::string model_info(const Engine &engine)
+{
+    std::string plates;
+    for (const Plate &p : engine.plates()) {
+        if (!plates.empty())
+            plates += ',';
+        plates += "{\"index\":" + std::to_string(p.index) + ",\"name\":" + json_string(p.name) +
+                  ",\"objectCount\":" + std::to_string(p.object_count) + "}";
+    }
+    // Sizes to the micrometre: float noise would only clutter the text.
+    auto mm = [](double v) { return json_number(std::round(v * 1000.) / 1000.); };
+    std::string objects;
+    for (const ObjectInfo &o : engine.objects()) {
+        if (!objects.empty())
+            objects += ',';
+        objects += "{\"name\":" + json_string(o.name) + ",\"sizeX\":" + mm(o.size_x) +
+                   ",\"sizeY\":" + mm(o.size_y) + ",\"sizeZ\":" + mm(o.size_z) +
+                   ",\"instances\":" + std::to_string(o.instances) + ",\"parts\":" + std::to_string(o.parts) +
+                   ",\"negativeVolumes\":" + std::to_string(o.negative_volumes) +
+                   ",\"triangles\":" + std::to_string(o.triangles) + ",\"fits\":" + bool_json(o.fits) + "}";
+    }
+    return "{\"ok\":true,\"selected\":" + std::to_string(engine.selected_plate()) + ",\"plates\":[" + plates +
+           "],\"objects\":[" + objects + "],\"fitScale\":" + json_number(engine.fit_scale()) + "}";
+}
+
+std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, bool center)
+{
+    auto result = [](const std::string &error) {
+        return "{\"ok\":" + bool_json(error.empty()) + ",\"error\":" + json_string(error) + "}";
+    };
+    if (!engine.has_model())
+        return result("No model loaded");
+    if (!engine.select_plate(plate))
+        return result("The model has no plate " + std::to_string(plate + 1));
+    // An empty plate has nothing to turn, scale or centre; slicing it reports that.
+    if (engine.objects().empty())
+        return result("");
+    if (lay_flat)
+        engine.lay_flat();
+    if (scale != 1. && !engine.scale(scale))
+        return result("Cannot scale by " + json_number(scale * 100.) + "%");
+    if (center && !engine.center_on_bed())
+        return result("Could not centre the model on the bed");
+    return result("");
+}
+
 void ProgressBox::reset()
 {
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -294,6 +374,8 @@ std::string guarded(const std::function<std::string()> &call)
     std::string error;
     try {
         return call();
+    } catch (const std::bad_alloc &) {
+        error = OUT_OF_MEMORY_ERROR;
     } catch (const std::exception &e) {
         error = std::string("Engine error: ") + e.what();
     } catch (...) {

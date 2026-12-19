@@ -8,8 +8,107 @@
     <string name="save_gcode">Save G-code</string>
     <string name="share_gcode">Share G-code</string>
     <string name="no_model">Open an STL or 3MF file to start.</string>
-    <string name="profile_label">Profile: Ender 3 Pro, PLA 0.20 mm, 0.6 mm nozzle (built in)</string>
+    <string name="profile_label">Profile: %1$s</string>
+    <string name="change">Change</string>
+    <string name="back">Back</string>
+    <string name="ok">OK</string>
+    <string name="rename">Rename</string>
+    <string name="duplicate">Duplicate</string>
+    <string name="delete">Delete</string>
+    <string name="profiles_title">Profiles</string>
+    <string name="profiles_import">Import from OrcaSlicer</string>
+    <string name="profiles_import_hint">Import your OrcaSlicer desktop settings from a project (.3mf) saved by OrcaSlicer, or from G-code it sliced.</string>
+    <plurals name="profiles_skipped">
+        <item quantity="one">%1$d setting skipped (not in this engine version)</item>
+        <item quantity="other">%1$d settings skipped (not in this engine version)</item>
+    </plurals>
+    <plurals name="profiles_problems">
+        <item quantity="one">%1$d problem found by OrcaSlicer\'s checks</item>
+        <item quantity="other">%1$d problems found by OrcaSlicer\'s checks</item>
+    </plurals>
+    <string name="profiles_details">Details</string>
+    <string name="profiles_delete_title">Delete this profile?</string>
+    <plurals name="profiles_printer">
+        <item quantity="one">Printer: %1$s (%2$d setting)</item>
+        <item quantity="other">Printer: %1$s (%2$d settings)</item>
+    </plurals>
+    <plurals name="profiles_filament">
+        <item quantity="one">Filament: %1$s (%2$d setting)</item>
+        <item quantity="other">Filament: %1$s (%2$d settings)</item>
+    </plurals>
+    <plurals name="profiles_process">
+        <item quantity="one">Process: %1$s (%2$d setting)</item>
+        <item quantity="other">Process: %1$s (%2$d settings)</item>
+    </plurals>
+    <string name="profiles_from">Imported from %1$s, made by %2$s</string>
+    <string name="profiles_skipped_long">Skipped, because this engine version (OrcaSlicer 2.5.3) does not have them:</string>
+    <string name="profiles_problems_long">OrcaSlicer\'s checks found problems. Slicing fails until they are fixed:</string>
+    <string name="plates_title">Plate</string>
+    <string name="plate_name">Plate %1$d</string>
+    <string name="center_on_bed">Centre on bed</string>
+    <string name="object_fits">fits</string>
+    <string name="object_too_big">does not fit the bed</string>
+    <string name="use_project_settings">Use this project\'s settings</string>
+    <string name="lay_flat">Lay flat</string>
+    <string name="scale">Scale</string>
+    <string name="scale_inches">Inches → mm</string>
+    <string name="scale_cm">cm → mm</string>
+    <string name="scale_tenth">× 0.1</string>
+    <string name="scale_to_fit">Scale to fit</string>
+    <string name="scale_reset">100 %</string>
+    <string name="hint_too_big">Too big for the bed: tap Scale to fit.</string>
+    <string name="hint_tiny">Very small: if it was drawn in inches or centimetres, tap Inches → mm or cm → mm.</string>
+    <string name="inspecting">Reading the model…</string>
+    <plurals name="plate_objects">
+        <item quantity="one">%1$d object</item>
+        <item quantity="other">%1$d objects</item>
+    </plurals>
+    <plurals name="object_parts">
+        <item quantity="one">%1$d part</item>
+        <item quantity="other">%1$d parts</item>
+    </plurals>
+    <plurals name="object_negative">
+        <item quantity="one">%1$d cut-out</item>
+        <item quantity="other">%1$d cut-outs</item>
+    </plurals>
+    <plurals name="object_copies">
+        <item quantity="one">%1$d copy</item>
+        <item quantity="other">%1$d copies</item>
+    </plurals>
+    <string name="advanced_title">All settings</string>
+    <string name="advanced_open">All settings</string>
+    <string name="advanced_search">Search settings</string>
+    <string name="advanced_show_all">Show advanced and expert settings</string>
+    <string name="advanced_reset">Back to imported value</string>
+    <string name="advanced_reset_all">Reset all</string>
+    <plurals name="advanced_changed_count">
+        <item quantity="one">%1$d setting changed</item>
+        <item quantity="other">%1$d settings changed</item>
+    </plurals>
+    <string name="retry">Try again</string>
+    <string name="result_cost">Filament cost: %1$s</string>
     <string name="notification_channel">Slicing</string>
     <string name="notification_title">Slicing %1$s</string>
     <string name="notification_preparing">Preparing</string>
+    <string name="error_foreground_refused">Android did not let the slice run right now. Nothing was saved; please try again.</string>
+    <string name="large_model">Large model: %1$s triangles. Slicing may run out of memory on this phone. If it does, close other apps, or simplify the model on the computer.</string>
+    <string name="about">About</string>
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s (build %2$s)</string>
+    <string name="about_credit">Powered by the OrcaSlicer engine %1$s</string>
+    <string name="about_not_endorsed">PocketSlicer is not made or endorsed by the OrcaSlicer project.</string>
+    <string name="about_licence_title">Free software</string>
+    <string name="about_licence">PocketSlicer is free software under the GNU Affero General Public License, version 3. You can get its source code, change it and share it under the same licence.</string>
+    <string name="about_source">Source code</string>
+    <string name="about_show_licence">Licence (AGPL-3.0)</string>
+    <string name="about_show_notices">Third-party software</string>
+    <string name="crash_reports_keep">Keep crash reports on this phone</string>
+    <string name="crash_reports_explained">Off by default. Reports stay on this phone and are never sent automatically; you can share them yourself, for example to report a bug. Turning this off deletes them.</string>
+    <plurals name="crash_reports_count">
+        <item quantity="one">%1$d crash report</item>
+        <item quantity="other">%1$d crash reports</item>
+    </plurals>
+    <string name="crash_reports_share">Share</string>
+    <string name="crash_reports_delete">Delete</string>
+    <string name="crash_reports_subject">PocketSlicer crash reports</string>
 </resources>

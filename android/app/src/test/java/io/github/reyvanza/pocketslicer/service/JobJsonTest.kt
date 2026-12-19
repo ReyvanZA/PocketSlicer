@@ -1,6 +1,13 @@
 package io.github.reyvanza.pocketslicer.service
 
+import io.github.reyvanza.pocketslicer.engine.EngineJson
+import io.github.reyvanza.pocketslicer.engine.SettingDef
+import io.github.reyvanza.pocketslicer.engine.PlateInfo
+import io.github.reyvanza.pocketslicer.engine.ObjectSummary
+import io.github.reyvanza.pocketslicer.engine.ModelInfo
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.engine.ProfileInfo
+import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -11,6 +18,30 @@ class JobJsonTest {
     fun jobRoundTrip() {
         val job = SliceJob(42L, "/data/cache/import/model.stl", "/data/cache/gcode/cube \"1\".gcode", "cube \"1\".stl")
         assertEquals(job, JobJson.decodeJob(JobJson.encode(job)))
+        val withProfile = job.copy(profilePath = "/data/files/profiles/abc.ini")
+        assertEquals(withProfile, JobJson.decodeJob(JobJson.encode(withProfile)))
+    }
+
+    @Test
+    fun jobFromAnOlderAppUsesTheBuiltInProfile() {
+        val json = """{"id":1,"modelPath":"/m.stl","gcodePath":"/o.gcode","displayName":"m.stl"}"""
+        assertEquals("", JobJson.decodeJob(json).profilePath)
+    }
+
+    @Test
+    fun profileRequestAndResultRoundTrip() {
+        val request = ProfileRequest(3L, "/cache/profile-import/source.3mf", "/files/profiles/x.ini")
+        assertEquals(request, JobJson.decodeProfileRequest(JobJson.encode(request)))
+
+        val outcome = ProfileOutcome(
+            ok = true,
+            error = "",
+            substitutedKeys = listOf("a"),
+            unknownKeys = listOf("future \"key\""),
+            info = ProfileInfo("Ender", "PLA", "0.2mm", "OrcaSlicer 2.5.3", 10, 20, 30),
+            problems = listOf(EngineMessage(EngineMessage.Severity.ERROR, "bad", "nozzle_diameter")),
+        )
+        assertEquals(3L to outcome, JobJson.decodeProfileResult(JobJson.encodeProfileResult(3L, outcome)))
     }
 
     @Test
@@ -55,5 +86,49 @@ class JobJsonTest {
             val r = JobResult(3L, s, "error text")
             assertEquals(r, JobJson.decodeResult(JobJson.encode(r)))
         }
+    }
+
+    @Test
+    fun plateAndPlacementSurviveTheTrip() {
+        val job = SliceJob(3, "/m.3mf", "/o.gcode", "m.3mf", plateIndex = 2, centerOnBed = true, layFlat = true, scale = 25.4)
+        assertEquals(job, JobJson.decodeJob(JobJson.encode(job)))
+        // A job from before plates existed slices the first plate where it is.
+        val old = JobJson.decodeJob("""{"id":1,"modelPath":"/m","gcodePath":"/g","displayName":"m"}""")
+        assertEquals(0, old.plateIndex)
+        assertEquals(false, old.centerOnBed)
+        assertEquals(false, old.layFlat)
+        assertEquals(1.0, old.scale, 0.0)
+    }
+
+    @Test
+    fun inspectRequestsAndResultsSurviveTheTrip() {
+        val request = InspectRequest(9, "/m.3mf", "/p.ini", 1, true, true, 0.713)
+        assertEquals(request, JobJson.decodeInspectRequest(JobJson.encode(request)))
+
+        val inspection = ModelInspection(
+            ok = true,
+            notices = listOf(EngineMessage(EngineMessage.Severity.WARNING, "1 modifier ignored")),
+            hasEmbeddedProfile = true,
+            info = ModelInfo(
+                plates = listOf(PlateInfo(0, "Cubes", 2), PlateInfo(1, "Cylinder \u00e9", 1)),
+                selected = 1,
+                objects = listOf(ObjectSummary("cylinder", 30.0, 30.0, 30.5, 2, 3, 1, false, triangles = 256)),
+                fitScale = 2.5,
+            ),
+        )
+        assertEquals(9L to inspection, JobJson.decodeInspection(JobJson.encodeInspection(9, inspection)))
+        val failed = ModelInspection(false, "The slicing engine stopped")
+        assertEquals(4L to failed, JobJson.decodeInspection(JobJson.encodeInspection(4, failed)))
+    }
+
+    @Test
+    fun newStatsAndSettingDefsSurviveTheTrip() {
+        val r = JobResult(1L, JobResult.Status.OK, stats = SliceStats(60.0, 1.0, 2.0, 3, 0.25, "PLA", 0.2))
+        assertEquals(r, JobJson.decodeResult(JobJson.encode(r)))
+        val defs = listOf(
+            SettingDef("wall_loops", "Wall loops", "Strength", "help", "int", "", "process", "simple", min = 0.0),
+            SettingDef("support_type", "Type", "Support", "", "enum", enumValues = listOf("a"), enumLabels = listOf("A")),
+        )
+        assertEquals(defs, EngineJson.settingDefs(JobJson.encodeSettingDefs(defs)))
     }
 }

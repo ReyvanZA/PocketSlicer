@@ -12,15 +12,25 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
 
     override fun loadProfile(path: String) = EngineJson.profileOutcome(nativeLoadProfile(live(), path))
 
+    override fun saveProfile(path: String) = EngineJson.saveOutcome(nativeSaveProfile(live(), path))
+
     override fun loadModel(path: String) = EngineJson.loadOutcome(nativeLoadModel(live(), path))
 
     override fun validate() = EngineJson.validation(nativeValidate(live()))
+
+    override fun modelInfo() = EngineJson.modelInfo(nativeModelInfo(live()))
+
+    override fun placeModel(placement: Placement) = EngineJson.placeOutcome(
+        nativePlaceModel(live(), placement.plate, placement.layFlat, placement.scale, placement.centerOnBed),
+    )
 
     override fun setOptions(overrides: Map<String, String>) =
         EngineJson.optionsOutcome(nativeSetOptions(live(), EngineJson.encodeOptions(overrides)))
 
     override fun getProfileOptions(keys: List<String>) =
         EngineJson.optionValues(nativeGetProfileOptions(live(), EngineJson.encodeKeys(keys)))
+
+    override fun settingDefs() = EngineJson.settingDefs(nativeSettingDefs())
 
     override fun slice(gcodePath: String) = EngineJson.sliceOutcome(nativeSlice(live(), gcodePath))
 
@@ -74,7 +84,11 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
         @JvmStatic external fun nativeCreate(): Long
         @JvmStatic external fun nativeDestroy(handle: Long)
         @JvmStatic external fun nativeLoadProfile(handle: Long, path: String): String
+        @JvmStatic external fun nativeSaveProfile(handle: Long, path: String): String
         @JvmStatic external fun nativeLoadModel(handle: Long, path: String): String
+        @JvmStatic external fun nativeSettingDefs(): String
+        @JvmStatic external fun nativeModelInfo(handle: Long): String
+        @JvmStatic external fun nativePlaceModel(handle: Long, plate: Int, layFlat: Boolean, scale: Double, center: Boolean): String
         @JvmStatic external fun nativeSetOptions(handle: Long, options: String): String
         @JvmStatic external fun nativeGetProfileOptions(handle: Long, keys: String): String
         @JvmStatic external fun nativeValidate(handle: Long): String

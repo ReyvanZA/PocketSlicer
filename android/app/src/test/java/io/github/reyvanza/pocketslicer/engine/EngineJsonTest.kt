@@ -67,6 +67,27 @@ class EngineJsonTest {
     }
 
     @Test
+    fun profileInfoUnknownKeysAndProblems() {
+        val r = EngineJson.profileOutcome(
+            """{"ok":true,"error":"","substitutedKeys":[],"unknownKeys":["future_key"],
+            "info":{"printerName":"Ender-3 Pro 0.6 nozzle","filamentName":"PLA","processName":"PLA 0.20mm 0.6",
+            "source":"OrcaSlicer 2.5.3","printerKeys":120,"filamentKeys":90,"processKeys":300},
+            "problems":[{"severity":"error","text":"too thin","optionKey":"wall_loops"}]}""",
+        )
+        assertEquals(listOf("future_key"), r.unknownKeys)
+        assertEquals(ProfileInfo("Ender-3 Pro 0.6 nozzle", "PLA", "PLA 0.20mm 0.6", "OrcaSlicer 2.5.3", 120, 90, 300), r.info)
+        assertEquals(listOf(EngineMessage(EngineMessage.Severity.ERROR, "too thin", "wall_loops")), r.problems)
+        // A failure built from an exception has none of them.
+        assertEquals(ProfileInfo(), EngineJson.profileOutcome("""{"ok":false,"error":"x"}""").info)
+    }
+
+    @Test
+    fun saveOutcome() {
+        assertEquals(SaveOutcome(true, ""), EngineJson.saveOutcome("""{"ok":true,"error":""}"""))
+        assertEquals(SaveOutcome(false, "No profile loaded"), EngineJson.saveOutcome("""{"ok":false,"error":"No profile loaded"}"""))
+    }
+
+    @Test
     fun optionsOutcome() {
         assertTrue(EngineJson.optionsOutcome("""{"ok":true,"error":"","optionKey":""}""").ok)
         val bad = EngineJson.optionsOutcome("""{"ok":false,"error":"Invalid value for support_type: x","optionKey":"support_type"}""")
@@ -97,5 +118,62 @@ class EngineJsonTest {
         assertThrows(IllegalArgumentException::class.java) { EngineJson.encodeOptions(mapOf("" to "1")) }
         assertThrows(IllegalArgumentException::class.java) { EngineJson.encodeOptions(mapOf("a" to "1\n2")) }
         assertThrows(IllegalArgumentException::class.java) { EngineJson.encodeKeys(listOf("a\nb")) }
+    }
+
+    @Test
+    fun modelInfoReadsPlatesAndObjects() {
+        val json = """{"ok":true,"selected":1,"plates":[{"index":0,"name":"Cubes","objectCount":2},""" +
+            """{"index":1,"name":"","objectCount":1}],"objects":[{"name":"cylinder","sizeX":30,"sizeY":30.25,""" +
+            """"sizeZ":null,"instances":2,"parts":1,"negativeVolumes":1,"triangles":1234,"fits":true}],"fitScale":0.75}"""
+        val info = EngineJson.modelInfo(json)
+        assertEquals(listOf(PlateInfo(0, "Cubes", 2), PlateInfo(1, "", 1)), info.plates)
+        assertEquals(1, info.selected)
+        assertEquals(0.75, info.fitScale, 0.0)
+        assertEquals(0.0, EngineJson.modelInfo("""{"ok":true,"fitScale":null}""").fitScale, 0.0)
+        val o = info.objects.single()
+        assertEquals("cylinder", o.name)
+        assertEquals(30.25, o.sizeY, 0.0)
+        assertTrue(o.sizeZ.isNaN())
+        assertEquals(2, o.instances)
+        assertEquals(1, o.negativeVolumes)
+        assertEquals(1234L, o.triangles)
+        assertTrue(o.fits)
+    }
+
+    @Test
+    fun aFailedModelInfoThrows() {
+        val e = assertThrows(IllegalStateException::class.java) { EngineJson.modelInfo("""{"ok":false,"error":"boom"}""") }
+        assertEquals("boom", e.message)
+    }
+
+    @Test
+    fun placeAndLoadOutcomes() {
+        assertEquals(PlaceOutcome(false, "The model has no plate 3"), EngineJson.placeOutcome("""{"ok":false,"error":"The model has no plate 3"}"""))
+        assertEquals(PlaceOutcome(true, ""), EngineJson.placeOutcome("""{"ok":true,"error":""}"""))
+        assertTrue(EngineJson.loadOutcome("""{"ok":true,"error":"","hasEmbeddedProfile":true,"notices":[]}""").hasEmbeddedProfile)
+        assertFalse(EngineJson.loadOutcome("""{"ok":false,"error":"x"}""").hasEmbeddedProfile)
+    }
+
+    @Test
+    fun settingDefsAndTheNewResultFields() {
+        val json = """{"ok":true,"settings":[{"key":"wall_loops","label":"Wall loops","category":"Strength","tooltip":"t",""" +
+            """"type":"int","unit":"","part":"process","mode":"simple","enumValues":[],"enumLabels":[],"min":0},""" +
+            """{"key":"support_type","label":"Type","category":"Support","type":"enum","enumValues":["normal(auto)"],""" +
+            """"enumLabels":["Normal (auto)"]}]}"""
+        val defs = EngineJson.settingDefs(json)
+        assertEquals(2, defs.size)
+        assertEquals(0.0, defs[0].min!!, 0.0)
+        assertNull(defs[0].max)
+        assertEquals(listOf("Normal (auto)"), defs[1].enumLabels)
+        assertEquals("process", defs[1].part)
+        assertThrows(IllegalStateException::class.java) { EngineJson.settingDefs("""{"ok":false,"error":"x"}""") }
+
+        val s = EngineJson.sliceOutcome(
+            """{"ok":true,"printTimeS":60,"filamentMm":1,"filamentG":2,"layerCount":3,"cost":0.5,"filamentType":"PETG","layerHeight":0.28}""",
+        ).stats!!
+        assertEquals(0.5, s.cost, 0.0)
+        assertEquals("PETG", s.filamentType)
+        assertEquals(0.28, s.layerHeight, 0.0)
+        assertTrue(EngineJson.sliceOutcome("""{"ok":true}""").stats!!.cost.isNaN())
     }
 }

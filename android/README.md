@@ -1,9 +1,9 @@
 # PocketSlicer Android app
 
-Kotlin and Jetpack Compose. Phase 3 is the end-to-end skeleton: open an STL or 3MF, slice it with
-the one built-in profile (Rey's Ender 3 Pro desktop project, `test-corpus/orca/ender3pro_profile.3mf`),
-save or share the G-code. Quick settings (from Phase 7) change the layer height, the number of walls
-and the supports on top of the profile.
+Kotlin and Jetpack Compose. Open an STL or 3MF, slice it with a profile, save or share the G-code.
+The built-in profile is Rey's Ender 3 Pro desktop project (`test-corpus/orca/ender3pro_profile.3mf`);
+more are imported from OrcaSlicer desktop files (Phase 4). Quick settings (from Phase 7) change the
+layer height, the number of walls and the supports on top of the profile.
 
 ## How it fits together
 
@@ -11,11 +11,18 @@ and the supports on top of the profile.
 | --- | --- | --- |
 | Screen | `ui/MainActivity.kt`, `ui/SliceScreen.kt` | File picker, "Open with", share sheet in; save dialog and share sheet out |
 | Flow | `ui/SliceController.kt` | Import, slice, cancel, save. No Android types, so JVM-tested |
-| Engine client | `service/EngineClient.kt` | Binds to the engine process, starts jobs, turns its death into an error |
+| Profiles | `profile/ProfileStore.kt`, `ui/ProfilesController.kt`, `ui/ProfilesScreen.kt` | Import from an OrcaSlicer project 3MF or G-code, choose, rename, duplicate, delete |
+| Engine client | `service/EngineClient.kt` | Binds to the engine process, starts jobs and profile imports, turns its death into an error |
 | Engine process | `service/SliceService.kt` | Foreground service in the `:engine` process, with a progress notification and Cancel |
-| Jobs | `service/SliceJobRunner.kt` | Loads the profile once, then model, setting changes, validation, slice; polls progress; cancel |
+| Jobs | `service/SliceJobRunner.kt` | Loads the job's profile (kept while unchanged), then model, setting changes, validation, slice; polls progress; cancel; profile imports |
+| Plates and placement | `ui/ModelDetails.kt`, `SliceJobRunner.inspect` | After an import the engine describes the model (`MSG_INSPECT_MODEL`): plates with the project's pictures, the chosen plate's objects with size and fit, notices for what v1 drops, "Centre on bed", "Use this project's settings". Model tools: lay flat, scale % with Inches → mm, cm → mm, × 0.1 and Scale to fit (the engine's `fitScale`). The job carries a `Placement` (plate, lay flat, scale, centre) |
 | Quick settings | `ui/QuickSettings.kt`, `ui/SettingsCard.kt` | Layer height, walls, supports. Only values that differ from the profile go to the engine, as OrcaSlicer settings (`SliceJob.overrides`) |
 | JNI | `engine/NativeEngine.kt` and `engine/jni/` | Strings in, JSON out; logic in `engine/jni/bridge.cpp` |
+
+A profile import copies the picked file to `cache/profile-import/`; the engine reads it, lists the
+settings it does not know (skipped) and OrcaSlicer's validation problems, and writes the settings as
+an OrcaSlicer `.ini` to `files/profiles/<id>.ini`, which `profiles.json` describes. A slice job names
+that `.ini` (or nothing, for the built-in profile).
 
 Only file paths cross between the two processes, never meshes: the model is copied into the app's
 cache (`cache/import/`), the engine writes G-code to `cache/gcode/`, and both processes share the
@@ -42,6 +49,32 @@ Gradle also needs the pinned OrcaSlicer source (`engine/fetch_orca.sh`): it pack
 files (`resources/info`, `resources/flush`) and the built-in profile into the APK's assets. Pass
 `-Ppocketslicer.jniLibsDir=<dir>` to take the library from elsewhere (CI does this with its
 artifact).
+
+### Signing
+
+Debug and release APKs are signed with the committed `app/debug.keystore`, so every build, from CI
+or a computer, installs over the copy on the phone. To sign releases with a private key instead,
+keep the keystore out of the repository and pass:
+
+```sh
+./gradlew :app:assembleRelease \
+    -Ppocketslicer.releaseStoreFile=/path/to/release.jks \
+    -Ppocketslicer.releaseStorePassword=... \
+    -Ppocketslicer.releaseKeyAlias=... \
+    -Ppocketslicer.releaseKeyPassword=...
+```
+
+Android refuses an update signed with a different key, so the first install with the new key needs
+the app uninstalled first (imported profiles are lost; export them as G-code from the desktop again).
+
+### About, licence and crash reports
+
+The About screen (from the main screen) shows the version and the commit it was built from, the
+"Powered by the OrcaSlicer engine" credit, the AGPL-3.0 licence and `THIRD_PARTY_NOTICES.md`
+(both packed from the repository root), and a link to the source. Crash reports are off by default;
+when the user turns them on, crashes of either process and the process ends Android records
+(native engine crashes, out of memory) are kept as text files on the phone, at most ten, and leave
+it only through the user's own Share.
 
 ## Tests
 

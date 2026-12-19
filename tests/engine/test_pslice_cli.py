@@ -1,11 +1,13 @@
 """Tests for the pslice command line. They run the real binary named by the
 PSLICE environment variable (CI sets it after building the engine) and are
 skipped when it is not set."""
+import json
 import os
 import re
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -13,6 +15,10 @@ CORPUS = ROOT / "test-corpus"
 CUBE = CORPUS / "generated" / "cube_20mm.stl"
 OVERSIZED = CORPUS / "generated" / "oversized_300mm.stl"
 PROJECT = CORPUS / "orca" / "ender3pro_profile.3mf"
+ORCA_GCODE = CORPUS / "orca" / "orca_sliced.gcode"
+TWO_PLATES = CORPUS / "generated" / "project_two_plates.3mf"
+PARTS = CORPUS / "generated" / "project_parts_and_modifiers.3mf"
+EDGE = CORPUS / "generated" / "project_at_bed_edge.3mf"
 PSLICE = os.environ.get("PSLICE")
 
 
@@ -45,16 +51,74 @@ class PsliceCliTests(unittest.TestCase):
             ("--profile", CUBE, CUBE, "-o", self.out),        # STL is not a profile
             ("--profile", PROJECT, "--plate", "9", CUBE, "-o", self.out),
             ("--profile", PROJECT, "--set", "no_such_key=1", CUBE, "-o", self.out),
+            ("--profile-info",),                              # nothing to describe
+            ("--save-profile", self.out),                     # no profile to save
+            ("--objects",),                                   # no model
+            ("--profile", PROJECT, "--scale", "0", "--objects", CUBE),
+            ("--profile", PROJECT, "--scale", "x", "--objects", CUBE),
+            ("--profile", PROJECT, "--scale", "50", "--fit", "--objects", CUBE),
         ]
         for args in cases:
             with self.subTest(args=args):
                 self.assertEqual(self.run_pslice(*args).returncode, 2)
         self.assertFalse(self.out.exists())
 
+    def test_list_settings(self):
+        proc = self.run_pslice("--list-settings")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        rows = [line.split("\t") for line in proc.stdout.splitlines()]
+        self.assertGreater(len(rows), 200)
+        self.assertTrue(all(len(r) == 6 for r in rows))
+        keys = {r[4]: r for r in rows}
+        self.assertEqual(keys["layer_height"][0], "process")
+        self.assertEqual(keys["nozzle_temperature"][0], "filament")
+        self.assertNotIn("inherits", keys)
+        self.assertNotIn("machine_start_gcode", keys)
+
     def test_list_plates(self):
         proc = self.run_pslice("--list-plates", PROJECT)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertRegex(proc.stdout, r"^1\t1 object\(s\)\t")
+
+    def test_list_plates_of_a_two_plate_project(self):
+        proc = self.run_pslice("--list-plates", TWO_PLATES)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines(), ["1\t2 object(s)\tCubes", "2\t1 object(s)\tCylinder"])
+
+    def test_objects_of_each_plate(self):
+        proc = self.run_pslice("--profile", PROJECT, "--plate", "2", "--objects", TWO_PLATES)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines()[0], "cylinder\t30 x 30 x 30 mm\t1 part(s)\t0 negative\t1 instance(s)\t256 triangles\tfits")
+
+    def test_scope_notices_are_printed(self):
+        proc = self.run_pslice("--profile", PROJECT, "--objects", PARTS)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("warning: 1 modifier ignored", proc.stderr)
+        self.assertIn("multi-colour", proc.stderr)
+        self.assertIn("block\t40 x 30 x 20 mm\t2 part(s)\t1 negative", proc.stdout)
+
+    def test_center_fixes_a_skirt_off_the_bed(self):
+        proc = self.run_pslice("--quiet", "--profile", PROJECT, EDGE, "-o", self.out)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("outside the printable area", proc.stderr)
+        self.assertFalse(self.out.exists())
+        proc = self.run_pslice("--quiet", "--profile", PROJECT, "--center", EDGE, "-o", self.out)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(self.out.exists())
+
+    def test_model_tools(self):
+        g = CORPUS / "generated"
+        proc = self.run_pslice("--profile", PROJECT, "--lay-flat", "--objects", g / "tilted_cylinder.stl")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertRegex(proc.stdout, r"\t30(\.\d+)? x 30(\.\d+)? x 40(\.\d+)? mm\t")
+        proc = self.run_pslice("--profile", PROJECT, "--scale", "2540", "--objects", g / "cube_20mm_in_inches.stl")
+        self.assertIn("\t20 x 20 x 20 mm\t", proc.stdout)
+        proc = self.run_pslice("--profile", PROJECT, "--objects", OVERSIZED)
+        self.assertIn("does not fit", proc.stdout)
+        self.assertRegex(proc.stdout, r"fit scale 7\d(\.\d+)?%")
+        proc = self.run_pslice("--profile", PROJECT, "--fit", OVERSIZED, "-o", self.out)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertRegex(proc.stderr, r"scaled to 7\d")
 
     def test_slices_cube_with_override(self):
         proc = self.run_pslice("--quiet", "--profile", PROJECT, "--set", "layer_height=0.25",
@@ -94,6 +158,56 @@ class PsliceCliTests(unittest.TestCase):
         proc = self.run_pslice("--quiet", "--profile", PROJECT, CUBE, "-o", self.out)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertNotIn("time ", proc.stdout)
+
+    def test_profile_info_without_a_model(self):
+        for source in (PROJECT, ORCA_GCODE):
+            with self.subTest(source=source.name):
+                proc = self.run_pslice("--profile", source, "--profile-info")
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertIn("printer\tEnder-3 Pro 0.6 nozzle\n", proc.stdout)
+                self.assertIn("filament\tPLA\n", proc.stdout)
+                self.assertIn("process\tPLA 0.20mm 0.6\n", proc.stdout)
+                self.assertIn("source\tOrcaSlicer 2.5.3\n", proc.stdout)
+                self.assertRegex(proc.stdout, r"parts\tprinter=\d+ filament=\d+ process=\d+")
+                self.assertNotIn("unknown\t", proc.stdout)
+                self.assertNotIn("problem\t", proc.stdout)
+
+    def test_unknown_project_settings_are_listed(self):
+        # A project from a newer OrcaSlicer: same file with settings this engine lacks.
+        newer = Path(self.tmp.name, "newer.3mf")
+        with zipfile.ZipFile(PROJECT) as src, zipfile.ZipFile(newer, "w", zipfile.ZIP_DEFLATED) as dst:
+            for item in src.infolist():
+                data = src.read(item.filename)
+                if item.filename == "Metadata/project_settings.config":
+                    settings = json.loads(data)
+                    settings["future_setting"] = "1"
+                    settings["future_list"] = ["a", "b"]
+                    data = json.dumps(settings, indent=4).encode()
+                dst.writestr(item, data)
+        proc = self.run_pslice("--profile", newer, "--profile-info")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(re.findall(r"^unknown\t(.*)$", proc.stdout, re.M), ["future_list", "future_setting"])  # JSON keys come sorted
+        self.assertIn("future_setting is not known to this engine", proc.stderr)
+
+    def test_saved_profile_slices_like_its_source(self):
+        ini = Path(self.tmp.name, "profile.ini")
+        proc = self.run_pslice("--profile", ORCA_GCODE, "--save-profile", ini)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(ini.is_file())
+        from_ini = Path(self.tmp.name, "from_ini.gcode")
+        for profile, out in ((ORCA_GCODE, self.out), (ini, from_ini)):
+            proc = self.run_pslice("--quiet", "--profile", profile, CUBE, "-o", out)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+        def body(path):
+            return [line for line in path.read_text(encoding="utf-8").splitlines()
+                    if not line.startswith("; generated by ")]
+        self.assertEqual(body(from_ini), body(self.out))
+
+    def test_save_profile_failure_exits_1(self):
+        proc = self.run_pslice("--profile", PROJECT, "--save-profile", Path(self.tmp.name, "no", "such", "dir.ini"))
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("--save-profile", proc.stderr)
 
 
 if __name__ == "__main__":

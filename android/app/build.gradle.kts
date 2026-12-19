@@ -16,6 +16,24 @@ val orcaResources = repoRoot.dir("engine/third_party/OrcaSlicer/resources")
 val builtInProfile = repoRoot.file("test-corpus/orca/ender3pro_profile.3mf")
 val engineAssetsDir = layout.buildDirectory.dir("generated/engineAssets")
 
+// The commit the APK is built from, for the About screen's source link (AGPL-3.0:
+// the exact source of the installed build). CI sets GITHUB_SHA; local builds ask git.
+val sourceRevision: String = providers.environmentVariable("GITHUB_SHA").orNull
+    ?: runCatching {
+        providers.exec {
+            commandLine("git", "rev-parse", "HEAD")
+            workingDir = repoRoot.asFile
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim()
+    }.getOrDefault("")
+// The pinned engine release (engine/fetch_orca.sh), shown with the credit.
+val engineVersion: String = Regex("""ORCA_TAG=v(\S+)""")
+    .find(repoRoot.file("engine/fetch_orca.sh").asFile.readText())?.groupValues?.get(1) ?: "unknown"
+
+// A private release key, when one is given (android/README.md); otherwise
+// release builds keep the committed debug key so they install over Rey's copy.
+val releaseStore = providers.gradleProperty("pocketslicer.releaseStoreFile").orNull
+
 android {
     namespace = "io.github.reyvanza.pocketslicer"
     compileSdk {
@@ -26,10 +44,13 @@ android {
         applicationId = "io.github.reyvanza.pocketslicer"
         minSdk = 29 // the engine is built for API 29 (engine/android/toolchain.cmake)
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.3.0"
+        versionCode = 2
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" } // the only ABI the engine is built for
+        buildConfigField("String", "SOURCE_REVISION", "\"$sourceRevision\"")
+        buildConfigField("String", "ENGINE_VERSION", "\"$engineVersion\"")
+        buildConfigField("String", "SOURCE_URL", "\"https://github.com/ReyvanZA/PocketSlicer\"")
     }
 
     signingConfigs {
@@ -43,14 +64,23 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        if (releaseStore != null) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = providers.gradleProperty("pocketslicer.releaseStorePassword").get()
+                keyAlias = providers.gradleProperty("pocketslicer.releaseKeyAlias").get()
+                keyPassword = providers.gradleProperty("pocketslicer.releaseKeyPassword").get()
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Sideloaded on the owner's phone only (docs/PLAN.md): the debug key
-            // is enough until Phase 8 adds a release key.
-            signingConfig = signingConfigs.getByName("debug")
+            // Sideloaded on the owner's phone only (docs/PLAN.md). A private key
+            // replaces the committed one only when its properties are given; the
+            // phone then needs the app uninstalled once (Android refuses a new key).
+            signingConfig = signingConfigs.getByName(if (releaseStore != null) "release" else "debug")
         }
     }
     buildFeatures {
@@ -65,9 +95,10 @@ android {
         getByName("main") {
             jniLibs.directories += jniLibsDir.get().path
         }
-        // The generated test models, used by the on-phone tests.
+        // The generated test models and the OrcaSlicer files, used by the on-phone tests.
         getByName("androidTest") {
             assets.directories += repoRoot.dir("test-corpus/generated").asFile.path
+            assets.directories += repoRoot.dir("test-corpus/orca").asFile.path
         }
     }
     packaging {
@@ -92,7 +123,7 @@ kotlin {
 }
 
 // Copies the engine's data files (info/, flush/) and the built-in profile into
-// the APK's assets under engine/.
+// the APK's assets under engine/, and the licence texts under legal/.
 abstract class EngineAssetsTask : Sync() {
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 }
@@ -101,6 +132,9 @@ val prepareEngineAssets by tasks.registering(EngineAssetsTask::class) {
     from(orcaResources.dir("info")) { into("engine/resources/info") }
     from(orcaResources.dir("flush")) { into("engine/resources/flush") }
     from(builtInProfile) { into("engine"); rename { "builtin_profile.3mf" } }
+    // The licence texts the About screen shows.
+    from(repoRoot.file("LICENSE")) { into("legal") }
+    from(repoRoot.file("THIRD_PARTY_NOTICES.md")) { into("legal") }
     outputDir.set(engineAssetsDir)
     into(outputDir)
     val resourcesDir = orcaResources.asFile

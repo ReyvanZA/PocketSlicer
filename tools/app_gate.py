@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 3 gate: install the app on a phone over adb and run its on-phone tests.
+"""App gate: install the app on a phone over adb and run its on-phone tests.
 
 Usage:
     python3 tools/app_gate.py --apk app-debug.apk --test-apk app-debug-androidTest.apk
@@ -13,8 +13,17 @@ instrumentation tests in android/app/src/androidTest:
 - EngineCrashTest: a crash of the engine process is reported as an error and
   the next slice works;
 - OpenWithTest: "Open with" and the share sheet hand a model to the app;
+- ProfileImportTest: Rey's OrcaSlicer project and G-code import as profiles
+  through the engine process and slice with them;
 - SliceSettingsTest: the quick settings (layer height, walls, supports) reach
-  the G-code, and the next slice goes back to the profile.
+  the G-code, and the next slice goes back to the profile;
+- PlatesTest: project plates are listed and sliced on their own, out-of-scope
+  parts are dropped with notices, and centring fixes a skirt off the bed;
+- AdvancedSettingsTest: the All settings list and every profile value cross
+  from the engine process, a changed setting reaches the G-code, and the
+  result reports the filament cost and its file name;
+- AboutTest: the credit, version, licence and third-party texts, and the
+  opt-in crash reports (off by default, deleted when turned off).
 
 Prints each test's result and the memory readings the cycle test logs. Both
 APKs are uninstalled afterwards unless --keep-installed (the app itself is

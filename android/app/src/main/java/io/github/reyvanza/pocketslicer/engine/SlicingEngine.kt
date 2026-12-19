@@ -7,8 +7,17 @@ package io.github.reyvanza.pocketslicer.engine
  */
 interface SlicingEngine : AutoCloseable {
     fun loadProfile(path: String): ProfileOutcome
+
+    /** Writes the loaded profile, without changes, as an .ini that [loadProfile] reads back. */
+    fun saveProfile(path: String): SaveOutcome
     fun loadModel(path: String): LoadOutcome
     fun validate(): List<EngineMessage>
+
+    /** The loaded model's plates and the selected plate's objects. Fit needs a profile. */
+    fun modelInfo(): ModelInfo
+
+    /** Chooses the plate to slice and applies the model tools of [placement]. */
+    fun placeModel(placement: Placement): PlaceOutcome
 
     /**
      * Replaces every earlier setting change with [overrides] (OrcaSlicer keys and
@@ -22,6 +31,9 @@ interface SlicingEngine : AutoCloseable {
      * loaded model's plate settings. An unknown key gives "".
      */
     fun getProfileOptions(keys: List<String>): Map<String, String>
+
+    /** The settings the advanced list offers; the same for every call. */
+    fun settingDefs(): List<SettingDef>
 
     /** Blocks until the slice ends. Writes [gcodePath] only on success. */
     fun slice(gcodePath: String): SliceOutcome

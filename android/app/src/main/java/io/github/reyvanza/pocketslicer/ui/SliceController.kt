@@ -1,10 +1,12 @@
 package io.github.reyvanza.pocketslicer.ui
 
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import io.github.reyvanza.pocketslicer.model.ImportedModel
 import io.github.reyvanza.pocketslicer.model.ModelFiles
 import io.github.reyvanza.pocketslicer.service.JobResult
+import io.github.reyvanza.pocketslicer.service.ModelInspection
 import io.github.reyvanza.pocketslicer.service.SliceClient
 import io.github.reyvanza.pocketslicer.service.SliceJob
 import kotlinx.coroutines.CancellationException
@@ -31,12 +33,29 @@ data class UiState(
     val profile: ProfileState = ProfileState.NotLoaded,
     /** The user's quick setting changes; kept across imports. */
     val settings: QuickSettings = QuickSettings(),
-)
+    /** Plates, objects and load notices; null until the engine has described the model. */
+    val inspection: ModelInspection? = null,
+    /** An inspection is running. */
+    val inspecting: Boolean = false,
+    /** The plate to slice, 0-based. */
+    val plate: Int = 0,
+    /** Move the plate's objects to the middle of the bed before slicing. */
+    val centerOnBed: Boolean = false,
+    /** Turn each object onto its largest flat face before slicing. */
+    val layFlat: Boolean = false,
+    /** Uniform scale factor; 1 = as in the file. */
+    val scale: Double = 1.0,
+    /** Changes from the advanced list (OrcaSlicer keys and text values); kept across imports. */
+    val advanced: Map<String, String> = emptyMap(),
+) {
+    val placement: Placement get() = Placement(plate, layFlat, scale, centerOnBed)
+}
 
 sealed interface ProfileState {
     data object NotLoaded : ProfileState
     data object Loading : ProfileState
-    data class Loaded(val basics: ProfileBasics) : ProfileState
+    /** [profilePath]: the profile the values came from ("" = built-in). */
+    data class Loaded(val basics: ProfileBasics, val profilePath: String = "") : ProfileState
     data class Failed(val error: String) : ProfileState
 }
 
@@ -66,11 +85,15 @@ class SliceController(
     private val client: SliceClient,
     private val gcodeDir: File,
     private val io: CoroutineDispatcher,
+    /** Settings file of the profile to slice with ("" = built-in). */
+    private val profilePath: () -> String = { "" },
 ) {
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var running: SliceJob? = null
+    /** Only the newest inspection's answer counts: plate and profile can change while one runs. */
+    private var inspectGeneration = 0
     private var nextJobId = System.currentTimeMillis()
 
     val busy: Boolean get() = _state.value.phase.let { it is Phase.Importing || it is Phase.Slicing }
@@ -84,8 +107,11 @@ class SliceController(
             val result = runCatching { withContext(io) { read() } }
             result.onSuccess { model ->
                 withContext(io) { gcodeDir.listFiles()?.forEach { it.delete() } }
-                _state.update { UiState(model = model, phase = Phase.Ready, profile = it.profile, settings = it.settings) }
+                _state.update {
+                    UiState(model = model, phase = Phase.Ready, profile = it.profile, settings = it.settings, advanced = it.advanced)
+                }
                 loadProfile()
+                inspect()
             }.onFailure { e ->
                 // A failed import keeps the model that was loaded before. Only the
                 // import's own fields go back: the profile may have loaded meanwhile.
@@ -106,11 +132,16 @@ class SliceController(
         if (busy) return
         val name = ModelFiles.gcodeName(model.displayName)
         val gcode = File(gcodeDir, name)
-        val basics = (s.profile as? ProfileState.Loaded)?.basics
+        // Values read from another profile than the one sliced with would send wrong changes.
+        val basics = (s.profile as? ProfileState.Loaded)?.takeIf { it.profilePath == profilePath() }?.basics
         // Without the profile's values the screen offers no changes, so there are none to send.
-        val overrides = basics?.let { s.settings.overrides(it) }.orEmpty()
+        // Advanced changes never hold a quick setting's keys, so the two never clash.
+        val overrides = s.advanced + basics?.let { s.settings.overrides(it) }.orEmpty()
         val summary = basics?.let { s.settings.summary(it) }
-        val job = SliceJob(nextJobId++, model.file.path, gcode.path, model.displayName, overrides)
+        val job = SliceJob(
+            nextJobId++, model.file.path, gcode.path, model.displayName, overrides, profilePath(),
+            plateIndex = s.plate, centerOnBed = s.centerOnBed, layFlat = s.layFlat, scale = s.scale,
+        )
         _state.update { it.copy(phase = Phase.Slicing(0, ""), message = null) }
         running = job
         scope.launch {
@@ -133,11 +164,19 @@ class SliceController(
             } finally {
                 running = null
             }
+            // Renamed once, off the main thread and outside update {}, which may run its lambda again.
+            val finished = if (result.status == JobResult.Status.OK) withContext(io) { named(gcode, model.displayName, result.stats) } else gcode
             _state.update { st ->
                 st.copy(
-                    notices = result.notices,
+                    // A job that stopped before loading reports no notices: keep the
+                    // inspection's, but not an old inspection error.
+                    notices = if (result.status == JobResult.Status.OK) {
+                        result.notices
+                    } else {
+                        result.notices.ifEmpty { st.notices.filter { it.severity != EngineMessage.Severity.ERROR } }
+                    },
                     phase = when (result.status) {
-                        JobResult.Status.OK -> Phase.Sliced(gcode, name, result.stats, result.warnings, summary)
+                        JobResult.Status.OK -> Phase.Sliced(finished, finished.name, result.stats, result.warnings, summary)
                         JobResult.Status.CANCELED -> Phase.Ready
                         JobResult.Status.FAILED, JobResult.Status.ENGINE_CRASHED -> Phase.Failed(result.error)
                     },
@@ -145,6 +184,16 @@ class SliceController(
                 )
             }
         }
+    }
+
+    /**
+     * The G-code under its finished name (model, filament, layer height, time),
+     * or as it is when the rename fails: the name is only a convenience.
+     */
+    private fun named(gcode: File, displayName: String, stats: SliceStats?): File {
+        if (stats == null) return gcode
+        val target = File(gcode.parentFile, ModelFiles.resultName(displayName, stats.filamentType, stats.layerHeight, stats.printTimeS))
+        return if (target == gcode || gcode.renameTo(target)) target else gcode
     }
 
     /** Asks the engine to stop; the screen shows "Canceling" until it has. */
@@ -180,17 +229,164 @@ class SliceController(
         val st = _state.value.profile
         if (st is ProfileState.Loaded || st is ProfileState.Loading) return
         _state.update { it.copy(profile = ProfileState.Loading) }
+        val path = profilePath()
         scope.launch {
             val loaded = try {
-                ProfileState.Loaded(ProfileBasics.from(client.profileValues(ProfileBasics.KEYS)))
+                ProfileState.Loaded(ProfileBasics.from(client.profileValues(ProfileBasics.KEYS, path)), path)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 ProfileState.Failed(e.message ?: e.javaClass.simpleName)
             }
             _state.update { it.copy(profile = loaded) }
+            // The active profile changed while this was read: read the new one.
+            if (path != profilePath()) profileChanged()
         }
     }
+
+    /**
+     * The active profile changed: the quick settings were changes to the old
+     * one, so they start over, and the new profile's values are read. A G-code
+     * made with the old profile is no longer the current result.
+     */
+    fun profileChanged() {
+        val loading = _state.value.profile is ProfileState.Loading
+        _state.update {
+            it.copy(
+                profile = if (loading) it.profile else ProfileState.NotLoaded,
+                settings = QuickSettings(),
+                advanced = emptyMap(),
+                phase = if (it.phase is Phase.Sliced || it.phase is Phase.Failed) Phase.Ready else it.phase,
+            )
+        }
+        // A read in flight notices the change when it ends and calls this again.
+        if (!loading) loadProfile()
+        // The fit depends on the printer's bed.
+        inspect()
+    }
+
+    /**
+     * Asks the engine for the model's plates, objects and notices, for the plate
+     * and placement the next slice would use. Slicing does not wait for it.
+     */
+    fun inspect() {
+        val s = _state.value
+        val model = s.model ?: return
+        val generation = ++inspectGeneration
+        _state.update { it.copy(inspecting = true) }
+        val path = profilePath()
+        scope.launch {
+            val inspection = try {
+                client.inspect(model.file.path, path, s.placement)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ModelInspection(false, e.message ?: e.javaClass.simpleName)
+            }
+            if (generation != inspectGeneration) return@launch
+            _state.update { st ->
+                if (st.model != model) return@update st.copy(inspecting = false)
+                st.copy(
+                    inspecting = false,
+                    // A failed description keeps the last one for the screen, but its
+                    // fit factor was for other choices: Scale to fit must not use it.
+                    inspection = inspection.takeIf { it.ok }
+                        ?: st.inspection?.let { it.copy(info = it.info.copy(fitScale = 0.0)) },
+                    // The engine falls back to the first plate when the choice no longer exists.
+                    plate = if (inspection.ok) inspection.info.selected else st.plate,
+                    notices = when {
+                        st.phase is Phase.Sliced -> st.notices
+                        inspection.ok -> inspection.notices
+                        else -> inspection.notices + EngineMessage(EngineMessage.Severity.ERROR, inspection.error)
+                    },
+                )
+            }
+        }
+    }
+
+    /** Chooses the project plate to slice. Not while busy. */
+    fun selectPlate(index: Int) {
+        if (busy) return
+        val s = _state.value
+        val plates = s.inspection?.info?.plates ?: return
+        if (index !in plates.indices || index == s.plate) return
+        _state.update { it.copy(plate = index, phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    /** Centres the plate's objects on the bed before slicing (or keeps the file's placement). */
+    fun setCenterOnBed(center: Boolean) {
+        if (busy || _state.value.centerOnBed == center || _state.value.model == null) return
+        _state.update { it.copy(centerOnBed = center, phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    /**
+     * Changes one setting of the advanced list; null (or the profile's own
+     * value, [profileValue]) takes the change back. Not while busy, and never a
+     * quick setting's key: those belong to the main screen.
+     */
+    fun setAdvanced(key: String, value: String?, profileValue: String? = null) {
+        if (busy || key in ProfileBasics.OWNED_KEYS) return
+        val current = _state.value.advanced
+        val next = if (value == null || value == profileValue) current - key else current + (key to value)
+        if (next == current) return
+        _state.update { it.copy(advanced = next, phase = staleResult(it.phase)) }
+    }
+
+    /** Takes back every advanced change. */
+    fun resetAdvanced() {
+        if (busy || _state.value.advanced.isEmpty()) return
+        _state.update { it.copy(advanced = emptyMap(), phase = staleResult(it.phase)) }
+    }
+
+    /** Turns each object onto its largest flat face before slicing, or not. */
+    fun setLayFlat(flat: Boolean) {
+        if (busy || _state.value.layFlat == flat || _state.value.model == null) return
+        _state.update { it.copy(layFlat = flat, phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    /**
+     * Sets the uniform scale, 1 = as in the file. Values outside
+     * [MIN_SCALE]..[MAX_SCALE] or not finite are ignored.
+     */
+    fun setScale(scale: Double) {
+        if (busy || _state.value.model == null) return
+        if (!scale.isFinite() || scale < MIN_SCALE || scale > MAX_SCALE) return
+        if (scale == _state.value.scale) return
+        _state.update { it.copy(scale = scale, phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    /** Multiplies the scale, e.g. by 25.4 for a model drawn in inches. */
+    fun scaleBy(factor: Double) = setScale(roundScale(_state.value.scale * factor))
+
+    /**
+     * Scales the plate's objects to the largest size that fits the bed, and
+     * centres them. Needs a finished description of the model.
+     */
+    fun scaleToFit() {
+        val s = _state.value
+        val fit = s.inspection?.info?.fitScale ?: return
+        if (busy || s.inspecting || !(fit > 0)) return
+        // Rounded down, so the rounding never makes it too big.
+        val scale = kotlin.math.floor(s.scale * fit * 1000) / 1000
+        if (scale < MIN_SCALE || scale > MAX_SCALE) return
+        _state.update { it.copy(scale = scale, centerOnBed = true, phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    companion object {
+        const val MIN_SCALE = 0.001
+        const val MAX_SCALE = 1000.0
+
+        /** To 0.1 %: 25.4 × 0.1 stays 2.54, and float noise does not pile up over repeated taps. */
+        fun roundScale(scale: Double) = Math.round(scale * 1000) / 1000.0
+    }
+
+    /** A G-code made with other choices is no longer the current result. */
+    private fun staleResult(phase: Phase) = if (phase is Phase.Sliced || phase is Phase.Failed) Phase.Ready else phase
 
     /**
      * Changes the quick settings. Not while importing or slicing. A G-code made

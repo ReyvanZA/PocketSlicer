@@ -2,9 +2,16 @@ package io.github.reyvanza.pocketslicer.service
 
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.LoadOutcome
+import io.github.reyvanza.pocketslicer.engine.ModelInfo
+import io.github.reyvanza.pocketslicer.engine.ObjectSummary
+import io.github.reyvanza.pocketslicer.engine.PlaceOutcome
+import io.github.reyvanza.pocketslicer.engine.Placement
+import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.engine.OptionsOutcome
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.Progress
+import io.github.reyvanza.pocketslicer.engine.SaveOutcome
+import io.github.reyvanza.pocketslicer.engine.SettingDef
 import io.github.reyvanza.pocketslicer.engine.SliceOutcome
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import io.github.reyvanza.pocketslicer.engine.SlicingEngine
@@ -33,8 +40,32 @@ class FakeEngine : SlicingEngine {
     @Volatile private var cancelLatch = CountDownLatch(1)
     val sliceStarted = CountDownLatch(1)
 
+    var save = SaveOutcome(true, "")
+    val profilesSaved = mutableListOf<String>()
+
     override fun loadProfile(path: String): ProfileOutcome { profilesLoaded += path; return profile }
+    override fun saveProfile(path: String): SaveOutcome {
+        profilesSaved += path
+        if (save.ok) File(path).writeText("layer_height = 0.2\n")
+        return save
+    }
     override fun loadModel(path: String) = load
+
+    /** What modelInfo() reports; placeModel() calls are recorded. */
+    var info = ModelInfo(listOf(PlateInfo(0, "", 1)), 0, listOf(ObjectSummary("cube", 20.0, 20.0, 20.0)))
+    val placements = mutableListOf<Placement>()
+    /** Plate and centring of each placeModel() call. */
+    val placeCalls get() = placements.map { it.plate to it.centerOnBed }
+    override fun modelInfo() = info
+    /** The order of setOptions() and placeModel() calls: "options", "place". */
+    val order = mutableListOf<String>()
+    override fun placeModel(placement: Placement): PlaceOutcome {
+        order += "place"
+        placements += placement
+        if (placement.plate !in info.plates.indices) return PlaceOutcome(false, "The model has no plate ${placement.plate + 1}")
+        info = info.copy(selected = placement.plate)
+        return PlaceOutcome(true, "")
+    }
     override fun validate() = validation
 
     /** What getProfileOptions() reports. */
@@ -47,6 +78,7 @@ class FakeEngine : SlicingEngine {
 
     override fun setOptions(overrides: Map<String, String>): OptionsOutcome {
         optionCalls += overrides
+        order += "options"
         val refused = refuseKey?.takeIf { it in overrides }
         if (refused != null) {
             options = emptyMap()
@@ -57,6 +89,9 @@ class FakeEngine : SlicingEngine {
     }
 
     override fun getProfileOptions(keys: List<String>) = keys.associateWith { profileValues[it].orEmpty() }
+
+    var defs = listOf(SettingDef("sparse_infill_density", "Sparse infill density", "Strength", type = "percent"))
+    override fun settingDefs() = defs
 
     override fun slice(gcodePath: String): SliceOutcome {
         beforeSlice()
@@ -73,7 +108,7 @@ class FakeEngine : SlicingEngine {
             Thread.sleep(stepMs)
         }
         File(gcodePath).writeText("G28\n")
-        return SliceOutcome(true, false, "", stats = SliceStats(60.0, 1000.0, 3.0, 10))
+        return SliceOutcome(true, false, "", stats = SliceStats(60.0, 1000.0, 3.0, 10, 0.06, "PLA", 0.2))
     }
 
     var progressThrows = false
