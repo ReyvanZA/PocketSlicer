@@ -18,11 +18,8 @@ import kotlin.math.ceil
  */
 class PreviewRenderer : GLSurfaceView.Renderer {
 
+    /** Uploaded to the GPU on the next frame when it is another object than the last one drawn. */
     @Volatile var plate: PlatePreview? = null
-        set(value) {
-            field = value
-            uploaded = null
-        }
 
     @Volatile var camera: OrbitCamera = OrbitCamera()
 

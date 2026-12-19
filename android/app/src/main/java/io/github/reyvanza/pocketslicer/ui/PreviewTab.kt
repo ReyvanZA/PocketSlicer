@@ -80,19 +80,20 @@ fun PreviewTab(state: UiState, modifier: Modifier = Modifier) {
         Box(modifier.padding(16.dp)) { Text(stringResource(R.string.preview_no_model)) }
         return
     }
-    // The last plate stays on screen while a newer one is read.
+    // The last plate stays on screen while a newer one is read. No file means a
+    // new model, or a view that could not be made: the old plate is not shown then.
     val load by produceState<PreviewLoad>(PreviewLoad.Waiting, state.preview) {
-        val file = state.preview ?: return@produceState
-        value = withContext(Dispatchers.IO) { PreviewLoad.read(file) }
+        val file = state.preview
+        value = if (file == null) PreviewLoad.Waiting else withContext(Dispatchers.IO) { PreviewLoad.read(file) }
     }
     Column(modifier) {
         if (state.inspecting) LinearProgressIndicator(Modifier.fillMaxWidth())
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val l = load
             when {
-                l is PreviewLoad.Ready -> PlateView(l.plate, resetKey = state.model)
                 state.previewError != null && state.preview == null ->
                     Message(stringResource(R.string.preview_failed, state.previewError))
+                l is PreviewLoad.Ready -> PlateView(l.plate, resetKey = state.model)
                 l is PreviewLoad.TooLarge -> Message(stringResource(R.string.preview_too_large, LargeModel.count(l.triangles)))
                 l is PreviewLoad.Failed -> Message(stringResource(R.string.preview_failed, l.error))
                 else -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -175,7 +176,8 @@ private fun PlateView(plate: PlatePreview, resetKey: Any?) {
                     height = it.height.toFloat().coerceAtLeast(1f)
                     aspect = width / height
                 }
-                .pointerInput(Unit) {
+                // Restarted for a new plate or model, so it uses their camera and limits.
+                .pointerInput(resetKey, plate) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         do {
