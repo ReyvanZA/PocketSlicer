@@ -120,6 +120,12 @@ class DriverTests(unittest.TestCase):
         self.assertIn("signal 11", note)
         self.assertIn("--seed 7", note)
 
+    def test_the_note_keeps_the_sanitizer_output(self):
+        pslice = fake_pslice(self.dir, "sys.stderr.write('ERROR: LeakSanitizer: detected memory leaks\\n  #0 0x1 in operator new\\n')")
+        code, out = self.run_driver(pslice, "--iterations", "1")
+        self.assertEqual(code, 1)
+        self.assertIn("#0 0x1 in operator new", next(out.glob("*.txt")).read_text())
+
     def test_a_hang_is_a_finding(self):
         pslice = fake_pslice(self.dir, "import time; time.sleep(30)")
         code, out = self.run_driver(pslice, "--iterations", "1", "--timeout", "0.5")

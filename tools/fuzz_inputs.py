@@ -156,6 +156,11 @@ def command_line(pslice, command, model, profile, out_gcode):
     return [pslice, "--quiet", "--profile", str(profile), str(model), "-o", str(out_gcode)]
 
 
+def excerpt(output, lines=60):
+    """The first [lines] lines of a run's output, for the log and the finding's note."""
+    return "\n".join(output.splitlines()[:lines])
+
+
 def judge(returncode, output):
     """None when the run was fine, otherwise a one-line reason it is a finding."""
     if SANITIZER.search(output):
@@ -171,7 +176,7 @@ def judge(returncode, output):
 def run_one(pslice, seed_file, iteration, seed, profile, timeout, workdir):
     """Makes the mutated file for iteration [iteration] and runs pslice on it.
 
-    Returns (finding or None, path of the mutated file, the command run).
+    Returns (finding or None, path of the mutated file, the command run, the output).
     """
     rnd = random.Random(f"{seed}:{iteration}")
     data = seed_file.read_bytes()
@@ -190,8 +195,9 @@ def run_one(pslice, seed_file, iteration, seed, profile, timeout, workdir):
     try:
         proc = subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
-        return f"timed out after {timeout} s", mutated, argv
-    return judge(proc.returncode, proc.stdout + proc.stderr), mutated, argv
+        return f"timed out after {timeout} s", mutated, argv, ""
+    output = proc.stdout + proc.stderr
+    return judge(proc.returncode, output), mutated, argv, output
 
 
 def main(argv=None):
@@ -218,7 +224,7 @@ def main(argv=None):
         workdir = Path(tmp)
         for i in range(args.start, args.start + args.iterations):
             seed_file = seeds[random.Random(f"{args.seed}:pick:{i}").randrange(len(seeds))]
-            finding, mutated, cmd = run_one(args.pslice, seed_file, i, args.seed, args.profile, args.timeout, workdir)
+            finding, mutated, cmd, output = run_one(args.pslice, seed_file, i, args.seed, args.profile, args.timeout, workdir)
             if finding:
                 out = Path(args.out)
                 out.mkdir(parents=True, exist_ok=True)
@@ -228,9 +234,9 @@ def main(argv=None):
                     f"{finding}\nseed file: {seed_file}\ncommand: {' '.join(cmd[:1] + cmd[1:])}\n"
                     f"reproduce: python3 tools/fuzz_inputs.py --pslice {args.pslice} --seed {args.seed} --start {i} --iterations 1"
                     f" --timeout {args.timeout:g} --seeds-dir {args.seeds_dir}\n"
-                    "(the seed file is picked by position in the sorted corpus: reproduce with the same corpus)\n")
+                    "(the seed file is picked by position in the sorted corpus: reproduce with the same corpus)\n\n" + excerpt(output, 200) + "\n")
                 findings.append((i, seed_file.name, finding))
-                print(f"FINDING iteration {i} ({seed_file.name}): {finding} -> {kept}", file=sys.stderr)
+                print(f"FINDING iteration {i} ({seed_file.name}): {finding} -> {kept}\n{excerpt(output)}", file=sys.stderr)
             for leftover in workdir.iterdir():
                 leftover.unlink()
     print(f"{args.iterations} mutated files run, {len(findings)} findings (seed {args.seed})")
