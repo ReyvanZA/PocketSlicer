@@ -49,6 +49,8 @@ data class InspectRequest(
     val centerOnBed: Boolean = false,
     val layFlat: Boolean = false,
     val scale: Double = 1.0,
+    /** Where to write the plate for the 3D viewer; "" = no preview. */
+    val previewPath: String = "",
 ) {
     val placement get() = Placement(plateIndex, layFlat, scale, centerOnBed)
 }
@@ -62,6 +64,10 @@ data class ModelInspection(
     /** An OrcaSlicer project that carries its own settings. */
     val hasEmbeddedProfile: Boolean = false,
     val info: ModelInfo = ModelInfo(),
+    /** The request's preview file, once written; "" when none was asked for or it failed. */
+    val previewPath: String = "",
+    /** Why the preview could not be written; "" otherwise. The inspection still counts. */
+    val previewError: String = "",
 )
 
 data class JobResult(
@@ -124,6 +130,7 @@ object JobJson {
         .put("centerOnBed", request.centerOnBed)
         .put("layFlat", request.layFlat)
         .put("scale", request.scale)
+        .put("previewPath", request.previewPath)
         .toString()
 
     fun decodeInspectRequest(json: String): InspectRequest {
@@ -136,6 +143,7 @@ object JobJson {
             o.optBoolean("centerOnBed", false),
             o.optBoolean("layFlat", false),
             o.optDouble("scale", 1.0),
+            o.optString("previewPath"),
         )
     }
 
@@ -146,6 +154,8 @@ object JobJson {
         .put("error", m.error)
         .put("notices", messages(m.notices))
         .put("hasEmbeddedProfile", m.hasEmbeddedProfile)
+        .put("previewPath", m.previewPath)
+        .put("previewError", m.previewError)
         .put(
             "info",
             JSONObject()
@@ -189,6 +199,8 @@ object JobJson {
             notices = messages(o.optJSONArray("notices")),
             hasEmbeddedProfile = o.optBoolean("hasEmbeddedProfile", false),
             info = if (info != null) EngineJson.modelInfo(info.toString()) else ModelInfo(),
+            previewPath = o.optString("previewPath"),
+            previewError = o.optString("previewError"),
         )
     }
 

@@ -135,6 +135,14 @@ JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngi
                    }));
 }
 
+JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeWritePreview(JNIEnv *env, jclass,
+                                                                                                     jlong   handle,
+                                                                                                     jstring path)
+{
+    const std::string p = from_java(env, path);
+    return to_java(env, bridge::guarded([&] { return bridge::write_preview(session_of(handle)->engine, p); }));
+}
+
 JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeSetOptions(JNIEnv *env, jclass,
                                                                                                    jlong   handle,
                                                                                                    jstring options)

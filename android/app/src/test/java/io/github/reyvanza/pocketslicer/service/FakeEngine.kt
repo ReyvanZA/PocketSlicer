@@ -5,6 +5,7 @@ import io.github.reyvanza.pocketslicer.engine.LoadOutcome
 import io.github.reyvanza.pocketslicer.engine.ModelInfo
 import io.github.reyvanza.pocketslicer.engine.ObjectSummary
 import io.github.reyvanza.pocketslicer.engine.PlaceOutcome
+import io.github.reyvanza.pocketslicer.engine.PreviewOutcome
 import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.engine.OptionsOutcome
@@ -67,6 +68,16 @@ class FakeEngine : SlicingEngine {
         return PlaceOutcome(true, "")
     }
     override fun validate() = validation
+
+    /** What writePreview() answers; when ok it writes a stand-in file. Paths are recorded. */
+    var preview = PreviewOutcome(true, "")
+    val previews = mutableListOf<String>()
+    override fun writePreview(path: String): PreviewOutcome {
+        order += "preview"
+        previews += path
+        if (preview.ok) File(path).writeText("PSPV")
+        return preview
+    }
 
     /** What getProfileOptions() reports. */
     var profileValues = mapOf("layer_height" to "0.2", "wall_loops" to "3")

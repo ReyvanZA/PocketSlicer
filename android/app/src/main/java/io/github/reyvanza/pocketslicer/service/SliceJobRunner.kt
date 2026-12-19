@@ -120,7 +120,15 @@ class SliceJobRunner(
         val plate = if (request.plateIndex in e.modelInfo().plates.indices) request.plateIndex else 0
         val place = e.placeModel(request.placement.copy(plate = plate))
         if (!place.ok) return ModelInspection(false, place.error.ifEmpty { "Could not place the model" }, load.notices)
-        return ModelInspection(true, "", load.notices, load.hasEmbeddedProfile, e.modelInfo())
+        val info = e.modelInfo()
+        if (request.previewPath.isEmpty()) return ModelInspection(true, "", load.notices, load.hasEmbeddedProfile, info)
+        // The viewer is extra: a preview that cannot be written still leaves the model described.
+        val preview = e.writePreview(request.previewPath)
+        return ModelInspection(
+            true, "", load.notices, load.hasEmbeddedProfile, info,
+            previewPath = if (preview.ok) request.previewPath else "",
+            previewError = if (preview.ok) "" else preview.error.ifEmpty { "Could not prepare the 3D view" },
+        )
     }
 
     /** The advanced list's settings. Same thread as [run]. */

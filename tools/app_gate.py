@@ -23,7 +23,9 @@ instrumentation tests in android/app/src/androidTest:
   from the engine process, a changed setting reaches the G-code, and the
   result reports the filament cost and its file name;
 - AboutTest: the credit, version, licence and third-party texts, and the
-  opt-in crash reports (off by default, deleted when turned off).
+  opt-in crash reports (off by default, deleted when turned off);
+- PreviewTest: the engine process writes the plate as it will be sliced for
+  the 3D view, and the 3D view tab draws it.
 
 Prints each test's result and the memory readings the cycle test logs. Both
 APKs are uninstalled afterwards unless --keep-installed (the app itself is

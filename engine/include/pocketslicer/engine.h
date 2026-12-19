@@ -182,6 +182,23 @@ public:
     bool select_plate(int index);
     int  selected_plate() const;
 
+    // Writes the selected plate as it will be sliced (after any model tools)
+    // for the app's 3D viewer: every copy's model parts and negative volumes,
+    // in the bed coordinates the G-code uses, and the bed's outline and
+    // height. Without a profile the bed is empty and the file's own
+    // coordinates are kept. Returns false with `error` filled when there is no
+    // model or the file cannot be written; a failed write leaves no file.
+    //
+    // Format (all little-endian, PREVIEW_VERSION 1):
+    //   char[4] "PSPV", u32 version
+    //   f32 bed height (0: unknown), u32 n, n x (f32 x, f32 y)   bed outline
+    //   u32 meshes, then per mesh:
+    //     u8 kind (0 model part, 1 negative volume), u8 fits (1: inside the
+    //     printable volume), u16 0, u32 object (0-based, in objects() order),
+    //     u32 v, v x (f32 x, f32 y, f32 z), u32 t, t x (u32 a, u32 b, u32 c)
+    bool write_preview(const std::string &path, std::string *error = nullptr) const;
+    static constexpr unsigned PREVIEW_VERSION = 1;
+
     // Loads printer, filament and process settings from an OrcaSlicer project
     // 3MF (Metadata/project_settings.config), from OrcaSlicer G-code (its
     // config block) or from a profile written by save_profile() (.ini).

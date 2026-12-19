@@ -20,6 +20,12 @@ interface SlicingEngine : AutoCloseable {
     fun placeModel(placement: Placement): PlaceOutcome
 
     /**
+     * Writes the selected plate, as [placeModel] left it, for the 3D viewer
+     * (format: Engine::write_preview in engine/include/pocketslicer/engine.h).
+     */
+    fun writePreview(path: String): PreviewOutcome
+
+    /**
      * Replaces every earlier setting change with [overrides] (OrcaSlicer keys and
      * text values) on top of the profile. All or nothing: when one is refused,
      * none applies. An empty map brings back the profile's own values.
