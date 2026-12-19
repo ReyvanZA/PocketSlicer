@@ -156,4 +156,24 @@ class QuickSettingsTest {
         assertEquals("1", QuickSettings.mm(1.0))
         assertTrue(QuickSettings.same(0.1 + 0.2, 0.3))
     }
+
+    @Test
+    fun denseSupportSpacingIsOpenedUpSoTreesAreNotSolid() {
+        val dense = ProfileBasics.from(ender + ("support_base_pattern_spacing" to "0.2"))
+        assertEquals(0.2, dense.supportSpacing, 1e-9)
+        val tree = QuickSettings(support = SupportChoice.TREE).overrides(dense)
+        assertEquals("2.5", tree["support_base_pattern_spacing"])
+        // The profile's supports are solid as well, so a profile with supports on is fixed too.
+        val on = ProfileBasics.from(ender + ("support_base_pattern_spacing" to "0.2"))
+        assertEquals("2.5", QuickSettings().overrides(on)["support_base_pattern_spacing"])
+    }
+
+    @Test
+    fun sparseOrMissingSupportSpacingIsLeftAlone() {
+        val sparse = ProfileBasics.from(ender + ("support_base_pattern_spacing" to "2.5"))
+        assertFalse("support_base_pattern_spacing" in QuickSettings(support = SupportChoice.TREE).overrides(sparse))
+        assertFalse("support_base_pattern_spacing" in QuickSettings(support = SupportChoice.TREE).overrides(p))
+        val dense = ProfileBasics.from(ender + ("support_base_pattern_spacing" to "0.2"))
+        assertFalse("support_base_pattern_spacing" in QuickSettings(support = SupportChoice.OFF).overrides(dense))
+    }
 }
