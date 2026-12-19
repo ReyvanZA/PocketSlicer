@@ -10,10 +10,12 @@ version the About screen shows matches the release page. Until the owner calls
 the app ready, every version must be a pre-release (for example "0.9.0-beta.1"):
 a version without a "-suffix" is refused unless --allow-final is passed.
 
-With --apk-certs and --debug-certs (the output of `apksigner verify
---print-certs` on the APK and `keytool -list -v` on android/app/debug.keystore),
-it also refuses an APK signed with the committed debug key: that key is public,
-so anyone could sign an "update" with it.
+With --apk-certs, --debug-certs and --release-sha256 (the output of `apksigner
+verify --print-certs` on the APK, `keytool -list -v` on android/app/debug.keystore
+and the release certificate's fingerprint), it also refuses an APK signed with
+the committed debug key, which is public so anyone could sign an "update" with
+it, and an APK signed with any key other than the release key, to which
+installed betas could not update.
 
 Prints `version=...`, `prerelease=true|false` and `apk_name=...` lines, suitable
 for $GITHUB_OUTPUT. Exits 1 with a message on any mismatch.
@@ -72,8 +74,8 @@ def sha256_digests(text):
     return found
 
 
-def check_signer(apk_certs, debug_certs):
-    """Raises ReleaseError unless the APK is signed, and not with the debug key."""
+def check_signer(apk_certs, debug_certs, release_sha256):
+    """Raises ReleaseError unless the APK is signed with the release key only, not the debug key."""
     apk = sha256_digests(apk_certs)
     debug = sha256_digests(debug_certs)
     if not apk:
@@ -83,6 +85,12 @@ def check_signer(apk_certs, debug_certs):
     if apk & debug:
         raise ReleaseError("the APK is signed with the public debug key; set the release key "
                            "secrets (android/README.md) before publishing")
+    expected = release_sha256.replace(":", "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise ReleaseError(f"--release-sha256 {release_sha256!r} is not a SHA-256 fingerprint")
+    if apk != {expected}:
+        raise ReleaseError("the APK is not signed with the release key alone; installed betas "
+                           "could not update to it")
 
 
 def main(argv=None):
@@ -95,15 +103,18 @@ def main(argv=None):
                         help="file with `apksigner verify --print-certs` output for the APK")
     parser.add_argument("--debug-certs", type=Path,
                         help="file with `keytool -list -v` output for the debug keystore")
+    parser.add_argument("--release-sha256",
+                        help="the release key's certificate SHA-256 fingerprint")
     args = parser.parse_args(argv)
-    if (args.apk_certs is None) != (args.debug_certs is None):
-        parser.error("--apk-certs and --debug-certs go together")
+    signer_args = (args.apk_certs, args.debug_certs, args.release_sha256)
+    if any(a is not None for a in signer_args) and any(a is None for a in signer_args):
+        parser.error("--apk-certs, --debug-certs and --release-sha256 go together")
     try:
         version, prerelease = release_info(args.tag, args.gradle.read_text(encoding="utf-8"),
                                            args.allow_final)
         if args.apk_certs is not None:
             check_signer(args.apk_certs.read_text(encoding="utf-8"),
-                         args.debug_certs.read_text(encoding="utf-8"))
+                         args.debug_certs.read_text(encoding="utf-8"), args.release_sha256)
     except (ReleaseError, OSError) as e:
         print(f"release_info: {e}", file=sys.stderr)
         return 1

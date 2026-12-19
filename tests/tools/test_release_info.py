@@ -85,16 +85,25 @@ class SignerTest(unittest.TestCase):
 
     def test_debug_signed_apk_is_refused(self):
         with self.assertRaisesRegex(ri.ReleaseError, "public debug key"):
-            ri.check_signer(apksigner(DEBUG.lower()), KEYTOOL)
+            ri.check_signer(apksigner(DEBUG.lower()), KEYTOOL, OTHER)
 
     def test_release_signed_apk_passes(self):
-        ri.check_signer(apksigner(OTHER), KEYTOOL)
+        ri.check_signer(apksigner(OTHER), KEYTOOL, ":".join(OTHER.upper()[i:i + 2] for i in range(0, 64, 2)))
+
+    def test_other_key_is_refused(self):
+        with self.assertRaisesRegex(ri.ReleaseError, "release key alone"):
+            ri.check_signer(apksigner("ef" * 32), KEYTOOL, OTHER)
+        with self.assertRaisesRegex(ri.ReleaseError, "release key alone"):
+            ri.check_signer(apksigner(OTHER) + "Signer #2 certificate SHA-256 digest: " + "ef" * 32 + "\n",
+                            KEYTOOL, OTHER)
+        with self.assertRaisesRegex(ri.ReleaseError, "not a SHA-256"):
+            ri.check_signer(apksigner(OTHER), KEYTOOL, "71:B3")
 
     def test_missing_digests_are_refused(self):
         with self.assertRaisesRegex(ri.ReleaseError, "APK's signer"):
-            ri.check_signer("DOES NOT VERIFY", KEYTOOL)
+            ri.check_signer("DOES NOT VERIFY", KEYTOOL, OTHER)
         with self.assertRaisesRegex(ri.ReleaseError, "debug keystore"):
-            ri.check_signer(apksigner(OTHER), "keytool error")
+            ri.check_signer(apksigner(OTHER), "keytool error", OTHER)
 
     def test_main_checks_the_signer(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -103,7 +112,8 @@ class SignerTest(unittest.TestCase):
             (tmp / "debug.txt").write_text(KEYTOOL, encoding="utf-8")
             (tmp / "good.txt").write_text(apksigner(OTHER), encoding="utf-8")
             (tmp / "bad.txt").write_text(apksigner(DEBUG), encoding="utf-8")
-            base = ["v0.9.0-beta.1", "--gradle", str(tmp / "build.gradle.kts"), "--debug-certs", str(tmp / "debug.txt")]
+            base = ["v0.9.0-beta.1", "--gradle", str(tmp / "build.gradle.kts"), "--debug-certs", str(tmp / "debug.txt"),
+                    "--release-sha256", OTHER]
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(ri.main(base + ["--apk-certs", str(tmp / "good.txt")]), 0)
             err = io.StringIO()
@@ -112,6 +122,9 @@ class SignerTest(unittest.TestCase):
             self.assertIn("public debug key", err.getvalue())
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 ri.main(base)
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                ri.main(["v0.9.0-beta.1", "--gradle", str(tmp / "build.gradle.kts"),
+                         "--apk-certs", str(tmp / "good.txt"), "--debug-certs", str(tmp / "debug.txt")])
 
 
 if __name__ == "__main__":

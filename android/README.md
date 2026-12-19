@@ -78,10 +78,12 @@ git tag v0.9.0-beta.2 && git push origin v0.9.0-beta.2
 
 CI builds everything and, once every job passes, its `release` job publishes the release APK as a
 GitHub pre-release named `PocketSlicer-<version>.apk`, with a `.sha256` file and
-`docs/release-notes.md` as the notes. The published APK must be signed with the private release
+`docs/release-notes.md` as the notes. Only tag builds get the private release
 key, which CI takes from four repository secrets: `RELEASE_KEYSTORE_BASE64` (the `.jks` file,
 base64-encoded), `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`. The
-release job refuses an APK signed with the committed debug key, because that key is public. `tools/release_info.py` stops the release if the tag does not
+release job refuses an APK signed with the committed debug key, because that key is public, and
+any key other than the release key (its fingerprint is in `ci.yml`), because installed betas could
+not update to it. `tools/release_info.py` stops the release if the tag does not
 match `versionName`, or if the version has no `-beta` style suffix: the app stays a beta until the
 owner says otherwise.
 
