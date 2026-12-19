@@ -108,6 +108,7 @@ class SliceService : Service() {
         }
         currentJob = job
         lastPercent = -1
+        Log.i(TAG, "Slice job ${job.id} started")
         worker.execute {
             val result = try {
                 runner.run(job) { p -> main.post { onProgress(job, p) } }
@@ -117,6 +118,7 @@ class SliceService : Service() {
             }
             main.post {
                 currentJob = null
+                Log.i(TAG, "Slice job ${job.id} ${result.status}" + if (result.error.isNotEmpty()) ": ${result.error}" else "")
                 send(result(result))
                 finishForeground()
             }

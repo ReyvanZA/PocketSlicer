@@ -31,6 +31,10 @@ decisions the code depends on.
   layer slider, "only this layer" and a colour key. Travel moves are not shown. Read in the app
   from the sliced file; at most 4 million extrusion segments are drawn.
 
+- Log viewer (Rey, 2026-12-19): a document icon at the top right
+  opens the app log and local crash reports with Share and Save; local only, with the printer
+  address and API key redacted (`log/Redactor`).
+
 - Open from a link (Rey, 2026-12-19): share a link from the browser to PocketSlicer, or paste one
   under "Open link", and the STL/3MF is downloaded and imported like a picked file. Supported with
   no account or key: direct https links to a file, GitHub file pages (fetched as the raw file) and

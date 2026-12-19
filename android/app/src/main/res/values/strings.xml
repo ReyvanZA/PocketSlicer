@@ -117,6 +117,15 @@
     <string name="crash_reports_share">Share</string>
     <string name="crash_reports_delete">Delete</string>
     <string name="crash_reports_subject">PocketSlicer crash reports</string>
+    <string name="log_title">Log</string>
+    <string name="log_explained">What is happening in the app, and any crash reports kept on this phone. The printer address and API key are hidden. Nothing is sent anywhere; Share and Save are up to you.</string>
+    <string name="log_refresh">Refresh</string>
+    <string name="log_save">Save</string>
+    <string name="log_loading">Loading…</string>
+    <string name="log_subject">PocketSlicer log</string>
+    <string name="log_saved">Log saved</string>
+    <string name="log_save_failed">Could not save the log</string>
+    <string name="log_open">Log</string>
     <string name="printer">Printer</string>
     <string name="printer_title">Printer</string>
     <string name="printer_explained">Send G-code straight to a Klipper printer running Mainsail. The phone must be on the same network as the printer.</string>

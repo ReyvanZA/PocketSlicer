@@ -39,11 +39,10 @@ class PocketSlicerApp : Application() {
     private fun processName(): String = Application.getProcessName()
 
     companion object {
-        fun reports(app: Application): CrashReports = CrashReports(
-            File(app.filesDir, "crash-reports"),
-            about = "PocketSlicer ${BuildConfig.VERSION_NAME} (${BuildConfig.SOURCE_REVISION.take(12)}), " +
-                "engine ${BuildConfig.ENGINE_VERSION}, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}",
-        )
+        fun about(): String = "PocketSlicer ${BuildConfig.VERSION_NAME} (${BuildConfig.SOURCE_REVISION.take(12)}), " +
+            "engine ${BuildConfig.ENGINE_VERSION}, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
+
+        fun reports(app: Application): CrashReports = CrashReports(File(app.filesDir, "crash-reports"), about = about())
 
         /**
          * The process ends worth a report; null for the rest. Java crashes are
