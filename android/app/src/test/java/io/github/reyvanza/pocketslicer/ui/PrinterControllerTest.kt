@@ -32,7 +32,8 @@ class PrinterControllerTest {
         val uploads = mutableListOf<Triple<PrinterConfig, String, Boolean>>()
         var gate: CompletableDeferred<Unit>? = null
 
-        override suspend fun status(config: PrinterConfig) = status.getOrThrow()
+        var statusCalls = 0
+        override suspend fun status(config: PrinterConfig): PrinterStatus { statusCalls++; return status.getOrThrow() }
 
         /** Gate before the last part: the upload can still be canceled there. */
         var lastPart: CompletableDeferred<Unit>? = null
@@ -83,6 +84,20 @@ class PrinterControllerTest {
         c.forget()
         assertNull(c.state.value.config)
         assertNull(PrinterStore(storeFile).load())
+    }
+
+    @Test fun aBadPortIsExplainedAndNothingIsTried() = runTest {
+        val c = controller()
+        for (bad in listOf("192.168.1.50:0", "192.168.1.50:99999")) {
+            c.test(bad, "")
+            advanceUntilIdle()
+            val failed = c.state.value.check as CheckState.Failed
+            assertEquals("The port must be a number from 1 to 65535", failed.error)
+            assertEquals("The port must be a number from 1 to 65535", c.save(bad, ""))
+        }
+        assertEquals(null, c.state.value.config)
+        assertEquals(CheckState.Failed("The port must be a number from 1 to 65535"), c.state.value.check)
+        assertEquals(0, link.statusCalls)
     }
 
     @Test fun testReportsKlipperState() = runTest {
