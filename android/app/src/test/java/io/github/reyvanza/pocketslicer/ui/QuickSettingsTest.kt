@@ -160,7 +160,7 @@ class QuickSettingsTest {
     @Test
     fun denseSupportSpacingIsOpenedUpSoTreesAreNotSolid() {
         val dense = ProfileBasics.from(ender + ("support_base_pattern_spacing" to "0.2"))
-        assertEquals(0.2, dense.supportSpacing, 1e-9)
+        assertEquals(0.2, dense.supportSpacing!!, 1e-9)
         val tree = QuickSettings(support = SupportChoice.TREE).overrides(dense)
         assertEquals("2.5", tree["support_base_pattern_spacing"])
         // The profile's supports are solid as well, so a profile with supports on is fixed too.
