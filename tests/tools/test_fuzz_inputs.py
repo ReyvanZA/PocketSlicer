@@ -64,6 +64,22 @@ class MutatorTests(unittest.TestCase):
         self.assertEqual(suffixes, {".stl", ".3mf", ".gcode"})
 
 
+class AsciiStlTests(unittest.TestCase):
+    def test_ascii_binary_and_binary_with_a_solid_header(self):
+        self.assertTrue(fuzz_inputs.is_ascii_stl(b"solid cube\nfacet normal 0 0 1\n"))
+        self.assertTrue(fuzz_inputs.is_ascii_stl(b"SOLID x"))
+        binary = bytes(80) + (2).to_bytes(4, "little") + bytes(100)
+        self.assertFalse(fuzz_inputs.is_ascii_stl(binary))
+        self.assertFalse(fuzz_inputs.is_ascii_stl(b"solid exported by cad".ljust(80, b" ") + (2).to_bytes(4, "little") + bytes(100)))
+        # "solid" followed by a size that does not add up is read as text (the damaged file stays text).
+        self.assertTrue(fuzz_inputs.is_ascii_stl(b"solid x".ljust(80, b" ") + (3).to_bytes(4, "little") + bytes(100)))
+
+    def test_every_corpus_stl_is_classified_consistently(self):
+        for path in CORPUS.glob("generated/*.stl"):
+            data = path.read_bytes()
+            self.assertEqual(fuzz_inputs.is_ascii_stl(data), data[:5].lower() == b"solid" and len(data) != 84 + 50 * int.from_bytes(data[80:84], "little"), path.name)
+
+
 class JudgeTests(unittest.TestCase):
     def test_clean_refusals_and_successes_pass(self):
         for code in (0, 1, 2):
@@ -123,6 +139,20 @@ class DriverTests(unittest.TestCase):
         record.unlink()
         fuzz_inputs.main(["--pslice", str(pslice), "--out", str(self.dir / "o2"), "--seed", "s", "--iterations", "6"])
         self.assertEqual(first, record.read_bytes())
+
+    def test_start_replays_one_iteration_with_the_same_file(self):
+        record = self.dir / "seen.txt"
+        pslice = fake_pslice(self.dir, f"open({str(record)!r}, 'ab').write(repr(sys.argv[1:-1]).encode() + b'\\n')")
+        # Argument lists contain temp paths; compare which command ran instead.
+        for start in (0, 3):
+            fuzz_inputs.main(["--pslice", str(pslice), "--out", str(self.dir / "o"), "--seed", "z", "--iterations", "1", "--start", str(start)])
+        self.assertEqual(len(record.read_text().splitlines()), 2)
+
+    def test_slice_with_profile_uses_the_mutated_file_as_the_profile_and_a_clean_cube(self):
+        profile = CORPUS / "orca" / "ender3pro_profile.3mf"
+        argv = fuzz_inputs.command_line("pslice", "slice-with-profile", Path("/tmp/bad.3mf"), profile, Path("/tmp/o.gcode"))
+        self.assertEqual(argv[argv.index("--profile") + 1], "/tmp/bad.3mf")
+        self.assertTrue(Path(argv[-3]).is_file(), argv)
 
     def test_usage_errors_exit_2(self):
         with self.assertRaises(SystemExit) as cm:

@@ -3,7 +3,7 @@
 
 Usage:
     python3 tools/fuzz_inputs.py --pslice build/engine/pslice [--iterations 200]
-                                 [--seed 20261219] [--timeout 120]
+                                 [--seed 20261219] [--start 0] [--timeout 120]
                                  [--out fuzz-findings] [--seeds-dir test-corpus]
 
 Each iteration picks a seed file from the corpus (STL, 3MF project, Orca G-code),
@@ -15,7 +15,8 @@ else is a finding: a crash or signal, an unknown exit status, a timeout, or a
 sanitizer report in the output (run it against the ASan build in CI).
 Findings are copied to --out with a note, so each one can be turned into a
 regression test. The run is deterministic: iteration N of seed S always makes the
-same file, so a CI failure reproduces locally with the same --seed.
+same file, so a CI failure reproduces locally with the same --seed (the note saved with each finding
+has the exact command; --start N replays one iteration).
 
 Exit status: 0 no findings, 1 findings, 2 usage error.
 """
@@ -33,7 +34,8 @@ from pathlib import Path
 OK_STATUSES = {0, 1, 2}
 SANITIZER = re.compile(r"AddressSanitizer|LeakSanitizer|UndefinedBehaviorSanitizer|runtime error:|ThreadSanitizer")
 # Names of the pslice commands run on a mutated file.
-COMMANDS = ("slice", "plates", "objects", "profile-info")
+COMMANDS = ("slice", "plates", "objects", "profile-info", "slice-with-profile")
+CLEAN_MODEL = "generated/cube_20mm.stl"
 EXTENSIONS = (".stl", ".3mf", ".gcode")
 
 
@@ -120,7 +122,17 @@ def mutate(rnd, name, data):
         return mutate_zip(rnd, data)
     if name.endswith(".gcode"):
         return mutate_text(rnd, data)
-    return mutate_bytes(rnd, data) if data[:5].lower() != b"solid" else mutate_text(rnd, data)
+    return mutate_text(rnd, data) if is_ascii_stl(data) else mutate_bytes(rnd, data)
+
+
+def is_ascii_stl(data):
+    """True for an ASCII STL. Many exporters start a binary STL's 80-byte header with "solid" too, so
+    a file whose size is exactly 84 + 50 x its triangle count is binary whatever it starts with."""
+    if data[:5].lower() != b"solid":
+        return False
+    if len(data) >= 84 and len(data) == 84 + 50 * int.from_bytes(data[80:84], "little"):
+        return False
+    return True
 
 
 def find_seeds(root):
@@ -131,15 +143,16 @@ def find_seeds(root):
 
 def command_line(pslice, command, model, profile, out_gcode):
     """The pslice arguments for [command] on the mutated [model]; [profile] is an unmutated profile 3MF."""
+    profile = Path(profile)
     if command == "plates":
         return [pslice, "--list-plates", str(model)]
     if command == "objects":
         return [pslice, "--profile", str(profile), "--objects", str(model)]
     if command == "profile-info":
         return [pslice, "--profile", str(model), "--profile-info"]
-    if str(model).endswith(".gcode"):
-        # G-code is only a profile source: slice a known good cube with it.
-        raise ValueError("use profile-info for G-code")
+    if command == "slice-with-profile":
+        # The mutated file is the profile (a project 3MF or Orca G-code); the model is a clean cube.
+        return [pslice, "--quiet", "--profile", str(model), str(profile.parents[1] / CLEAN_MODEL), "-o", str(out_gcode)]
     return [pslice, "--quiet", "--profile", str(profile), str(model), "-o", str(out_gcode)]
 
 
@@ -166,11 +179,11 @@ def run_one(pslice, seed_file, iteration, seed, profile, timeout, workdir):
     mutated = workdir / f"fuzz_{iteration}{suffix}"
     mutated.write_bytes(mutate(rnd, suffix, data))
     if suffix == ".gcode":
-        command = "profile-info"
+        command = rnd.choice(("profile-info", "slice-with-profile"))
+    elif suffix == ".3mf":
+        command = rnd.choice(("slice", "plates", "objects", "profile-info", "slice-with-profile"))
     else:
-        command = rnd.choice(COMMANDS[:3]) if suffix == ".3mf" else rnd.choice(("slice", "objects"))
-        if suffix == ".3mf" and rnd.random() < 0.3:
-            command = "profile-info"
+        command = rnd.choice(("slice", "plates", "objects"))
     argv = command_line(pslice, command, mutated, profile, workdir / f"out_{iteration}.gcode")
     env = dict(os.environ)
     env.setdefault("ASAN_OPTIONS", "detect_leaks=1")
@@ -186,6 +199,7 @@ def main(argv=None):
     ap.add_argument("--pslice", required=True, help="the built pslice binary")
     ap.add_argument("--iterations", type=int, default=200)
     ap.add_argument("--seed", default="20261219")
+    ap.add_argument("--start", type=int, default=0, help="first iteration to run (to replay one finding)")
     ap.add_argument("--timeout", type=float, default=120.0, help="seconds per run before it counts as a hang")
     ap.add_argument("--out", default="fuzz-findings", help="where files that broke pslice are copied")
     ap.add_argument("--seeds-dir", default=str(Path(__file__).resolve().parents[1] / "test-corpus"))
@@ -202,7 +216,7 @@ def main(argv=None):
     findings = []
     with tempfile.TemporaryDirectory() as tmp:
         workdir = Path(tmp)
-        for i in range(args.iterations):
+        for i in range(args.start, args.start + args.iterations):
             seed_file = seeds[random.Random(f"{args.seed}:pick:{i}").randrange(len(seeds))]
             finding, mutated, cmd = run_one(args.pslice, seed_file, i, args.seed, args.profile, args.timeout, workdir)
             if finding:
@@ -212,7 +226,9 @@ def main(argv=None):
                 kept.write_bytes(mutated.read_bytes())
                 kept.with_suffix(kept.suffix + ".txt").write_text(
                     f"{finding}\nseed file: {seed_file}\ncommand: {' '.join(cmd[:1] + cmd[1:])}\n"
-                    f"reproduce: python3 tools/fuzz_inputs.py --pslice {args.pslice} --seed {args.seed} --iterations {i + 1}\n")
+                    f"reproduce: python3 tools/fuzz_inputs.py --pslice {args.pslice} --seed {args.seed} --start {i} --iterations 1"
+                    f" --timeout {args.timeout:g} --seeds-dir {args.seeds_dir}\n"
+                    "(the seed file is picked by position in the sorted corpus: reproduce with the same corpus)\n")
                 findings.append((i, seed_file.name, finding))
                 print(f"FINDING iteration {i} ({seed_file.name}): {finding} -> {kept}", file=sys.stderr)
             for leftover in workdir.iterdir():
