@@ -26,8 +26,12 @@ class PlatePreview(
     val indices: IntBuffer,
     val meshes: List<Mesh>,
 ) {
-    /** One part or negative volume of one copy: [count] indices from [first] in [indices]. */
-    data class Mesh(val kind: Kind, val fits: Boolean, val objectIndex: Int, val first: Int, val count: Int)
+    /**
+     * One part or negative volume of one copy: [count] indices from [first] in [indices].
+     * [objectIndex] and [copy] (0-based, among the object's copies on the plate) name the
+     * copy as the engine counts them, for edits (ModelEdit).
+     */
+    data class Mesh(val kind: Kind, val fits: Boolean, val objectIndex: Int, val first: Int, val count: Int, val copy: Int = 0)
 
     enum class Kind { PART, NEGATIVE_VOLUME }
 
@@ -123,7 +127,8 @@ class PlatePreview(
                         else -> throw IOException("Unknown mesh kind $k")
                     }
                     val fits = buf.get().toInt() != 0
-                    buf.short
+                    // 1-based copy number; 0 (older files) counts as the first copy.
+                    val copy = ((buf.short.toInt() and 0xffff) - 1).coerceAtLeast(0)
                     val objectIndex = buf.int
                     val base = vertices.position() / 3
                     val v = buf.int
@@ -138,7 +143,7 @@ class PlatePreview(
                         if (index < 0 || index >= v) throw IOException("Triangle refers to a missing vertex")
                         indices.put(base + index)
                     }
-                    meshes += Mesh(kind, fits, objectIndex, first, t * 3)
+                    meshes += Mesh(kind, fits, objectIndex, first, t * 3, copy)
                 }
                 vertices.flip()
                 indices.flip()

@@ -16,7 +16,7 @@ class PlatePreviewTest {
     @get:Rule val tmp = TemporaryFolder()
 
     /** A mesh as Engine::write_preview writes it. */
-    class M(val kind: Int, val fits: Boolean, val obj: Int, val vertices: FloatArray, val triangles: IntArray)
+    class M(val kind: Int, val fits: Boolean, val obj: Int, val vertices: FloatArray, val triangles: IntArray, val copy: Int = 0)
 
     /** Bytes in the engine's format (engine/include/pocketslicer/engine.h, write_preview). */
     private fun bytes(bed: FloatArray, height: Float, meshes: List<M>, version: Int = 1, magic: String = "PSPV"): ByteArray {
@@ -26,7 +26,7 @@ class PlatePreviewTest {
         bed.forEach { b.putFloat(it) }
         b.putInt(meshes.size)
         for (m in meshes) {
-            b.put(m.kind.toByte()).put(if (m.fits) 1 else 0).putShort(0).putInt(m.obj)
+            b.put(m.kind.toByte()).put(if (m.fits) 1 else 0).putShort(m.copy.toShort()).putInt(m.obj)
             b.putInt(m.vertices.size / 3)
             m.vertices.forEach { b.putFloat(it) }
             b.putInt(m.triangles.size / 3)
@@ -62,6 +62,15 @@ class PlatePreviewTest {
         assertArrayEquals(intArrayOf(0, 1, 2, 5, 6, 3, 3, 4, 5).sortedArray(), indices.sortedArray())
         assertArrayEquals(intArrayOf(0, 1, 2, 3, 4, 5, 5, 6, 3), indices)
         assertEquals(10f, p.vertices.get(9 + 9), 0f)
+    }
+
+    @Test
+    fun readsTheCopyNumberAsZeroBased() {
+        val second = M(0, true, 2, triangle.vertices, triangle.triangles, copy = 2)
+        val none = M(0, true, 0, triangle.vertices, triangle.triangles, copy = 0) // an older file: the first copy
+        val p = parse(bytes(bed, 250f, listOf(triangle, second, none)))
+        assertEquals(listOf(0, 1, 0), p.meshes.map { it.copy })
+        assertEquals(listOf(0, 2, 0), p.meshes.map { it.objectIndex })
     }
 
     @Test

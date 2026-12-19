@@ -7,6 +7,7 @@ import io.github.reyvanza.pocketslicer.model.ImportedModel
 import io.github.reyvanza.pocketslicer.model.ModelType
 import io.github.reyvanza.pocketslicer.engine.ModelInfo
 import io.github.reyvanza.pocketslicer.engine.ObjectSummary
+import io.github.reyvanza.pocketslicer.engine.ModelEdit
 import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.service.JobResult
@@ -77,8 +78,14 @@ class SliceControllerTest {
         val previewPaths = mutableListOf<String>()
         /** When set, inspect() reports this instead of writing the preview it was asked for. */
         var previewError: String? = null
+        /** When set, an inspection with edits fails as the engine does for an edit naming no copy. */
+        var failWhenEdited = false
         override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String): ModelInspection {
             inspections += placement.plate to placement.centerOnBed
+            if (failWhenEdited && placement.edits.isNotEmpty()) {
+                placements += placement
+                return ModelInspection(false, "Could not apply edit 1")
+            }
             placements += placement
             previewPaths += previewPath
             val answer = inspection(placement.plate, placement.centerOnBed)
@@ -770,6 +777,110 @@ class SliceControllerTest {
         assertTrue(job.layFlat)
         client.reply.complete(JobResult(job.id, JobResult.Status.CANCELED))
         advanceUntilIdle()
+    }
+
+    @Test
+    fun editsFromTheViewAreSentToTheEngineAndTheJobAndCanBeUndone() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        val lay = ModelEdit.LayOnFace(0, 0, 0.0, -1.0, 0.0)
+        val move = ModelEdit.Move(0, 0, 5.0, -2.0)
+        c.edit(lay)
+        advanceUntilIdle()
+        assertEquals(listOf<ModelEdit>(lay), client.placements.last().edits)
+        assertEquals(CopyRef(0, 0), c.state.value.selectedCopy)
+        c.edit(move)
+        advanceUntilIdle()
+        assertEquals(listOf(lay, move), c.state.value.edits)
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals(listOf(lay, move), job.edits)
+        client.reply.complete(JobResult(job.id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
+        c.undoEdit()
+        advanceUntilIdle()
+        assertEquals(listOf<ModelEdit>(lay), client.placements.last().edits)
+        c.resetEdits()
+        advanceUntilIdle()
+        assertEquals(emptyList<ModelEdit>(), client.placements.last().edits)
+        assertNull(c.state.value.selectedCopy)
+    }
+
+    @Test
+    fun anEditIsRefusedWhileTheViewOfTheLastOneIsStillBeingMade() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.edit(ModelEdit.Rotate(0, 0, 15.0))
+        // No advance: the engine has not answered, so the next edit would be measured on a stale view.
+        c.edit(ModelEdit.Move(0, 0, 5.0, 0.0))
+        c.undoEdit()
+        advanceUntilIdle()
+        assertEquals(listOf<ModelEdit>(ModelEdit.Rotate(0, 0, 15.0)), c.state.value.edits)
+        // Nothing to take back, or an invalid edit: no new inspection.
+        val count = client.placements.size
+        c.edit(ModelEdit.Move(0, 0, Double.NaN, 0.0))
+        c.resetEdits()
+        advanceUntilIdle()
+        assertEquals(emptyList<ModelEdit>(), c.state.value.edits)
+        c.resetEdits()
+        c.undoEdit()
+        advanceUntilIdle()
+        assertEquals(count + 1, client.placements.size)
+    }
+
+    @Test
+    fun editsTheEngineCannotApplyAreDroppedWithANoticeAndTheViewComesBack() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        client.failWhenEdited = true
+        assertTrue(c.edit(ModelEdit.Rotate(0, 0, 15.0)))
+        advanceUntilIdle()
+        assertEquals(emptyList<ModelEdit>(), c.state.value.edits)
+        assertEquals(emptyList<ModelEdit>(), client.placements.last().edits)
+        assertEquals(true, c.state.value.message?.contains("dropped"))
+        assertEquals(false, c.state.value.inspecting)
+        assertTrue(c.state.value.inspection != null)
+    }
+
+    @Test
+    fun anEditThatIsNotTakenReportsItAndTheCapShowsAMessage() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.LayOnFace(0, 0, 0.0, 0.0, 1.0)))
+        assertEquals(false, c.edit(ModelEdit.Move(0, 0, 1.0, 1.0))) // still inspecting
+        advanceUntilIdle()
+        assertEquals(false, c.edit(ModelEdit.Move(0, 0, Double.NaN, 1.0)))
+        assertNull(c.state.value.message)
+        // Fill the list with edits that never fold together.
+        repeat(ModelEdit.MAX_EDITS) {
+            c.edit(ModelEdit.LayOnFace(0, 0, 0.0, 0.0, 1.0 + it))
+            advanceUntilIdle()
+        }
+        assertEquals(ModelEdit.MAX_EDITS, c.state.value.edits.size)
+        assertEquals(false, c.edit(ModelEdit.LayOnFace(0, 0, 1.0, 0.0, 0.0)))
+        assertEquals(true, c.state.value.message?.contains("Too many"))
+    }
+
+    @Test
+    fun editsMadeOnOneLayoutAreDroppedWhenLayFlatScaleCentringOrPlateChange() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        val edit = ModelEdit.Rotate(0, 0, 90.0)
+        for (change in listOf<() -> Unit>({ c.setLayFlat(true) }, { c.setScale(2.0) }, { c.setCenterOnBed(true) }, { c.selectPlate(1) })) {
+            c.edit(edit)
+            advanceUntilIdle()
+            assertEquals(listOf<ModelEdit>(edit), c.state.value.edits)
+            change()
+            advanceUntilIdle()
+            assertEquals(emptyList<ModelEdit>(), c.state.value.edits)
+            assertEquals(emptyList<ModelEdit>(), client.placements.last().edits)
+        }
     }
 
     @Test

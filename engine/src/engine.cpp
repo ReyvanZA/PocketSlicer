@@ -950,6 +950,75 @@ int Engine::lay_flat()
     return turned;
 }
 
+// Finds copy number `copy` (among the selected plate's copies of that object,
+// in the order write_preview() numbers them) of the `object`th object on the
+// selected plate (as objects() lists them). False when there is none.
+template <class State> // Engine::Impl, which is private
+static bool find_plate_copy(const State &d, size_t object, size_t copy, ModelObject *&found, size_t &instance)
+{
+    size_t index = 0;
+    for (ModelObject *o : d.model.objects) {
+        const std::vector<size_t> here = d.instances_on_selected_plate(*o);
+        if (here.empty())
+            continue;
+        if (index++ != object)
+            continue;
+        if (copy >= here.size())
+            return false;
+        found    = o;
+        instance = here[copy];
+        return true;
+    }
+    return false;
+}
+
+bool Engine::lay_on_face(size_t object, size_t copy, double nx, double ny, double nz)
+{
+    Impl &d = *m_impl;
+    Vec3d normal(nx, ny, nz);
+    if (!d.model_loaded || !normal.allFinite() || normal.norm() < 1e-9)
+        return false;
+    ModelObject *found = nullptr;
+    size_t       i     = 0;
+    if (!find_plate_copy(d, object, copy, found, i))
+        return false;
+    normal.normalize();
+    // Turned in place: the copy's middle stays where it was.
+    const Vec2d       middle = found->instance_bounding_box(i).center().head<2>();
+    const Transform3d rotation(Eigen::Quaterniond::FromTwoVectors(normal, -Vec3d::UnitZ()));
+    transform_copy(*found, i, rotation, middle);
+    return true;
+}
+
+bool Engine::rotate_z(size_t object, size_t copy, double degrees)
+{
+    Impl &d = *m_impl;
+    if (!d.model_loaded || !std::isfinite(degrees))
+        return false;
+    ModelObject *found = nullptr;
+    size_t       i     = 0;
+    if (!find_plate_copy(d, object, copy, found, i))
+        return false;
+    const Vec2d       middle = found->instance_bounding_box(i).center().head<2>();
+    const Transform3d rotation(Eigen::AngleAxisd(degrees * M_PI / 180., Vec3d::UnitZ()));
+    transform_copy(*found, i, rotation, middle);
+    return true;
+}
+
+bool Engine::move_copy(size_t object, size_t copy, double dx, double dy)
+{
+    Impl &d = *m_impl;
+    if (!d.model_loaded || !std::isfinite(dx) || !std::isfinite(dy))
+        return false;
+    ModelObject *found = nullptr;
+    size_t       i     = 0;
+    if (!find_plate_copy(d, object, copy, found, i))
+        return false;
+    const Vec2d middle = found->instance_bounding_box(i).center().head<2>() + Vec2d(dx, dy);
+    transform_copy(*found, i, Transform3d::Identity(), middle);
+    return true;
+}
+
 bool Engine::scale(double factor)
 {
     Impl &d = *m_impl;
@@ -1086,7 +1155,9 @@ bool Engine::write_preview(const std::string &path, std::string *error) const
             const std::vector<size_t> here = d.instances_on_selected_plate(*object);
             if (here.empty())
                 continue;
+            size_t copy_number = 0;
             for (size_t i : here) {
+                ++copy_number;
                 const ModelInstance &instance = *object->instances[i];
                 const bool           fits     = !bed.empty() && instance.print_volume_state == ModelInstancePVS_Inside;
                 for (const ModelVolume *volume : object->volumes) {
@@ -1100,7 +1171,7 @@ bool Engine::write_preview(const std::string &path, std::string *error) const
                     chunk.reserve(16 + its.vertices.size() * 12 + its.indices.size() * 12);
                     put<uint8_t>(chunk, volume->is_negative_volume() ? 1 : 0);
                     put<uint8_t>(chunk, fits ? 1 : 0);
-                    put<uint16_t>(chunk, 0);
+                    put<uint16_t>(chunk, uint16_t(std::min<size_t>(copy_number, 65535)));
                     put<uint32_t>(chunk, index);
                     put<uint32_t>(chunk, uint32_t(its.vertices.size()));
                     for (const stl_vertex &v : its.vertices) {

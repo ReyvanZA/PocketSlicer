@@ -3,6 +3,9 @@
 #include <charconv>
 #include <cmath>
 #include <exception>
+#include <locale>
+#include <sstream>
+#include <vector>
 
 namespace pocketslicer::bridge {
 
@@ -321,7 +324,62 @@ std::string model_info(const Engine &engine)
            "],\"objects\":[" + objects + "],\"fitScale\":" + json_number(engine.fit_scale()) + "}";
 }
 
-std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, bool center)
+namespace {
+
+std::vector<std::string> split(const std::string &text, char separator)
+{
+    std::vector<std::string> out;
+    size_t                   start = 0;
+    while (true) {
+        const size_t end = text.find(separator, start);
+        out.push_back(text.substr(start, end == std::string::npos ? std::string::npos : end - start));
+        if (end == std::string::npos)
+            return out;
+        start = end + 1;
+    }
+}
+
+bool parse_number(const std::string &text, double &value)
+{
+    // A stream with the classic locale ignores the C locale, unlike strtod
+    // (and libc++ has no from_chars for doubles).
+    if (text.empty())
+        return false;
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    in >> value;
+    return !in.fail() && in.peek() == std::char_traits<char>::eof() && std::isfinite(value);
+}
+
+// Applies one edit (see place_model); false when it is malformed or has no copy to act on.
+bool apply_edit(Engine &engine, const std::string &edit)
+{
+    const std::vector<std::string> f = split(edit, ',');
+    if (f.size() < 4 || f[0].size() != 1)
+        return false;
+    double object = 0, copy = 0;
+    if (!parse_number(f[1], object) || !parse_number(f[2], copy) || object < 0 || copy < 0 || object != std::floor(object) ||
+        copy != std::floor(copy) || object > 1e6 || copy > 1e6)
+        return false;
+    std::vector<double> v;
+    for (size_t i = 3; i < f.size(); ++i) {
+        double x = 0;
+        if (!parse_number(f[i], x))
+            return false;
+        v.push_back(x);
+    }
+    const size_t o = size_t(object), c = size_t(copy);
+    switch (f[0][0]) {
+    case 'f': return v.size() == 3 && engine.lay_on_face(o, c, v[0], v[1], v[2]);
+    case 'r': return v.size() == 1 && engine.rotate_z(o, c, v[0]);
+    case 'm': return v.size() == 2 && engine.move_copy(o, c, v[0], v[1]);
+    default: return false;
+    }
+}
+
+} // namespace
+
+std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, bool center, const std::string &edits)
 {
     auto result = [](const std::string &error) {
         return "{\"ok\":" + bool_json(error.empty()) + ",\"error\":" + json_string(error) + "}";
@@ -339,6 +397,14 @@ std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, 
         return result("Cannot scale by " + json_number(scale * 100.) + "%");
     if (center && !engine.center_on_bed())
         return result("Could not centre the model on the bed");
+    if (!edits.empty()) {
+        int n = 0;
+        for (const std::string &edit : split(edits, ';')) {
+            ++n;
+            if (!apply_edit(engine, edit))
+                return result("Could not apply edit " + std::to_string(n) + " (" + edit.substr(0, 60) + ")");
+        }
+    }
     return result("");
 }
 

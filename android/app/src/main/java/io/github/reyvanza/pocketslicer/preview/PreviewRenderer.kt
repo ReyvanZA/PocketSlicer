@@ -31,6 +31,9 @@ class PreviewRenderer : GLSurfaceView.Renderer {
 
     @Volatile var camera: OrbitCamera = OrbitCamera()
 
+    /** One copy of an object drawn highlighted and shifted by a drag in progress; null = none. */
+    @Volatile var selection: CopySelection? = null
+
     /** Width / height of the surface; 1 until it is known. */
     @Volatile var aspect: Float = 1f
         private set
@@ -130,11 +133,31 @@ class PreviewRenderer : GLSurfaceView.Renderer {
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, buffers[1])
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, 0)
+        val sel = selection
+        val uMvp = GLES30.glGetUniformLocation(meshProgram, "uMvp")
+        val uView = GLES30.glGetUniformLocation(meshProgram, "uView")
         for (m in p.meshes) {
             if (m.kind != PlatePreview.Kind.PART) continue
-            if (m.fits || p.bed.isEmpty()) GLES30.glUniform4f(color, 0.25f, 0.55f, 0.85f, 1f)
-            else GLES30.glUniform4f(color, 0.93f, 0.5f, 0.2f, 1f)
+            val picked = sel != null && sel.objectIndex == m.objectIndex && sel.copy == m.copy
+            val fine = m.fits || p.bed.isEmpty()
+            when {
+                picked && fine -> GLES30.glUniform4f(color, 0.2f, 0.7f, 0.6f, 1f)
+                picked -> GLES30.glUniform4f(color, 0.95f, 0.4f, 0.3f, 1f)
+                fine -> GLES30.glUniform4f(color, 0.25f, 0.55f, 0.85f, 1f)
+                else -> GLES30.glUniform4f(color, 0.93f, 0.5f, 0.2f, 1f)
+            }
+            // A copy being dragged is drawn where the finger has taken it.
+            val shifted = picked && (sel!!.dx != 0f || sel.dy != 0f)
+            if (shifted) {
+                val t = Mat4.translation(sel!!.dx, sel.dy, 0f)
+                GLES30.glUniformMatrix4fv(uMvp, 1, false, Mat4.multiply(mvp, t), 0)
+                GLES30.glUniformMatrix4fv(uView, 1, false, Mat4.multiply(view, t), 0)
+            }
             GLES30.glDrawElements(GLES30.GL_TRIANGLES, m.count, GLES30.GL_UNSIGNED_INT, m.first * 4)
+            if (shifted) {
+                GLES30.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
+                GLES30.glUniformMatrix4fv(uView, 1, false, view, 0)
+            }
         }
         // Negative volumes last, see-through, without hiding what is behind them.
         if (p.meshes.any { it.kind == PlatePreview.Kind.NEGATIVE_VOLUME }) {
@@ -311,6 +334,9 @@ void main() { fragColor = uColor; }
 """
     }
 }
+
+/** A copy of an object (as ModelEdit counts them) to highlight, drawn [dx], [dy] mm from where the engine put it. */
+data class CopySelection(val objectIndex: Int, val copy: Int, val dx: Float = 0f, val dy: Float = 0f)
 
 /** Layers [firstLayer]..[lastLayer] (0-based, inclusive) of [gcode]. */
 data class ToolpathView(val gcode: GcodePreview, val firstLayer: Int, val lastLayer: Int)
