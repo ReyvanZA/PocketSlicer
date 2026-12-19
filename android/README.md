@@ -67,6 +67,21 @@ keep the keystore out of the repository and pass:
 Android refuses an update signed with a different key, so the first install with the new key needs
 the app uninstalled first (imported profiles are lost; export them as G-code from the desktop again).
 
+### Publishing a beta
+
+Set `versionName` (for example `0.9.0-beta.2`) and raise `versionCode` in `app/build.gradle.kts`,
+merge, then push a matching tag from `main`:
+
+```sh
+git tag v0.9.0-beta.2 && git push origin v0.9.0-beta.2
+```
+
+CI builds everything and, once every job passes, its `release` job publishes the release APK as a
+GitHub pre-release named `PocketSlicer-<version>.apk`, with a `.sha256` file and
+`docs/release-notes.md` as the notes. `tools/release_info.py` stops the release if the tag does not
+match `versionName`, or if the version has no `-beta` style suffix: the app stays a beta until the
+owner says otherwise.
+
 ### About, licence and crash reports
 
 The About screen (from the main screen) shows the version and the commit it was built from, the

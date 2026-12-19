@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+    # A version tag (v0.9.0-beta.1) builds everything and publishes the APK as
+    # a GitHub pre-release (the release job at the end).
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -307,3 +310,37 @@ jobs:
             android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    # Runs only for a pushed version tag, after every other job has passed.
+    # tools/release_info.py refuses a tag that does not match the app's
+    # versionName, or a final (non-beta) version while the app is in beta.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [unit-tests, engine, android, app-unit-tests, app-apk]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag against the app version
+        id: info
+        run: python3 tools/release_info.py "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
+      - name: Download the APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: pocketslicer-apks
+          path: apks
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_NAME: ${{ steps.info.outputs.apk_name }}
+          VERSION: ${{ steps.info.outputs.version }}
+          PRERELEASE: ${{ steps.info.outputs.prerelease }}
+        run: |
+          cp apks/release/app-release.apk "$APK_NAME"
+          sha256sum "$APK_NAME" > "$APK_NAME.sha256"
+          flag=""
+          if [ "$PRERELEASE" = true ]; then flag="--prerelease"; fi
+          gh release create "$GITHUB_REF_NAME" "$APK_NAME" "$APK_NAME.sha256" $flag \
+            --title "PocketSlicer $VERSION" --notes-file docs/release-notes.md

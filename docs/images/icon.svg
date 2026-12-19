@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <!-- The app icon (android/app/src/main/res/drawable/ic_launcher.xml): a nozzle over three layers. -->
+  <rect width="108" height="108" rx="24" fill="#1F6F5C"/>
+  <path fill="#FFFFFF" d="M42,22h24v16l-8,10h-8l-8,-10z"/>
+  <path fill="#FFFFFF" d="M26,62h56v8h-56z M30,74h48v8h-48z M34,86h40v8h-40z"/>
+</svg>
