@@ -47,5 +47,27 @@ class ModelImporter(private val resolver: ContentResolver, private val importDir
         return ImportedModel(name ?: target.name, type, target, copied)
     }
 
+    /**
+     * Takes a finished download. Same checks and result as [import]; [file]
+     * is moved into place, so it must be on the same disk (the cache).
+     */
+    fun importFile(displayName: String?, file: File): ImportedModel {
+        val size = file.length()
+        val header = file.inputStream().use { ModelFiles.readHeader(it) }
+        val type = ModelFiles.detect(displayName, header, size)
+        if (type == null) {
+            file.delete()
+            throw IOException("This is not an STL or 3MF file")
+        }
+        val target = File(importDir, "model." + type.extension)
+        importDir.mkdirs()
+        if (!file.renameTo(target)) throw IOException("Could not store the downloaded file")
+        importDir.listFiles()?.forEach { if (it != target) it.delete() }
+        return ImportedModel(displayName ?: target.name, type, target, size)
+    }
+
+    /** Where a download is written before [importFile] checks it. */
+    fun downloadTarget(): File = File(importDir, "download.tmp")
+
     private fun open(uri: Uri) = resolver.openInputStream(uri) ?: throw IOException("Could not open the file")
 }
