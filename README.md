@@ -74,7 +74,16 @@ your desktop would make with the same settings.
     <td align="center"><img src="docs/screenshots/07-advanced.png" width="240" alt="All settings"><br><sub>Every setting, searchable</sub></td>
     <td align="center"><img src="docs/screenshots/08-about.png" width="240" alt="About"><br><sub>Free software, AGPL-3.0</sub></td>
   </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/10-gcode-preview.png" width="240" alt="G-code preview"><br><sub>G-code preview, layer by layer</sub></td>
+    <td align="center"><img src="docs/screenshots/11-printer.png" width="240" alt="Printer settings"><br><sub>Printer: your Mainsail address</sub></td>
+    <td></td>
+  </tr>
 </table>
+
+The model in the screenshots is [#3DBenchy](https://www.3dbenchy.com/) by Daniel Norée and Paulo Kiefe
+(CreativeTools), released under [CC0 1.0](https://www.3dbenchy.com/license/). The printer address in
+the Printer screenshot is a placeholder.
 
 ## Install
 
