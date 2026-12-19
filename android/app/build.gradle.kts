@@ -44,8 +44,8 @@ android {
         applicationId = "io.github.reyvanza.pocketslicer"
         minSdk = 29 // the engine is built for API 29 (engine/android/toolchain.cmake)
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.9.0-beta.2"
+        versionCode = 5
+        versionName = "0.9.0-beta.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" } // the only ABI the engine is built for
         buildConfigField("String", "SOURCE_REVISION", "\"$sourceRevision\"")
