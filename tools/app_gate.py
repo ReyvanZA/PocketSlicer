@@ -24,6 +24,8 @@ instrumentation tests in android/app/src/androidTest:
   result reports the filament cost and its file name;
 - AboutTest: the credit, version, licence and third-party texts, and the
   opt-in crash reports (off by default, deleted when turned off).
+- SendToPrinterTest: a sliced G-code goes to a fake Moonraker on the phone
+  over plain http, as an upload only and then with print=true.
 
 Prints each test's result and the memory readings the cycle test logs. Both
 APKs are uninstalled afterwards unless --keep-installed (the app itself is

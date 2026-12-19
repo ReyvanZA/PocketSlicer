@@ -47,8 +47,12 @@ fun SliceScreen(
     onUseProjectSettings: () -> Unit,
     onAdvanced: () -> Unit = {},
     onAbout: () -> Unit = {},
+    printer: PrinterController,
+    onPrinterSettings: () -> Unit,
+    onOpenUrl: (String) -> Unit,
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
+    val printerState by printer.state.collectAsStateWithLifecycle()
     val profileState by profiles.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
@@ -63,6 +67,12 @@ fun SliceScreen(
         profileState.message?.let {
             snackbar.showSnackbar(it)
             profiles.messageShown()
+        }
+    }
+    LaunchedEffect(printerState.message) {
+        printerState.message?.let {
+            snackbar.showSnackbar(it)
+            printer.messageShown()
         }
     }
 
@@ -172,6 +182,14 @@ fun SliceScreen(
                             }
                             OutlinedButton(onClick = { onShare(phase.gcode) }) { Text(stringResource(R.string.share_gcode)) }
                         }
+                        SendToPrinter(
+                            gcode = phase.gcode,
+                            state = printerState,
+                            onSend = printer::send,
+                            onCancel = printer::cancelSend,
+                            onSetUp = onPrinterSettings,
+                            onOpenUrl = onOpenUrl,
+                        )
                         Messages(phase.warnings)
                     }
                     is Phase.Failed -> Text(
@@ -189,6 +207,9 @@ fun SliceScreen(
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f),
                     )
+                    TextButton(onClick = onPrinterSettings, enabled = !busy, modifier = Modifier.testTag("printerSettings")) {
+                        Text(stringResource(R.string.printer))
+                    }
                     TextButton(onClick = onAbout, modifier = Modifier.testTag("about")) { Text(stringResource(R.string.about)) }
                 }
             }

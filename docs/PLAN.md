@@ -16,6 +16,14 @@ decisions the code depends on.
   enforcers/blockers are ignored, with a notice. Model parts and negative volumes are kept.
 - Single extruder. G-code thumbnail deferred to after v1.
 
+## Additions to v1 agreed with the owner
+
+- Send to printer (Rey, 2026-12-19): set up a Klipper printer by its Mainsail address
+  (optional Moonraker API key), test the connection, then "Send to printer" (upload only, with
+  "View in printer" opening Mainsail's G-code viewer) or "Print" (upload and start, after a
+  confirmation). Moonraker HTTP API only (`/server/info`, `/server/files/upload`); plain http on
+  the local network is allowed. No other printer firmware or cloud service.
+
 ## Fixed decisions
 
 | Decision | Value |

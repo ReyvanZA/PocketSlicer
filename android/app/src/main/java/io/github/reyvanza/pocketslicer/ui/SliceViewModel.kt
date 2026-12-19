@@ -7,6 +7,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.reyvanza.pocketslicer.model.ModelFiles
 import io.github.reyvanza.pocketslicer.model.ModelImporter
+import io.github.reyvanza.pocketslicer.printer.MoonrakerClient
+import io.github.reyvanza.pocketslicer.printer.PrinterStore
 import io.github.reyvanza.pocketslicer.profile.ProfileFiles
 import io.github.reyvanza.pocketslicer.profile.ProfileStore
 import io.github.reyvanza.pocketslicer.service.EngineClient
@@ -30,6 +32,8 @@ class SliceViewModel(app: Application) : AndroidViewModel(app) {
         Dispatchers.IO,
         profilePath = profiles::activeProfilePath,
     )
+
+    val printer = PrinterController(viewModelScope, PrinterStore(File(app.filesDir, "printer.json")), MoonrakerClient(), Dispatchers.IO)
 
     val advanced = AdvancedSettingsController(viewModelScope, client, profiles::activeProfilePath)
 

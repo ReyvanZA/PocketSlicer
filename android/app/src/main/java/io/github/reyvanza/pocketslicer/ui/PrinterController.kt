@@ -1,0 +1,169 @@
+package io.github.reyvanza.pocketslicer.ui
+
+import io.github.reyvanza.pocketslicer.printer.PrinterAddress
+import io.github.reyvanza.pocketslicer.printer.PrinterConfig
+import io.github.reyvanza.pocketslicer.printer.PrinterLink
+import io.github.reyvanza.pocketslicer.printer.PrinterStatus
+import io.github.reyvanza.pocketslicer.printer.PrinterStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+sealed interface CheckState {
+    data object Idle : CheckState
+    data object Checking : CheckState
+    data class Ok(val status: PrinterStatus) : CheckState
+    data class Failed(val error: String) : CheckState
+}
+
+/** Sending one G-code to the printer. [gcode] ties the state to the result it belongs to. */
+sealed interface SendState {
+    data object Idle : SendState
+    data class Sending(val gcode: File, val print: Boolean, val percent: Int = 0) : SendState
+    data class Sent(
+        val gcode: File,
+        val print: Boolean,
+        /** The file's name on the printer. */
+        val remoteName: String,
+        val printStarted: Boolean,
+        val printQueued: Boolean,
+        /** Where it went, for "View in printer". */
+        val address: PrinterAddress,
+    ) : SendState
+    data class Failed(val gcode: File, val print: Boolean, val error: String) : SendState
+}
+
+data class PrinterUiState(
+    /** The saved connection; null until one is set up. */
+    val config: PrinterConfig? = null,
+    val check: CheckState = CheckState.Idle,
+    val send: SendState = SendState.Idle,
+    /** A one-off message for the screen; cleared with [PrinterController.messageShown]. */
+    val message: String? = null,
+)
+
+/**
+ * The printer connection (Mainsail / Moonraker): set it up, test it, and send
+ * a sliced G-code, with or without starting the print. No Android types, so
+ * it is unit-tested on the JVM with a fake [PrinterLink]. Call from the main thread.
+ */
+class PrinterController(
+    private val scope: CoroutineScope,
+    private val store: PrinterStore,
+    private val link: PrinterLink,
+    private val io: CoroutineDispatcher,
+) {
+    private val _state = MutableStateFlow(PrinterUiState(config = store.load()))
+    val state: StateFlow<PrinterUiState> = _state.asStateFlow()
+
+    private var checking: Job? = null
+    private var sending: Job? = null
+
+    val sendingNow: Boolean get() = _state.value.send is SendState.Sending
+
+    /** Reads the settings form; an error message for the screen when the address is not one. */
+    fun configFrom(addressText: String, apiKey: String): Result<PrinterConfig> {
+        val address = PrinterAddress.parse(addressText)
+            ?: return Result.failure(IllegalArgumentException("Enter the address you open Mainsail with, e.g. 192.168.1.50 or ender3.local"))
+        return Result.success(PrinterConfig(address, apiKey.trim()))
+    }
+
+    /** Saves the connection. Returns an error for the screen, or null when saved. */
+    fun save(addressText: String, apiKey: String): String? {
+        val config = configFrom(addressText, apiKey).getOrElse { return it.message }
+        if (config == _state.value.config) return null
+        val saved = runCatching { store.save(config) }
+        saved.exceptionOrNull()?.let { return it.message ?: "Could not save the printer settings" }
+        _state.update { it.copy(config = config, message = "Printer saved") }
+        return null
+    }
+
+    /** Forgets the connection. Not while a G-code is being sent. */
+    fun forget() {
+        if (sendingNow) return
+        checking?.cancel()
+        store.clear()
+        _state.update { PrinterUiState(message = "Printer removed") }
+    }
+
+    /** Tests a connection (the one being typed, saved or not): reaches Moonraker and reads Klipper's state. */
+    fun test(addressText: String, apiKey: String) {
+        val config = configFrom(addressText, apiKey).getOrElse { e ->
+            _state.update { it.copy(check = CheckState.Failed(e.message.orEmpty())) }
+            return
+        }
+        checking?.cancel()
+        _state.update { it.copy(check = CheckState.Checking) }
+        checking = scope.launch {
+            val result = try {
+                CheckState.Ok(withContext(io) { link.status(config) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                CheckState.Failed(e.message ?: e.javaClass.simpleName)
+            }
+            _state.update { it.copy(check = result) }
+        }
+    }
+
+    /** The test result belongs to the values tested; editing them clears it. */
+    fun clearCheck() {
+        checking?.cancel()
+        _state.update { it.copy(check = CheckState.Idle) }
+    }
+
+    /**
+     * Uploads [gcode] to the saved printer's G-code folder under its own name,
+     * and starts printing it when [print] is true. One at a time.
+     */
+    fun send(gcode: File, print: Boolean) {
+        val config = _state.value.config ?: return
+        if (sendingNow) return
+        _state.update { it.copy(send = SendState.Sending(gcode, print), message = null) }
+        sending = scope.launch {
+            val next = try {
+                val r = withContext(io) {
+                    link.upload(config, gcode, gcode.name, print) { pct ->
+                        _state.update { st ->
+                            val s = st.send
+                            if (s is SendState.Sending && s.gcode == gcode) st.copy(send = s.copy(percent = pct)) else st
+                        }
+                    }
+                }
+                SendState.Sent(gcode, print, r.remoteName, r.printStarted, r.printQueued, config.address)
+            } catch (e: CancellationException) {
+                _state.update { it.copy(send = SendState.Idle, message = "Upload canceled") }
+                throw e
+            } catch (e: Exception) {
+                SendState.Failed(gcode, print, e.message ?: e.javaClass.simpleName)
+            } finally {
+                sending = null
+            }
+            _state.update { it.copy(send = next, message = sentMessage(next)) }
+        }
+    }
+
+    fun cancelSend() {
+        if (sendingNow) sending?.cancel()
+    }
+
+    fun messageShown() = _state.update { it.copy(message = null) }
+
+    private fun sentMessage(s: SendState): String? = when (s) {
+        is SendState.Sent -> when {
+            !s.print -> "Sent ${s.remoteName} to the printer"
+            s.printStarted -> "Printing ${s.remoteName}"
+            s.printQueued -> "Sent ${s.remoteName}; it is in the printer's queue"
+            else -> "Sent ${s.remoteName}, but the printer did not start it. It may be busy or not ready."
+        }
+        else -> null
+    }
+}

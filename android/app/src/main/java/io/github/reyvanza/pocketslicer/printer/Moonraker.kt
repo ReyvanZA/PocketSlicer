@@ -1,0 +1,223 @@
+package io.github.reyvanza.pocketslicer.printer
+
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.net.ConnectException
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.net.UnknownHostException
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
+
+/** Where to send G-code: the printer's Mainsail address and, if Moonraker asks for one, its API key. */
+data class PrinterConfig(val address: PrinterAddress, val apiKey: String = "")
+
+/** What the connection test found. */
+data class PrinterStatus(
+    /** Klipper's state as Moonraker reports it: "ready", "startup", "shutdown", "error" or "disconnected". */
+    val klippyState: String,
+    val moonrakerVersion: String,
+) {
+    val ready: Boolean get() = klippyState == "ready"
+}
+
+/** The upload's outcome. [remoteName] is the file's path in the printer's G-code folder. */
+data class UploadResult(val remoteName: String, val printStarted: Boolean, val printQueued: Boolean)
+
+/** A failure with a message for the screen. */
+class PrinterException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+/** The printer as the app uses it; faked in unit tests. */
+interface PrinterLink {
+    suspend fun status(config: PrinterConfig): PrinterStatus
+
+    /**
+     * Uploads [file] to the printer's G-code folder as [name], and starts
+     * printing it when [print] is true. [progress] gets 0..100.
+     */
+    suspend fun upload(config: PrinterConfig, file: File, name: String, print: Boolean, progress: (Int) -> Unit): UploadResult
+}
+
+/**
+ * Moonraker's HTTP API (the server behind Mainsail): `GET /server/info` and
+ * `POST /server/files/upload`. Blocking I/O: call it off the main thread.
+ * Cancelling the calling coroutine stops an upload between chunks.
+ */
+class MoonrakerClient(
+    private val connectTimeoutMs: Int = 5_000,
+    private val readTimeoutMs: Int = 30_000,
+) : PrinterLink {
+
+    override suspend fun status(config: PrinterConfig): PrinterStatus {
+        val conn = open(config, "/server/info")
+        try {
+            val body = readResponse(conn, config)
+            return parseStatus(body)
+        } catch (e: IOException) {
+            throw explain(e, config)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    override suspend fun upload(
+        config: PrinterConfig,
+        file: File,
+        name: String,
+        print: Boolean,
+        progress: (Int) -> Unit,
+    ): UploadResult {
+        val job = currentCoroutineContext()[Job]
+        val boundary = "PocketSlicer" + UUID.randomUUID().toString().replace("-", "")
+        val head = multipartHead(boundary, name, print)
+        val tail = "\r\n--$boundary--\r\n".toByteArray()
+        val size = file.length()
+        val conn = open(config, "/server/files/upload")
+        try {
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            // Streams the file instead of holding it in memory.
+            conn.setFixedLengthStreamingMode(head.size + size + tail.size)
+            progress(0)
+            conn.outputStream.use { out ->
+                out.write(head)
+                file.inputStream().use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    var sent = 0L
+                    var shown = 0
+                    while (true) {
+                        if (job?.isActive == false) throw CancellationException("Upload canceled")
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        sent += n
+                        val pct = if (size == 0L) 100 else (sent * 100 / size).toInt()
+                        if (pct != shown) {
+                            shown = pct
+                            progress(pct)
+                        }
+                    }
+                }
+                out.write(tail)
+            }
+            val body = readResponse(conn, config)
+            return parseUpload(body, name)
+        } catch (e: IOException) {
+            throw explain(e, config)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun open(config: PrinterConfig, path: String): HttpURLConnection {
+        val conn = URL(config.address.api(path)).openConnection() as HttpURLConnection
+        conn.connectTimeout = connectTimeoutMs
+        conn.readTimeout = readTimeoutMs
+        conn.instanceFollowRedirects = false
+        conn.setRequestProperty("Accept", "application/json")
+        if (config.apiKey.isNotBlank()) conn.setRequestProperty("X-Api-Key", config.apiKey.trim())
+        return conn
+    }
+
+    /** The body of a 2xx answer; otherwise a [PrinterException] with Moonraker's message. */
+    private fun readResponse(conn: HttpURLConnection, config: PrinterConfig): String {
+        val code = conn.responseCode
+        if (code in 200..299) return conn.inputStream.use { it.readLimited() }
+        val body = conn.errorStream?.use { runCatching { it.readLimited() }.getOrNull() }.orEmpty()
+        throw PrinterException(httpError(code, errorMessage(body), config))
+    }
+
+    /** Turns low-level network errors into something a person can act on. */
+    private fun explain(e: IOException, config: PrinterConfig): IOException = when (e) {
+        is PrinterException -> e
+        is UnknownHostException -> PrinterException("Could not find the printer at ${config.address.host}. Check the address.", e)
+        is ConnectException, is SocketTimeoutException ->
+            PrinterException("Could not reach the printer at ${config.address.host}. Is the phone on the same network, and the printer on?", e)
+        else -> PrinterException("Could not talk to the printer: ${e.message ?: e.javaClass.simpleName}", e)
+    }
+
+    companion object {
+        /** The largest answer read; Moonraker's are a few kB. */
+        private const val MAX_RESPONSE_BYTES = 1 shl 20
+
+        private fun InputStream.readLimited(): String {
+            // readNBytes needs Android 13; minSdk is 29.
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8 * 1024)
+            while (out.size() < MAX_RESPONSE_BYTES) {
+                val n = read(buf, 0, minOf(buf.size, MAX_RESPONSE_BYTES - out.size()))
+                if (n < 0) break
+                out.write(buf, 0, n)
+            }
+            return out.toString("UTF-8")
+        }
+
+        /**
+         * The form fields before the file's bytes. The name goes in a quoted
+         * header value, so quotes and line breaks are replaced.
+         */
+        fun multipartHead(boundary: String, name: String, print: Boolean): ByteArray {
+            val safe = name.replace(Regex("[\"\\r\\n]"), "_")
+            return buildString {
+                field(boundary, "root", "gcodes")
+                field(boundary, "print", if (print) "true" else "false")
+                append("--$boundary\r\n")
+                append("Content-Disposition: form-data; name=\"file\"; filename=\"$safe\"\r\n")
+                append("Content-Type: application/octet-stream\r\n\r\n")
+            }.toByteArray(Charsets.UTF_8)
+        }
+
+        private fun StringBuilder.field(boundary: String, name: String, value: String) {
+            append("--$boundary\r\n")
+            append("Content-Disposition: form-data; name=\"$name\"\r\n\r\n")
+            append(value).append("\r\n")
+        }
+
+        /** Moonraker wraps most answers in {"result": …}; uploads may come unwrapped. */
+        private fun unwrap(body: String): JSONObject {
+            val json = try {
+                JSONObject(body)
+            } catch (e: JSONException) {
+                throw PrinterException("The printer gave an answer that is not Moonraker's. Is this the Mainsail address?", e)
+            }
+            return json.optJSONObject("result") ?: json
+        }
+
+        fun parseStatus(body: String): PrinterStatus {
+            val r = unwrap(body)
+            if (!r.has("klippy_state")) {
+                throw PrinterException("The printer gave an answer that is not Moonraker's. Is this the Mainsail address?")
+            }
+            return PrinterStatus(r.optString("klippy_state"), r.optString("moonraker_version"))
+        }
+
+        fun parseUpload(body: String, sentName: String): UploadResult {
+            val r = unwrap(body)
+            val path = r.optJSONObject("item")?.optString("path")?.takeIf { it.isNotEmpty() } ?: sentName
+            return UploadResult(path, r.optBoolean("print_started"), r.optBoolean("print_queued"))
+        }
+
+        /** Moonraker's error text from {"error": {"message": …}}, if the body has one. */
+        fun errorMessage(body: String): String? = runCatching {
+            JSONObject(body).optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+
+        fun httpError(code: Int, message: String?, config: PrinterConfig): String = when (code) {
+            401, 403 -> if (config.apiKey.isBlank()) {
+                "The printer asks for an API key. Add it in the printer settings."
+            } else {
+                "The printer did not accept the API key."
+            }
+            404 -> "The printer has no Moonraker API at this address. Use the address you open Mainsail with."
+            413 -> "The G-code is too large for the printer's web server."
+            else -> "The printer answered with error $code" + (message?.let { ": $it" } ?: ".")
+        }
+    }
+}
