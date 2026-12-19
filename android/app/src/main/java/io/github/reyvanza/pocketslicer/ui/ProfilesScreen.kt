@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.reyvanza.pocketslicer.R
@@ -106,7 +107,7 @@ fun ProfilesScreen(controller: ProfilesController, onImport: () -> Unit, onBack:
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text(stringResource(R.string.profiles_delete_title)) },
-            text = { Text(p.name) },
+            text = { Text(p.name, maxLines = 3, overflow = TextOverflow.Ellipsis) },
             confirmButton = {
                 TextButton(onClick = { controller.delete(p.id); deleting = null }) { Text(stringResource(R.string.delete)) }
             },
@@ -131,7 +132,7 @@ private fun ProfileRow(
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             RadioButton(selected = selected, onClick = onSelect, enabled = enabled)
             Column(Modifier.weight(1f)) {
-                Text(profile.name, style = MaterialTheme.typography.titleSmall)
+                Text(profile.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(partsLine(profile), style = MaterialTheme.typography.bodySmall)
                 if (profile.unknownKeys.isNotEmpty()) {
                     Text(
@@ -174,7 +175,7 @@ private fun partsLine(p: StoredProfile) =
 private fun ProfileDetailsDialog(p: StoredProfile, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(p.name) },
+        title = { Text(p.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(pluralStringResource(R.plurals.profiles_printer, p.info.printerKeys, p.info.printerName.ifBlank { "–" }, p.info.printerKeys))

@@ -42,6 +42,17 @@ class FormatTest {
     }
 
     @Test
+    fun aScaleOutsideTheAllowedRangeIsRefusedWithAMessage() {
+        for (bad in listOf("1e308", "99999999999", "100001", "0.05", "1e-300")) {
+            assertEquals(bad, null, Format.parsePercent(bad))
+            assertEquals("Enter a scale from 0.1 to 100000 %", Format.scaleProblem(bad))
+        }
+        assertEquals(1000.0, Format.parsePercent("100000")!!, 0.0)
+        assertEquals(0.001, Format.parsePercent("0.1")!!, 1e-12)
+        assertEquals(null, Format.scaleProblem("50"))
+    }
+
+    @Test
     fun layerHeightShowsHundredths() {
         assertEquals("0.20", Format.layerHeight(0.2f))
         assertEquals("12.40", Format.layerHeight(12.4f))
