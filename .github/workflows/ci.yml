@@ -110,6 +110,24 @@ jobs:
         run: |
           python3 tools/soak.py --pslice build/engine/pslice --runs 50 \
             --profile test-corpus/orca/ender3pro_profile.3mf test-corpus/generated/cube_20mm.stl
+      - name: Fuzz the file readers (damaged STL, 3MF and G-code)
+        # tools/fuzz_inputs.py: a bad file must be refused cleanly, never crash,
+        # hang or trip a sanitizer. Fixed seed, so a failure reproduces locally.
+        # Fewer runs under ASan, which is several times slower.
+        if: matrix.variant == 'release' || matrix.variant == 'asan'
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/engine/lsan.supp:print_suppressions=1
+        run: |
+          python3 tools/fuzz_inputs.py --pslice build/engine/pslice --out fuzz-findings \
+            --iterations ${{ matrix.variant == 'asan' && '60' || '300' }} --timeout 300
+      - name: Upload the files that broke the engine
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-findings-${{ matrix.variant }}
+          path: fuzz-findings
+          if-no-files-found: ignore
       - name: Leak check on the corpus
         if: matrix.variant == 'asan'
         env:
