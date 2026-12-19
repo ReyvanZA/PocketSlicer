@@ -141,6 +141,33 @@ checked against desktop OrcaSlicer 2.5.3 on every change.
   [open an issue](https://github.com/ReyvanZA/PocketSlicer/issues), with the phone model and,
   if you can, the model file.
 
+## Roadmap
+
+Here is what is planned next, in the order we plan to do it. Everything under "What it does" above
+already works; this is the list of what comes after. It is a plan, not a promise, and it changes as
+we learn from your feedback.
+
+| # | Feature | Status |
+| --- | --- | --- |
+| 1 | Log and crash report viewer (open, export, share and save from the app) | In progress |
+| 2 | Open models and save G-code with Google Drive or OneDrive, through Android's own file picker | Planned |
+| 3 | Print monitoring from Moonraker: progress, temperatures, pause and cancel | Planned |
+| 4 | G-code thumbnail (PNG) embedded for Mainsail | Planned |
+| 5 | Import OBJ models | Planned |
+| 6 | Move, rotate and arrange objects on the plate | On hold |
+| 7 | Several saved Orca profiles per printer, with quick switching | Planned |
+| 8 | Nightly soak test on an emulator | Planned |
+| 9 | Per-object settings from a 3MF | On hold |
+| 10 | Import STEP models | On hold |
+| 11 | Travel moves in the G-code preview | Planned |
+
+**Maybe later:** Orca's built-in printer and filament library, support and seam painting and
+modifiers, tablet layout and landscape, sending to OctoPrint or PrusaLink, a webcam view,
+calibration prints, translations, and Play Store or F-Droid distribution.
+
+**Not planned for now:** multi-material printing, a server or PC slicing fallback, accounts or
+cloud services inside the app, Bambu LAN or cloud printing, modelling tools, and an iOS version.
+
 ## For developers
 
 The engine is [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) `v2.5.3`, built for Android
