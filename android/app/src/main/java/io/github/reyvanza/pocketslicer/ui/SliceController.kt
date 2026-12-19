@@ -194,8 +194,9 @@ class SliceController(
         // Values read from another profile than the one sliced with would send wrong changes.
         val basics = (s.profile as? ProfileState.Loaded)?.takeIf { it.profilePath == profilePath() }?.basics
         // Without the profile's values the screen offers no changes, so there are none to send.
-        // Advanced changes never hold a quick setting's keys, so the two never clash.
-        val overrides = s.advanced + basics?.let { s.settings.overrides(it) }.orEmpty()
+        // Advanced changes never hold a quick setting's keys; they win on the one key the two share
+        // (the support line spacing).
+        val overrides = basics?.let { s.settings.overrides(it) }.orEmpty() + s.advanced
         val summary = basics?.let { s.settings.summary(it) }
         val job = SliceJob(
             nextJobId++, model.file.path, gcode.path, model.displayName, overrides, profilePath(),
