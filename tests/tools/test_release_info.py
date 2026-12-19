@@ -65,5 +65,54 @@ class ReleaseInfoTest(unittest.TestCase):
                 self.assertEqual(ri.main(["v0.9.0-beta.1", "--gradle", str(Path(tmp) / "missing")]), 1)
 
 
+DEBUG = "AB" * 32
+OTHER = "cd" * 32
+KEYTOOL = ("Alias name: androiddebugkey\nCertificate fingerprints:\n"
+           "\t SHA1: " + ":".join(["11"] * 20) + "\n"
+           "\t SHA256: " + ":".join([DEBUG[i:i + 2] for i in range(0, 64, 2)]) + "\n")
+
+
+def apksigner(digest):
+    return ("Signer #1 certificate DN: CN=Android Debug\n"
+            f"Signer #1 certificate SHA-256 digest: {digest}\n"
+            f"Signer #1 certificate SHA-1 digest: {'22' * 20}\n")
+
+
+class SignerTest(unittest.TestCase):
+    def test_reads_both_formats(self):
+        self.assertEqual(ri.sha256_digests(KEYTOOL), {DEBUG.lower()})
+        self.assertEqual(ri.sha256_digests(apksigner(OTHER)), {OTHER})
+
+    def test_debug_signed_apk_is_refused(self):
+        with self.assertRaisesRegex(ri.ReleaseError, "public debug key"):
+            ri.check_signer(apksigner(DEBUG.lower()), KEYTOOL)
+
+    def test_release_signed_apk_passes(self):
+        ri.check_signer(apksigner(OTHER), KEYTOOL)
+
+    def test_missing_digests_are_refused(self):
+        with self.assertRaisesRegex(ri.ReleaseError, "APK's signer"):
+            ri.check_signer("DOES NOT VERIFY", KEYTOOL)
+        with self.assertRaisesRegex(ri.ReleaseError, "debug keystore"):
+            ri.check_signer(apksigner(OTHER), "keytool error")
+
+    def test_main_checks_the_signer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "build.gradle.kts").write_text(gradle("0.9.0-beta.1"), encoding="utf-8")
+            (tmp / "debug.txt").write_text(KEYTOOL, encoding="utf-8")
+            (tmp / "good.txt").write_text(apksigner(OTHER), encoding="utf-8")
+            (tmp / "bad.txt").write_text(apksigner(DEBUG), encoding="utf-8")
+            base = ["v0.9.0-beta.1", "--gradle", str(tmp / "build.gradle.kts"), "--debug-certs", str(tmp / "debug.txt")]
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(ri.main(base + ["--apk-certs", str(tmp / "good.txt")]), 0)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(ri.main(base + ["--apk-certs", str(tmp / "bad.txt")]), 1)
+            self.assertIn("public debug key", err.getvalue())
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                ri.main(base)
+
+
 if __name__ == "__main__":
     unittest.main()

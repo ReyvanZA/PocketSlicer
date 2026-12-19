@@ -292,7 +292,25 @@ jobs:
           path: build/android-app-jni
       - name: Build APKs
         working-directory: android
-        run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+        # The release APK is signed with the private release key when the
+        # repository has its secrets (android/README.md, "Publishing a beta");
+        # otherwise with the committed debug key, which the release job refuses.
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          signing=()
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            signing=(-Ppocketslicer.releaseStoreFile="$RUNNER_TEMP/release.jks"
+                     -Ppocketslicer.releaseStorePassword="$RELEASE_STORE_PASSWORD"
+                     -Ppocketslicer.releaseKeyAlias="$RELEASE_KEY_ALIAS"
+                     -Ppocketslicer.releaseKeyPassword="$RELEASE_KEY_PASSWORD")
+          fi
+          ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease "${signing[@]}"
+          rm -f "$RUNNER_TEMP/release.jks"
       - name: Check the APK carries the engine and its data
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
@@ -323,14 +341,25 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Check the tag against the app version
-        id: info
-        run: python3 tools/release_info.py "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
       - name: Download the APKs
         uses: actions/download-artifact@v4
         with:
           name: pocketslicer-apks
           path: apks
+      - name: Check the tag, the app version and the APK's signing key
+        id: info
+        run: |
+          set -o pipefail
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$apksigner" verify --print-certs apks/release/app-release.apk > "$RUNNER_TEMP/apk-certs.txt"
+          keytool -list -v -keystore android/app/debug.keystore -storepass android > "$RUNNER_TEMP/debug-certs.txt"
+          python3 tools/release_info.py "$GITHUB_REF_NAME" \
+            --apk-certs "$RUNNER_TEMP/apk-certs.txt" --debug-certs "$RUNNER_TEMP/debug-certs.txt" \
+            | tee -a "$GITHUB_OUTPUT"
       - name: Publish the pre-release
         env:
           GH_TOKEN: ${{ github.token }}
