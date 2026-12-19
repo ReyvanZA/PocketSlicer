@@ -128,7 +128,8 @@ class PrinterControllerTest {
         assertEquals(false, sent.print)
         assertEquals("http://192.168.1.50/viewer?filename=gcodes%2Fcube_PLA_0.2mm.gcode", sent.address.viewerUrl(sent.remoteName))
         assertEquals(Triple(c.state.value.config!!, "cube_PLA_0.2mm.gcode", false), link.uploads.single())
-        assertEquals("Sent cube_PLA_0.2mm.gcode to the printer", c.state.value.message)
+        // The result's card shows it; no message covering the buttons.
+        assertNull(c.state.value.message)
     }
 
     @Test fun printStartsIt() = runTest {
@@ -138,7 +139,7 @@ class PrinterControllerTest {
         advanceUntilIdle()
         val sent = c.state.value.send as SendState.Sent
         assertTrue(sent.print && sent.printStarted)
-        assertEquals("Printing cube_PLA_0.2mm.gcode", c.state.value.message)
+        assertNull(c.state.value.message)
     }
 
     @Test fun printThatDidNotStartSaysSo() = runTest {
@@ -147,7 +148,8 @@ class PrinterControllerTest {
         c.save("192.168.1.50", "")
         c.send(gcode(), print = true)
         advanceUntilIdle()
-        assertTrue(c.state.value.message!!.contains("did not start"))
+        val sent = c.state.value.send as SendState.Sent
+        assertTrue(!sent.printStarted && !sent.printQueued)
     }
 
     @Test fun oneSendAtATimeWithProgressAndCancel() = runTest {
@@ -186,7 +188,6 @@ class PrinterControllerTest {
         answer.complete(Unit)
         advanceUntilIdle()
         assertTrue((c.state.value.send as SendState.Sent).printStarted)
-        assertEquals("Printing cube_PLA_0.2mm.gcode", c.state.value.message)
     }
 
     @Test fun aNewResultDropsTheOldSend() = runTest {
@@ -209,6 +210,8 @@ class PrinterControllerTest {
         assertTrue(c.state.value.send is SendState.Sending)
         link.gate!!.complete(Unit)
         advanceUntilIdle()
+        // Its card is gone, so the outcome comes as a message.
+        assertEquals("Sent cube_PLA_0.2mm.gcode to the printer", c.state.value.message)
     }
 
     @Test fun failedSendShowsTheReason() = runTest {

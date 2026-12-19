@@ -109,7 +109,10 @@ class SendToPrinterTest {
             assertTrue("The G-code itself is sent", upload.contains("\nG1 "))
             compose.onNode(hasText("is on the printer", substring = true)).assertExists()
 
+            // No message may cover Print: the result's card already says it was sent.
+            compose.onNode(hasText("to the printer", substring = true)).assertDoesNotExist()
             compose.onNodeWithTag("printNow").performScrollTo().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("confirmPrint")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("confirmPrint").performClick()
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("openPrinter")).fetchSemanticsNodes().isNotEmpty() }
             assertEquals(2, requests.size)

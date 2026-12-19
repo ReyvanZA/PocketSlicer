@@ -68,6 +68,8 @@ class PrinterController(
     private var checking: Job? = null
     /** Set by [cancelSend]; the upload checks it between chunks. */
     @Volatile private var cancelRequested = false
+    /** The result being sent left the screen during the upload, so its outcome goes in a message. */
+    private var resultGone = false
 
     val sendingNow: Boolean get() = _state.value.send is SendState.Sending
 
@@ -130,6 +132,7 @@ class PrinterController(
         val config = _state.value.config ?: return
         if (sendingNow) return
         cancelRequested = false
+        resultGone = false
         _state.update { it.copy(send = SendState.Sending(gcode, print), message = null) }
         scope.launch {
             val next = try {
@@ -150,7 +153,9 @@ class PrinterController(
             } catch (e: Exception) {
                 SendState.Failed(gcode, print, e.message ?: e.javaClass.simpleName)
             }
-            _state.update { it.copy(send = next, message = sentMessage(next)) }
+            // The result's card shows the outcome; a message too would cover the buttons
+            // under it. Only a result that has left the screen needs the message.
+            _state.update { it.copy(send = next, message = if (resultGone) sentMessage(next) else null) }
         }
     }
 
@@ -164,11 +169,15 @@ class PrinterController(
 
     /**
      * The sliced result changed (a new slice, an import, or changed settings):
-     * a finished send belonged to the old one. Not while sending, which blocks
-     * those changes anyway.
+     * a finished send belonged to the old one. While sending, the outcome is
+     * kept and also shown as a message, since its card is gone.
      */
     fun resultChanged() {
-        if (!sendingNow && _state.value.send != SendState.Idle) _state.update { it.copy(send = SendState.Idle) }
+        if (sendingNow) {
+            resultGone = true
+            return
+        }
+        if (_state.value.send != SendState.Idle) _state.update { it.copy(send = SendState.Idle) }
     }
 
     fun messageShown() = _state.update { it.copy(message = null) }
@@ -180,6 +189,7 @@ class PrinterController(
             s.printQueued -> "Sent ${s.remoteName}; it is in the printer's queue"
             else -> "Sent ${s.remoteName}, but the printer did not start it. It may be busy or not ready."
         }
+        is SendState.Failed -> "Could not send ${s.gcode.name}: ${s.error}"
         else -> null
     }
 }
