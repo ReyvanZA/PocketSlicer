@@ -1,0 +1,44 @@
+package io.github.reyvanza.pocketslicer.ui
+
+import io.github.reyvanza.pocketslicer.model.ModelType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class SavedSessionTest {
+    private val full = SavedSession(
+        "bracket.3mf", ModelType.THREE_MF, "/cache/import/model.3mf", 1234, plate = 2, centerOnBed = true, layFlat = true, scale = 2.54,
+        settings = QuickSettings(layerHeight = 0.28, walls = 4, support = SupportChoice.TREE, buildPlateOnly = true),
+        advanced = mapOf("sparse_infill_density" to "25%", "brim_width" to "5"),
+    )
+
+    @Test
+    fun roundTrips() {
+        assertEquals(full, SavedSession.fromJson(full.toJson()))
+        val plain = SavedSession("a.stl", ModelType.STL, "/c/model.stl", 10)
+        assertEquals(plain, SavedSession.fromJson(plain.toJson()))
+    }
+
+    @Test
+    fun damagedOrOddInputGivesNullOrSafeValues() {
+        assertNull(SavedSession.fromJson(null))
+        assertNull(SavedSession.fromJson("not json"))
+        assertNull(SavedSession.fromJson("""{"name":"a","type":"obj","path":"/x","size":1}"""))
+        val odd = SavedSession.fromJson("""{"name":"a","type":"stl","path":"/x","size":1,"scale":1e308,"plate":-3,"walls":99,"layerHeight":-1,"support":"BOGUS"}""")!!
+        assertEquals(1.0, odd.scale, 0.0)
+        assertEquals(0, odd.plate)
+        assertEquals(QuickSettings(walls = QuickSettings.MAX_WALLS), odd.settings)
+    }
+
+    @Test
+    fun layerChoiceKeepsThePlaceOrShowsTheTop() {
+        assertEquals(9, LayerChoice.shown(null, 10))
+        assertEquals(9f, LayerChoice.position(null, 10), 0f)
+        assertEquals(3, LayerChoice.shown(3.4f, 10))
+        assertEquals(9, LayerChoice.shown(50f, 10)) // fewer layers in a newer G-code
+        assertEquals(0, LayerChoice.shown(null, 0)) // toolpaths not loaded yet
+        assertEquals(0, LayerChoice.shown(3f, 1))
+        assertEquals(0f, LayerChoice.position(80f, 1), 0f)
+        assertEquals(9f, LayerChoice.position(80f, 10), 0f)
+    }
+}

@@ -165,7 +165,7 @@ class SliceControllerTest {
     }
 
     private fun model(name: String = "Cube 20.STL") =
-        ImportedModel(name, ModelType.STL, tmp.newFile(), 684)
+        ImportedModel(name, ModelType.STL, tmp.newFile().apply { writeBytes(ByteArray(684)) }, 684)
 
     @Test
     fun importThenSliceThenSave() = runTest {
@@ -477,6 +477,79 @@ class SliceControllerTest {
         val sliced = c.state.value.phase as Phase.Sliced
         assertTrue(sliced.warnings.single().text.startsWith("Nozzle temperature is 0"))
         assertEquals(EngineMessage.Severity.WARNING, sliced.warnings.single().severity)
+    }
+
+    @Test
+    fun aFailureIsShownOnceNotAlsoAmongTheNotices() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.slice()
+        advanceUntilIdle()
+        val msg = "No object on this plate fits inside the printable area"
+        client.reply.complete(
+            JobResult(
+                client.jobs.single().id, JobResult.Status.FAILED, msg,
+                notices = listOf(EngineMessage(EngineMessage.Severity.ERROR, msg), EngineMessage(EngineMessage.Severity.WARNING, "other")),
+            ),
+        )
+        advanceUntilIdle()
+        assertEquals(msg, (c.state.value.phase as Phase.Failed).error)
+        assertEquals(listOf("other"), c.state.value.notices.map { it.text })
+    }
+
+    @Test
+    fun theSessionComesBackAfterTheAppWasEnded() = runTest {
+        val c = controller()
+        c.import { model("cube.stl") }
+        advanceUntilIdle()
+        c.setScale(2.0)
+        c.setCenterOnBed(true)
+        c.changeSettings { it.copy(walls = 5) }
+        c.setAdvanced("brim_width", "4")
+        val json = c.state.value.session()!!.toJson()
+
+        val c2 = SliceController(this, client, File(tmp.root, "gcode2"), StandardTestDispatcher(testScheduler))
+        c2.restore(SavedSession.fromJson(json)!!)
+        advanceUntilIdle()
+        val s = c2.state.value
+        assertEquals("cube.stl", s.model?.displayName)
+        assertEquals(Phase.Ready, s.phase)
+        assertEquals(2.0, s.scale, 0.0)
+        assertTrue(s.centerOnBed)
+        assertEquals(5, s.settings.walls)
+        assertEquals(mapOf("brim_width" to "4"), s.advanced)
+        assertTrue(s.profile is ProfileState.Loaded)
+    }
+
+    @Test
+    fun nothingIsRestoredWhenTheCopyWasReplaced() = runTest {
+        val c = controller()
+        val f = tmp.newFile("model.stl").apply { writeText("other model") }
+        c.restore(SavedSession("x.stl", ModelType.STL, f.path, f.length() + 1))
+        assertNull(c.state.value.model)
+    }
+
+    @Test
+    fun aFailedSliceKeepsNoStaleNoticesWhenItsOwnNoticesWereJustTheError() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.slice()
+        advanceUntilIdle()
+        val msg = "No object on this plate fits inside the printable area"
+        client.reply.complete(JobResult(client.jobs.single().id, JobResult.Status.FAILED, msg, notices = listOf(EngineMessage(EngineMessage.Severity.ERROR, msg))))
+        advanceUntilIdle()
+        assertEquals(emptyList<EngineMessage>(), c.state.value.notices)
+    }
+
+    @Test
+    fun nothingIsRestoredWhenTheModelCopyIsGone() = runTest {
+        val c = controller()
+        val session = SavedSession("x.stl", ModelType.STL, File(tmp.root, "gone.stl").path, 5)
+        c.restore(session)
+        assertNull(c.state.value.model)
+        assertNull(c.state.value.session())
     }
 
     private companion object {

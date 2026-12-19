@@ -53,6 +53,11 @@ data class UiState(
     val previewError: String? = null,
 ) {
     val placement: Placement get() = Placement(plate, layFlat, scale, centerOnBed)
+
+    /** The model and choices to keep across the app being ended in the background; null without a model. */
+    fun session(): SavedSession? = model?.let {
+        SavedSession(it.displayName, it.type, it.file.path, it.sizeBytes, plate, centerOnBed, layFlat, scale, settings, advanced)
+    }
 }
 
 sealed interface ProfileState {
@@ -143,6 +148,26 @@ class SliceController(
         }
     }
 
+    /**
+     * Brings back a [session] after the app was ended in the background: the
+     * model and the user's choices. Nothing happens when a model is already
+     * loaded or its copy is gone (then the screen starts empty).
+     */
+    fun restore(session: SavedSession) {
+        if (_state.value.model != null || busy) return
+        // The copy must still be the saved one: a later import reuses the same path.
+        val file = session.model().file
+        if (!file.isFile || file.length() != session.modelSize) return
+        _state.update {
+            UiState(
+                model = session.model(), phase = Phase.Ready, settings = session.settings, advanced = session.advanced,
+                plate = session.plate, centerOnBed = session.centerOnBed, layFlat = session.layFlat, scale = session.scale,
+            )
+        }
+        loadProfile()
+        inspect()
+    }
+
     fun slice() {
         val s = _state.value
         val model = s.model ?: return
@@ -209,7 +234,12 @@ class SliceController(
                     notices = if (result.status == JobResult.Status.OK) {
                         result.notices
                     } else {
-                        result.notices.ifEmpty { st.notices.filter { it.severity != EngineMessage.Severity.ERROR } }
+                        // The failure itself is shown on its own: not again among the notices.
+                        if (result.notices.isEmpty()) {
+                            st.notices.filter { it.severity != EngineMessage.Severity.ERROR }
+                        } else {
+                            result.notices.filterNot { it.severity == EngineMessage.Severity.ERROR && it.text == result.error }
+                        }
                     },
                     phase = when (result.status) {
                         JobResult.Status.OK -> Phase.Sliced(finished, finished.name, result.stats, checkWarnings + result.warnings, summary, job.id)
