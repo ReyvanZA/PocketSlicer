@@ -9,3 +9,12 @@
 # frees of the read and write buffers (32 KiB + the compressed size, once per
 # failed file). Only reached for files that fail to load.
 leak:mz_zip_reader_extract_to_callback
+
+# Corrupt sub-object model inside a 3MF (found by tools/fuzz_inputs.py, CI seed
+# 20261219, iterations 18 and 46 on project_at_bed_edge.3mf): bbs_3mf.cpp
+# _load_model_from_file() allocates an ObjectImporter (line 1902) and the
+# object's XML parser state, and on a parse error in "3D/Objects/*.model"
+# ("loading sub-objects error") returns without freeing them: a few KiB per failed
+# load, only for files that fail to load. The app slices one model at a time in an
+# engine process that is restarted after a failure, so the cost is bounded.
+leak:Slic3r::_BBS_3MF_Importer::_load_model_from_file
