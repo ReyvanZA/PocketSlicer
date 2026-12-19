@@ -26,6 +26,8 @@ data class ProfileBasics(
     val buildPlateOnly: Boolean,
     /** OrcaSlicer's support_style, e.g. "default", "snug", "tree_hybrid". */
     val supportStyle: String = "default",
+    /** support_base_pattern_spacing in mm: the gap between support lines (null when unreadable). */
+    val supportSpacing: Double? = null,
     /** The profile's values of [SettingChecks.KEYS], for the check before slicing. */
     val checked: Map<String, String> = emptyMap(),
 ) {
@@ -34,12 +36,22 @@ data class ProfileBasics(
             "layer_height", "min_layer_height", "max_layer_height", "nozzle_diameter",
             "line_width", "outer_wall_line_width", "inner_wall_line_width", "wall_loops",
             "enable_support", "support_type", "support_style", "support_on_build_plate_only",
+            "support_base_pattern_spacing",
         ) + SettingChecks.KEYS.filter { it != "layer_height" }
 
         /** The settings the quick settings change; the advanced list leaves them to the main screen. */
         val OWNED_KEYS = setOf(
             "layer_height", "wall_loops", "enable_support", "support_type", "support_style", "support_on_build_plate_only",
         )
+
+        /**
+         * Support lines with a gap under this (mm) make a support at least a third full,
+         * which on thin tree branches looks solid. OrcaSlicer's own default gap is 2.5 mm.
+         */
+        const val DENSE_SPACING = 1.0
+
+        /** OrcaSlicer's own default spacing for support lines. */
+        const val SPARSE_SPACING = "2.5"
 
         /** Throws [IllegalArgumentException] when a value the screen needs is missing or unreadable. */
         fun from(values: Map<String, String>): ProfileBasics {
@@ -74,6 +86,7 @@ data class ProfileBasics(
                 support = support,
                 buildPlateOnly = flag(text("support_on_build_plate_only")),
                 supportStyle = text("support_style").ifEmpty { "default" },
+                supportSpacing = text("support_base_pattern_spacing").substringBefore(',').toDoubleOrNull(),
                 checked = SettingChecks.KEYS.mapNotNull { k -> values[k]?.let { k to it } }.toMap(),
             )
         }
@@ -129,6 +142,12 @@ data class QuickSettings(
                 // mismatch as the desktop's settings screen does.
                 if (!styleFits(p.supportStyle, tree)) out["support_style"] = "default"
             }
+        }
+        // Some profiles (Creality's among them) leave only 0.2 mm between support lines, which
+        // makes supports, trees included, nearly solid. Space them out like OrcaSlicer's default.
+        // A value set under All settings wins (see SliceController).
+        if (support != SupportChoice.OFF && p.supportSpacing != null && p.supportSpacing < ProfileBasics.DENSE_SPACING) {
+            out["support_base_pattern_spacing"] = ProfileBasics.SPARSE_SPACING
         }
         if (support != SupportChoice.OFF && buildPlateOnly(p) != p.buildPlateOnly) {
             out["support_on_build_plate_only"] = if (buildPlateOnly(p)) "1" else "0"
