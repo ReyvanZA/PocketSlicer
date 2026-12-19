@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -68,8 +69,11 @@ fun LogScreen(
             }
             // One Text per line in a lazy list: a few thousand lines are never laid out at once.
             val lines = remember(shown) { shown?.lines().orEmpty() }
+            // Newest lines are at the end, so open scrolled there.
+            val listState = rememberLazyListState()
+            LaunchedEffect(lines) { if (lines.isNotEmpty()) listState.scrollToItem(lines.size - 1) }
             SelectionContainer(Modifier.weight(1f)) {
-                LazyColumn(Modifier.fillMaxSize().testTag("logText")) {
+                LazyColumn(Modifier.fillMaxSize().testTag("logText"), state = listState) {
                     if (shown == null) item { Text(stringResource(R.string.log_loading)) }
                     items(lines.size) { i ->
                         Text(lines[i], fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp)
