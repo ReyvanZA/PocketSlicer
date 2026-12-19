@@ -153,4 +153,20 @@ class ProfileStoreTest {
         assertEquals("Profile", ProfileStore.defaultName(ProfileInfo(), ".gcode"))
         assertTrue(ProfileStore.BUILT_IN.builtIn)
     }
+
+    @Test
+    fun aFailedSaveLeavesTheListAsItWas() {
+        val store = ProfileStore(dir)
+        val a = store.import("A")
+        val b = store.import("B")
+        // A directory where the index file goes makes the write fail.
+        File(dir, "profiles.json").delete()
+        File(dir, "profiles.json").mkdirs()
+        assertThrows(java.io.IOException::class.java) { store.setActive(a.id) }
+        assertEquals(b.id, store.active().id)
+        assertThrows(java.io.IOException::class.java) { store.rename(a.id, "Z") }
+        assertEquals("A", store.find(a.id)?.name)
+        assertThrows(java.io.IOException::class.java) { store.delete(b.id) }
+        assertEquals(listOf("builtin", a.id, b.id), store.profiles().map { it.id })
+    }
 }

@@ -181,4 +181,40 @@ class ProfilesControllerTest {
         assertEquals(1, importer.calls.size)
         assertEquals("Ender-3 Pro 0.6 nozzle · PLA 0.20mm 0.6", c.state.value.active.name)
     }
+
+    @Test
+    fun quickSwitchingBetweenSeveralProfilesChangesThePathAndSurvivesARestart() = runTest {
+        val c = controller()
+        c.import { picked("a.3mf") }
+        advanceUntilIdle()
+        val a = c.state.value.active
+        c.import { picked("b.3mf") }
+        advanceUntilIdle()
+        val b = c.state.value.active
+        assertEquals(3, c.state.value.profiles.size)
+        assertTrue("the second name is made unique", a.name != b.name)
+
+        c.select(a.id)
+        advanceUntilIdle()
+        assertEquals(a.id, c.state.value.active.id)
+        val pathA = c.activeProfilePath()
+        c.select(b.id)
+        advanceUntilIdle()
+        assertTrue(c.activeProfilePath() != pathA)
+
+        c.select(a.id)
+        advanceUntilIdle()
+        val restarted = controller(ProfileStore(storeDir))
+        assertEquals(a.id, restarted.state.value.active.id)
+        assertEquals(pathA, restarted.activeProfilePath())
+    }
+
+    @Test
+    fun selectingAProfileThatIsGoneKeepsTheActiveOne() = runTest {
+        val c = controller()
+        c.select("no-such-profile")
+        advanceUntilIdle()
+        assertEquals(ProfileStore.BUILT_IN, c.state.value.active)
+        assertEquals("No profile no-such-profile", c.state.value.message)
+    }
 }

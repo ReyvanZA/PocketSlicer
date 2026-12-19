@@ -48,8 +48,7 @@ class ProfileStore(private val dir: File) {
 
     @Synchronized fun setActive(id: String) {
         require(find(id) != null) { "No profile $id" }
-        activeId = id
-        save()
+        changing { activeId = id }
     }
 
     /** A new id and the file its settings go in, for an import or a copy. */
@@ -67,9 +66,10 @@ class ProfileStore(private val dir: File) {
         require(!profile.builtIn && profile.id != BUILT_IN_ID) { "The built-in profile cannot be added" }
         require(fileOf(profile.id).isFile) { "The profile's settings file is missing" }
         val added = profile.copy(name = uniqueName(capName(profile.name).ifEmpty { "Profile" }))
-        profiles = profiles + added
-        activeId = added.id
-        save()
+        changing {
+            profiles = profiles + added
+            activeId = added.id
+        }
         return added
     }
 
@@ -79,8 +79,7 @@ class ProfileStore(private val dir: File) {
         val wanted = capName(name)
         require(wanted.isNotEmpty()) { "A profile needs a name" }
         val unique = if (wanted == p.name) wanted else uniqueName(wanted, except = id)
-        profiles = profiles.map { if (it.id == id) it.copy(name = unique) else it }
-        save()
+        changing { profiles = profiles.map { if (it.id == id) it.copy(name = unique) else it } }
         return unique
     }
 
@@ -95,10 +94,24 @@ class ProfileStore(private val dir: File) {
     /** Deletes an imported profile. If it was active, the built-in one becomes active. */
     @Synchronized fun delete(id: String) {
         require(id != BUILT_IN_ID) { "The built-in profile cannot be deleted" }
-        profiles = profiles.filterNot { it.id == id }
-        if (activeId == id) activeId = BUILT_IN_ID
-        save()
+        changing {
+            profiles = profiles.filterNot { it.id == id }
+            if (activeId == id) activeId = BUILT_IN_ID
+        }
         fileOf(id).delete()
+    }
+
+    /** Applies [change] and writes the list; if the write fails the list is put back as it was. */
+    private fun changing(change: () -> Unit) {
+        val (oldProfiles, oldActive) = profiles to activeId
+        change()
+        try {
+            save()
+        } catch (e: Exception) {
+            profiles = oldProfiles
+            activeId = oldActive
+            throw e
+        }
     }
 
     fun copyName(name: String) = "${capName(name, MAX_NAME - COPY_SUFFIX.length)}$COPY_SUFFIX"

@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -213,14 +214,29 @@ fun SliceScreen(
                         }
                     }
                 }
+                var switchOpen by remember { mutableStateOf(false) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.profile_label, profileState.active.name),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).testTag("activeProfile"),
-                    )
+                    Box(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.profile_label, profileState.active.name) + if (profileState.profiles.size > 1) " ▾" else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !busy && !uploading && !profileState.busy && profileState.profiles.size > 1) { switchOpen = true }
+                                .testTag("activeProfile"),
+                        )
+                        DropdownMenu(expanded = switchOpen, onDismissRequest = { switchOpen = false }) {
+                            for (p in profileState.profiles) {
+                                DropdownMenuItem(
+                                    text = { Text((if (p.id == profileState.active.id) "✓ " else "") + p.name, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                                    onClick = { switchOpen = false; if (p.id != profileState.active.id) profiles.select(p.id) },
+                                    modifier = Modifier.testTag("switchProfile:${p.name}"),
+                                )
+                            }
+                        }
+                    }
                     TextButton(onClick = onProfiles, enabled = !busy && !uploading, modifier = Modifier.testTag("profiles")) {
                         Text(stringResource(R.string.change))
                     }
