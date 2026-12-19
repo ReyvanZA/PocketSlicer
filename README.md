@@ -165,7 +165,7 @@ we learn from your feedback.
 | 12 | Pause, resume and cancel a print from the phone (follows print monitoring) | Planned |
 | 13 | A small material and printer profile library | Planned |
 | 14 | Auto-orient a model for the least support | Planned |
-| 15 | Phone layout, step 1 of 4: bottom bar with Prepare, Slice and Print, and a ⋮ menu (Log, About, Printer setup, Manage profiles) with real Back navigation | In review |
+| 15 | Phone layout, step 1 of 4: bottom bar with Prepare, Slice and Print, and a ⋮ menu (Log, About, Printer setup, Manage profiles) with real Back navigation (PR 38) | In progress |
 | 16 | Phone layout, step 2 of 4: pinned actions and profile chips with bottom sheets | Planned |
 | 17 | Phone layout, step 3 of 4: Print screen | Planned |
 | 18 | Phone layout, step 4 of 4: profile library and auto-orient | Planned |
