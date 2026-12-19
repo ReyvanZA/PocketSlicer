@@ -66,7 +66,7 @@ class ProfileStore(private val dir: File) {
     @Synchronized fun add(profile: StoredProfile): StoredProfile {
         require(!profile.builtIn && profile.id != BUILT_IN_ID) { "The built-in profile cannot be added" }
         require(fileOf(profile.id).isFile) { "The profile's settings file is missing" }
-        val added = profile.copy(name = uniqueName(profile.name.trim().ifEmpty { "Profile" }))
+        val added = profile.copy(name = uniqueName(capName(profile.name).ifEmpty { "Profile" }))
         profiles = profiles + added
         activeId = added.id
         save()
@@ -76,7 +76,7 @@ class ProfileStore(private val dir: File) {
     /** Renames a profile; the built-in one keeps its name. Returns the new name, made unique. */
     @Synchronized fun rename(id: String, name: String): String {
         val p = profiles.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Only imported profiles can be renamed")
-        val wanted = name.trim()
+        val wanted = capName(name)
         require(wanted.isNotEmpty()) { "A profile needs a name" }
         val unique = if (wanted == p.name) wanted else uniqueName(wanted, except = id)
         profiles = profiles.map { if (it.id == id) it.copy(name = unique) else it }
@@ -101,7 +101,7 @@ class ProfileStore(private val dir: File) {
         fileOf(id).delete()
     }
 
-    fun copyName(name: String) = "$name (copy)"
+    fun copyName(name: String) = "${capName(name, MAX_NAME - COPY_SUFFIX.length)}$COPY_SUFFIX"
 
     private fun fileOf(id: String) = File(dir, "$id.ini")
 
@@ -109,8 +109,8 @@ class ProfileStore(private val dir: File) {
         val taken = profiles().filter { it.id != except }.map { it.name }.toSet()
         if (name !in taken) return name
         var n = 2
-        while ("$name ($n)" in taken) n++
-        return "$name ($n)"
+        while (capName(name, MAX_NAME - " ($n)".length) + " ($n)" in taken) n++
+        return capName(name, MAX_NAME - " ($n)".length) + " ($n)"
     }
 
     private fun load() {
@@ -128,6 +128,7 @@ class ProfileStore(private val dir: File) {
         profiles = (0 until list.length()).mapNotNull { i -> runCatching { decode(list.getJSONObject(i)) }.getOrNull() }
             .filter { it.id != BUILT_IN_ID && fileOf(it.id).isFile }
             .distinctBy { it.id }
+            .map { it.copy(name = capName(it.name).ifEmpty { "Profile" }) }
         activeId = o.optString("active", BUILT_IN_ID).takeIf { id -> id == BUILT_IN_ID || profiles.any { it.id == id } } ?: BUILT_IN_ID
     }
 
@@ -146,6 +147,20 @@ class ProfileStore(private val dir: File) {
 
     companion object {
         const val BUILT_IN_ID = "builtin"
+
+        /** Longest profile name kept: a file's name can be a whole paragraph and would fill the screen. */
+        const val MAX_NAME = 60
+        private const val COPY_SUFFIX = " (copy)"
+
+        /** [name] trimmed to [max] characters, ending in "…" when cut. */
+        fun capName(name: String, max: Int = MAX_NAME): String {
+            val t = name.trim()
+            if (t.length <= max) return t
+            // Cut on a character boundary: an emoji is two UTF-16 units.
+            var end = max - 1
+            if (Character.isHighSurrogate(t[end - 1])) end--
+            return t.take(end).trimEnd() + "…"
+        }
         private const val INDEX = "profiles.json"
 
         /** Rey's Ender 3 Pro desktop project (test-corpus/orca/ender3pro_profile.3mf), packed into the APK. */

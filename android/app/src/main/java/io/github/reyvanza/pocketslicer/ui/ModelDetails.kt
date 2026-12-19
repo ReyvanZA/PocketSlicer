@@ -23,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -103,19 +102,8 @@ fun ModelDetails(
         }
         SizeHint(inspection.info.objects)
         SizeTools(state, enabled, onScale, onScaleBy, onScaleToFit)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.lay_flat), modifier = Modifier.weight(1f))
-            Switch(checked = state.layFlat, onCheckedChange = onLayFlat, enabled = enabled, modifier = Modifier.testTag("layFlat"))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.center_on_bed), modifier = Modifier.weight(1f))
-            Switch(
-                checked = state.centerOnBed,
-                onCheckedChange = onCenterOnBed,
-                enabled = enabled,
-                modifier = Modifier.testTag("centerOnBed"),
-            )
-        }
+        SwitchRow(stringResource(R.string.lay_flat), state.layFlat, onLayFlat, enabled, tag = "layFlat")
+        SwitchRow(stringResource(R.string.center_on_bed), state.centerOnBed, onCenterOnBed, enabled, tag = "centerOnBed")
         if (inspection.hasEmbeddedProfile) {
             OutlinedButton(onClick = onUseProjectSettings, enabled = enabled, modifier = Modifier.testTag("useProjectSettings")) {
                 Text(stringResource(R.string.use_project_settings))
@@ -205,6 +193,8 @@ private fun SizeTools(
     val fit = state.inspection?.info?.fitScale ?: 0.0
     var text by remember(state.scale) { mutableStateOf(Format.percent(state.scale)) }
     var editing by remember { mutableStateOf(false) }
+    // Why the last entry was refused; the field itself goes back to the scale in use.
+    var rejected by remember(state.scale) { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.scale), modifier = Modifier.weight(1f))
@@ -214,7 +204,8 @@ private fun SizeTools(
             enabled = enabled,
             singleLine = true,
             suffix = { Text("%") },
-            isError = Format.parsePercent(text) == null,
+            isError = Format.parsePercent(text) == null || rejected != null,
+            supportingText = (Format.scaleProblem(text) ?: rejected)?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             // Applied when the field is left (Done, another control, Slice), so
@@ -222,9 +213,11 @@ private fun SizeTools(
             modifier = Modifier.width(140.dp).testTag("scale").onFocusChanged { f ->
                 if (f.isFocused) {
                     editing = true
+                    rejected = null
                 } else if (editing) {
                     editing = false
                     val typed = Format.parsePercent(text)
+                    rejected = Format.scaleProblem(text)
                     if (typed != null) onScale(typed)
                     text = Format.percent(typed ?: state.scale)
                 }

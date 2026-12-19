@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,7 +61,7 @@ fun AdvancedScreen(advanced: AdvancedSettingsController, controller: SliceContro
     val changes = ui.advanced
 
     Scaffold { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onBack) { Text("‹ " + stringResource(R.string.back)) }
                 Text(stringResource(R.string.advanced_title), style = MaterialTheme.typography.headlineSmall)
@@ -72,10 +73,7 @@ fun AdvancedScreen(advanced: AdvancedSettingsController, controller: SliceContro
                 label = { Text(stringResource(R.string.advanced_search)) },
                 modifier = Modifier.fillMaxWidth().testTag("settingsSearch"),
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.advanced_show_all), modifier = Modifier.weight(1f))
-                Switch(checked = list.showAll, onCheckedChange = advanced::showAll)
-            }
+            SwitchRow(stringResource(R.string.advanced_show_all), list.showAll, advanced::showAll)
             if (changes.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(

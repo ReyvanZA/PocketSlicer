@@ -23,6 +23,25 @@ class ProfileStoreTest {
     }
 
     @Test
+    fun aVeryLongNameIsCutAndKeepsItsStart() {
+        val store = ProfileStore(dir)
+        val long = "A".repeat(500)
+        val p = store.import(long)
+        assertEquals(ProfileStore.MAX_NAME, p.name.length)
+        assertTrue(p.name.endsWith("…"))
+        assertEquals(ProfileStore.MAX_NAME, store.rename(p.id, "B".repeat(300)).length)
+        assertTrue(store.copyName(long).length <= ProfileStore.MAX_NAME)
+        assertTrue(store.copyName(long).endsWith("(copy)"))
+        assertEquals("short", ProfileStore.capName("  short "))
+        // two of the same long name stay within the limit, and a cut never splits an emoji
+        val second = store.import("B".repeat(300)) // the first one was renamed to this
+        assertTrue(second.name.length <= ProfileStore.MAX_NAME)
+        assertTrue(second.name.endsWith("(2)"))
+        val emoji = ProfileStore.capName("x".repeat(58) + "😀😀😀")
+        assertTrue(emoji, !Character.isHighSurrogate(emoji[emoji.length - 2]))
+    }
+
+    @Test
     fun startsWithOnlyTheBuiltInProfileActive() {
         val store = ProfileStore(dir)
         assertEquals(listOf(ProfileStore.BUILT_IN), store.profiles())
