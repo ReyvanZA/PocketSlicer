@@ -149,7 +149,7 @@ we learn from your feedback.
 | 7 | Several saved Orca profiles per printer, with quick switching | Planned |
 | 8 | Nightly soak test on an emulator | Planned |
 | 9 | Per-object settings from a 3MF | On hold |
-| 10 | Import STEP models | Planned |
+| 10 | Import STEP models | On hold |
 | 11 | Travel moves in the G-code preview | Planned |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
