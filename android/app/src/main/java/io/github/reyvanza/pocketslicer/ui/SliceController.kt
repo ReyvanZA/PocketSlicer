@@ -373,9 +373,14 @@ class SliceController(
             }
             // The files of older inspections are no longer shown (a failed one keeps the last view).
             if (inspection.ok) previewDir?.let { dir -> withContext(io) { deleteOlderPreviews(dir, generation) } }
+            // Edits the engine cannot apply (a saved session for a changed file) must not block the view for good.
+            val droppedEdits = !inspection.ok && s.edits.isNotEmpty() && _state.value.edits == s.edits
             _state.update { st ->
                 if (st.model != model) return@update st.copy(inspecting = false)
                 st.copy(
+                    edits = if (droppedEdits) emptyList() else st.edits,
+                    selectedCopy = if (droppedEdits) null else st.selectedCopy,
+                    message = if (droppedEdits) "Changes made in the 3D view could not be applied and were dropped." else st.message,
                     inspecting = false,
                     // A failed inspection keeps the last view, as it keeps the last description.
                     preview = if (inspection.ok) preview else st.preview,
@@ -397,6 +402,7 @@ class SliceController(
                     },
                 )
             }
+            if (droppedEdits && _state.value.model == model) inspect()
         }
     }
 
@@ -447,15 +453,21 @@ class SliceController(
      * Adds a change made in the 3D view (lay a face on the bed, turn, move) to
      * those before it, and asks the engine for the new view and fit. Not while
      * busy, or while the view of the earlier changes is still being made (a
-     * change is measured on what the view shows).
+     * change is measured on what the view shows). Returns whether it was taken.
      */
-    fun edit(edit: ModelEdit) {
+    fun edit(edit: ModelEdit): Boolean {
         val s = _state.value
-        if (busy || s.model == null || s.inspecting) return
+        if (busy || s.model == null || s.inspecting) return false
         val next = s.edits.withEdit(edit)
-        if (next == s.edits) return
+        if (next == s.edits) {
+            if (ModelEdit.valid(edit) && s.edits.size >= ModelEdit.MAX_EDITS) {
+                _state.update { it.copy(message = "Too many changes to the model. Undo some first.") }
+            }
+            return false
+        }
         _state.update { it.copy(edits = next, selectedCopy = CopyRef(edit.objectIndex, edit.copy), phase = staleResult(it.phase)) }
         inspect()
+        return true
     }
 
     /** Takes back the last change made in the 3D view. */

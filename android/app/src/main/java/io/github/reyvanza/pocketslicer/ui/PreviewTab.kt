@@ -65,6 +65,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
 /** What the 3D view has to show. */
@@ -155,13 +156,14 @@ enum class ViewTool { LOOK, LAY_FACE, MOVE }
 
 /** What the model view can change; [None] makes it look only. */
 class ModelEditActions(
-    val onEdit: (ModelEdit) -> Unit,
+    /** Makes the change; false when it was not taken (busy, or too many changes). */
+    val onEdit: (ModelEdit) -> Boolean,
     val onUndo: () -> Unit,
     val onResetEdits: () -> Unit,
     val onSelect: (CopyRef?) -> Unit,
 ) {
     companion object {
-        val None = ModelEditActions({}, {}, {}, {})
+        val None = ModelEditActions({ false }, {}, {}, {})
     }
 }
 
@@ -306,10 +308,10 @@ private fun EditControls(tool: ViewTool, onTool: (ViewTool) -> Unit, state: UiSt
     )
     val target = state.selectedCopy ?: CopyRef(0, 0)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(onClick = { actions.onEdit(ModelEdit.Rotate(target.objectIndex, target.copy, TURN_STEP_DEGREES)) }, enabled = editable, modifier = Modifier.testTag("turnLeft")) {
+        TextButton(onClick = { actions.onEdit(ModelEdit.Rotate(target.objectIndex, target.copy, TURN_STEP_DEGREES)); Unit }, enabled = editable, modifier = Modifier.testTag("turnLeft")) {
             Text(stringResource(R.string.tool_turn_left))
         }
-        TextButton(onClick = { actions.onEdit(ModelEdit.Rotate(target.objectIndex, target.copy, -TURN_STEP_DEGREES)) }, enabled = editable, modifier = Modifier.testTag("turnRight")) {
+        TextButton(onClick = { actions.onEdit(ModelEdit.Rotate(target.objectIndex, target.copy, -TURN_STEP_DEGREES)); Unit }, enabled = editable, modifier = Modifier.testTag("turnRight")) {
             Text(stringResource(R.string.tool_turn_right))
         }
         TextButton(onClick = actions.onUndo, enabled = editable && state.edits.isNotEmpty(), modifier = Modifier.testTag("undoEdit")) {
@@ -322,6 +324,9 @@ private fun EditControls(tool: ViewTool, onTool: (ViewTool) -> Unit, state: UiSt
 }
 
 private const val TURN_STEP_DEGREES = 15.0
+
+/** What a pick found, set from the thread that did it (a null [hit] is a pick that found nothing). */
+private class PickResult(val hit: FacePicker.Hit?)
 
 /** The layer slider, "only this layer" and the colour key. */
 @Composable
@@ -492,28 +497,34 @@ private fun SceneView(
                         var moved = false
                         var multi = false
                         // A drag that began on a model moves it (Move tool) instead of turning the view.
+                        // The pick runs off the main thread (a big model has millions of triangles); until it
+                        // is done the finger neither turns the view nor moves a model.
                         var grabbed: PlatePreview.Mesh? = null
                         var planeZ = 0f
                         var from: FloatArray? = null
                         var to: FloatArray? = null
-                        if (canEdit && tool == ViewTool.MOVE) {
-                            val cam = camera ?: OrbitCamera.framing(frameBox, aspect)
-                            val ray = cam.ray(startPosition.x, startPosition.y, width, height)
-                            val hit = FacePicker.pick(plate!!, ray)
-                            if (hit != null) {
-                                grabbed = hit.mesh
-                                planeZ = hit.point[2]
-                                from = FacePicker.onPlane(ray, planeZ)
-                                if (from == null) grabbed = null
-                            }
-                        }
+                        val downRay = (camera ?: OrbitCamera.framing(frameBox, aspect)).ray(startPosition.x, startPosition.y, width, height)
+                        val pending = if (canEdit && tool == ViewTool.MOVE) AtomicReference<PickResult?>() else null
+                        val picking = pending?.let { box -> scope.launch(Dispatchers.Default) { box.set(PickResult(FacePicker.pick(plate!!, downRay))) } }
+                        var resolved = pending == null
                         do {
                             val event = awaitPointerEvent()
                             val pressed = event.changes.filter { it.pressed }
                             if (pressed.size >= 2) multi = true
                             if (pressed.size == 1 && (pressed[0].position - startPosition).getDistance() > slop) moved = true
                             val current = camera ?: OrbitCamera.framing(frameBox, aspect)
+                            val picked = if (!resolved) pending!!.get() else null
+                            if (picked != null) {
+                                resolved = true
+                                val hit = picked.hit
+                                if (hit != null) {
+                                    planeZ = hit.point[2]
+                                    from = FacePicker.onPlane(downRay, planeZ)
+                                    if (from != null) grabbed = hit.mesh
+                                }
+                            }
                             when {
+                                !resolved && pressed.size == 1 -> Unit
                                 pressed.size >= 2 -> {
                                     grabbed = null
                                     drag = null
@@ -539,10 +550,12 @@ private fun SceneView(
                             event.changes.forEach { it.consume() }
                         } while (event.changes.any { it.pressed })
 
+                        picking?.cancel()
                         val mesh = grabbed
                         if (mesh != null && !multi && moved) {
                             val edit = if (from != null && to != null) ViewEdits.move(mesh, from, to!!) else null
-                            if (edit != null) currentActions.onEdit(edit) else drag = null
+                            // A change that was not taken leaves no shifted model on screen.
+                            if (edit == null || !currentActions.onEdit(edit)) drag = null
                         } else if (!moved && !multi && canEdit && plate != null) {
                             val cam = camera ?: OrbitCamera.framing(frameBox, aspect)
                             val ray = cam.ray(startPosition.x, startPosition.y, width, height)

@@ -177,7 +177,8 @@ public:
     // Turns the copy by `degrees` about the vertical through its middle
     // (counter-clockwise seen from above).
     bool rotate_z(size_t object, size_t copy, double degrees);
-    // Moves the copy by (dx, dy) mm, keeping it on the bed.
+    // Moves the copy by (dx, dy) mm and drops it onto the bed. It may leave the
+    // bed's outline; fits in objects() and the preview tell.
     bool move_copy(size_t object, size_t copy, double dx, double dy);
     // Scales the selected plate's objects by `factor` (1 = unchanged) as one
     // group about the plate's middle (the gaps between them scale too), and

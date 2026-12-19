@@ -78,8 +78,14 @@ class SliceControllerTest {
         val previewPaths = mutableListOf<String>()
         /** When set, inspect() reports this instead of writing the preview it was asked for. */
         var previewError: String? = null
+        /** When set, an inspection with edits fails as the engine does for an edit naming no copy. */
+        var failWhenEdited = false
         override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String): ModelInspection {
             inspections += placement.plate to placement.centerOnBed
+            if (failWhenEdited && placement.edits.isNotEmpty()) {
+                placements += placement
+                return ModelInspection(false, "Could not apply edit 1")
+            }
             placements += placement
             previewPaths += previewPath
             val answer = inspection(placement.plate, placement.centerOnBed)
@@ -823,6 +829,41 @@ class SliceControllerTest {
         c.undoEdit()
         advanceUntilIdle()
         assertEquals(count + 1, client.placements.size)
+    }
+
+    @Test
+    fun editsTheEngineCannotApplyAreDroppedWithANoticeAndTheViewComesBack() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        client.failWhenEdited = true
+        assertTrue(c.edit(ModelEdit.Rotate(0, 0, 15.0)))
+        advanceUntilIdle()
+        assertEquals(emptyList<ModelEdit>(), c.state.value.edits)
+        assertEquals(emptyList<ModelEdit>(), client.placements.last().edits)
+        assertEquals(true, c.state.value.message?.contains("dropped"))
+        assertEquals(false, c.state.value.inspecting)
+        assertTrue(c.state.value.inspection != null)
+    }
+
+    @Test
+    fun anEditThatIsNotTakenReportsItAndTheCapShowsAMessage() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.LayOnFace(0, 0, 0.0, 0.0, 1.0)))
+        assertEquals(false, c.edit(ModelEdit.Move(0, 0, 1.0, 1.0))) // still inspecting
+        advanceUntilIdle()
+        assertEquals(false, c.edit(ModelEdit.Move(0, 0, Double.NaN, 1.0)))
+        assertNull(c.state.value.message)
+        // Fill the list with edits that never fold together.
+        repeat(ModelEdit.MAX_EDITS) {
+            c.edit(ModelEdit.LayOnFace(0, 0, 0.0, 0.0, 1.0 + it))
+            advanceUntilIdle()
+        }
+        assertEquals(ModelEdit.MAX_EDITS, c.state.value.edits.size)
+        assertEquals(false, c.edit(ModelEdit.LayOnFace(0, 0, 1.0, 0.0, 0.0)))
+        assertEquals(true, c.state.value.message?.contains("Too many"))
     }
 
     @Test
