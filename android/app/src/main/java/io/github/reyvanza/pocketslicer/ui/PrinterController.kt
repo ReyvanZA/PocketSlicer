@@ -77,7 +77,12 @@ class PrinterController(
     /** Reads the settings form; an error message for the screen when the address is not one. */
     fun configFrom(addressText: String, apiKey: String): Result<PrinterConfig> {
         val address = PrinterAddress.parse(addressText)
-            ?: return Result.failure(IllegalArgumentException("Enter the address you open Mainsail with, e.g. 192.168.1.50 or ender3.local"))
+            ?: return Result.failure(
+                IllegalArgumentException(
+                    PrinterAddress.portProblem(addressText)
+                        ?: "Enter the address you open Mainsail with, e.g. 192.168.1.50 or ender3.local",
+                ),
+            )
         return Result.success(PrinterConfig(address, apiKey.trim()))
     }
 
