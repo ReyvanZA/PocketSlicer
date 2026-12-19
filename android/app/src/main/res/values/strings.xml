@@ -161,7 +161,7 @@
     <string name="printer_open">Open printer</string>
     <string name="printer_confirm_title">Start printing?</string>
     <string name="printer_confirm_text">%1$s will be sent to %2$s and start printing at once. Make sure the bed is clear.</string>
-    <string name="tab_slice">Slice</string>
+    <string name="tab_model">Model</string>
     <string name="tab_preview">3D view</string>
     <string name="preview_no_model">Open an STL or 3MF file to see it here.</string>
     <string name="preview_waiting">Preparing the 3D view…</string>
@@ -209,4 +209,12 @@
     <string name="role_prime_tower">Prime tower</string>
     <string name="role_custom">Start and end G-code</string>
     <string name="role_other">Other</string>
+    <string name="nav_prepare">Prepare</string>
+    <string name="nav_slice">Slice</string>
+    <string name="nav_print">Print</string>
+    <string name="more_options">More options</string>
+    <string name="printer_setup">Printer setup</string>
+    <string name="manage_profiles">Manage profiles</string>
+    <string name="print_nothing">Slice a model first, then send it to the printer from here.</string>
+    <string name="slice_needs_model">Open a model on the Prepare tab first.</string>
 </resources>

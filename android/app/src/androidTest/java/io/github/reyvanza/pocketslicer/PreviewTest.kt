@@ -126,7 +126,7 @@ class PreviewTest {
             .setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("tabPreview").performClick()
+            compose.onNodeWithTag("tabView").performClick()
             compose.waitUntil(30_000) {
                 compose.onAllNodes(hasTestTag("previewView")).fetchSemanticsNodes().isNotEmpty() ||
                     compose.onAllNodes(hasTestTag("previewMessage")).fetchSemanticsNodes().isNotEmpty()
@@ -135,7 +135,9 @@ class PreviewTest {
             // The blue model shows on the light background: some pixels are clearly blue.
             compose.waitUntil(10_000) { bluePixels(compose.onNodeWithTag("previewView").captureToImage().asAndroidBitmap()) > 100 }
             compose.onNodeWithTag("previewReset").performClick()
-            compose.onNodeWithTag("tabSlice").performClick()
+            compose.onNodeWithTag("tabModel").performClick()
+            compose.onNodeWithTag("modelName").assertExists()
+            compose.onNodeWithTag("navSlice").performClick()
             compose.onNodeWithTag("slice").assertExists()
         }
     }
@@ -147,7 +149,8 @@ class PreviewTest {
             .setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("slice").performScrollTo().performClick()
+            compose.onNodeWithTag("navSlice").performClick()
+            compose.onNodeWithTag("slice").performClick()
             compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("previewGcode")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("previewGcode").performScrollTo().performClick()
 

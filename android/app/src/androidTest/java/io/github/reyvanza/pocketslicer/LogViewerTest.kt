@@ -14,7 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The log viewer (document icon, top right): shows the app's own log lines and hides the printer address. */
+/** The log viewer (overflow menu, top right): shows the app's own log lines and hides the printer address. */
 @RunWith(AndroidJUnit4::class)
 class LogViewerTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -23,6 +23,7 @@ class LogViewerTest {
     fun showsTheAppLogWithTheAddressHidden() {
         Log.i("LogViewerTest", "marker-line to http://192.168.77.5:7125/upload with X-Api-Key: onphonesecret")
         ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithTag("menu").performClick()
             compose.onNodeWithTag("log").performClick()
             // The log is a lazy list of lines: wait for it to load, then scroll to the marker line.
             compose.waitUntil(10_000) { compose.onAllNodes(hasText("Loading…")).fetchSemanticsNodes().isEmpty() }
@@ -33,7 +34,7 @@ class LogViewerTest {
             compose.onNodeWithTag("logShare").assertExists()
             compose.onNodeWithTag("logSave").assertExists()
             compose.onNodeWithText("‹ Back").performClick()
-            compose.onNodeWithTag("log").assertExists()
+            compose.onNodeWithTag("menu").assertExists()
         }
     }
 }

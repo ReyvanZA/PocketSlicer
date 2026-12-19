@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -63,10 +64,15 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             MaterialTheme {
-                var screen by rememberSaveable { mutableStateOf(Screen.MAIN) }
-                var tab by rememberSaveable { mutableStateOf(MainTab.SLICE) }
-                when (screen) {
-                    Screen.MAIN -> SliceScreen(
+                var navState by rememberSaveable { mutableStateOf(BackStack.START.encode()) }
+                val nav = BackStack.decode(navState)
+                var tab by rememberSaveable { mutableStateOf(MainTab.MODEL) }
+                // Real back stack: Back closes a screen opened on top, then leaves Slice or Print for Prepare.
+                BackHandler(enabled = nav.canGoBack) { nav.back()?.let { navState = it.encode() } }
+                val goBack = { nav.back()?.let { navState = it.encode() }; Unit }
+                fun open(route: Route) { navState = nav.open(route).encode() }
+                when (nav.current) {
+                    Route.PREPARE, Route.SLICE, Route.PRINT -> SliceScreen(
                         controller = viewModel.controller,
                         profiles = viewModel.profiles,
                         onOpen = { pickModel.launch(ModelFiles.PICKER_MIME_TYPES) },
@@ -78,43 +84,45 @@ class MainActivity : ComponentActivity() {
                         },
                         onSave = { name -> createGcode.launch(name) },
                         onShare = ::share,
-                        onProfiles = { screen = Screen.PROFILES },
+                        onProfiles = { open(Route.PROFILES) },
                         onUseProjectSettings = viewModel::useProjectSettings,
-                        onAdvanced = { screen = Screen.ADVANCED },
-                        onAbout = { screen = Screen.ABOUT },
-                        onLog = { screen = Screen.LOG },
+                        onAdvanced = { open(Route.ADVANCED) },
+                        onAbout = { open(Route.ABOUT) },
+                        onLog = { open(Route.LOG) },
                         printer = viewModel.printer,
-                        onPrinterSettings = { screen = Screen.PRINTER },
+                        onPrinterSettings = { open(Route.PRINTER) },
                         onOpenUrl = ::openUrl,
+                        destination = nav.destination,
+                        onDestination = { navState = nav.goTo(it).encode() },
                         tab = tab,
                         onTab = { tab = it },
                     )
-                    Screen.PRINTER -> PrinterScreen(
+                    Route.PRINTER -> PrinterScreen(
                         controller = viewModel.printer,
-                        onBack = { screen = Screen.MAIN },
+                        onBack = goBack,
                     )
-                    Screen.PROFILES -> ProfilesScreen(
+                    Route.PROFILES -> ProfilesScreen(
                         controller = viewModel.profiles,
                         onImport = { pickProfile.launch(ProfileFiles.PICKER_MIME_TYPES) },
-                        onBack = { screen = Screen.MAIN },
+                        onBack = goBack,
                     )
-                    Screen.ADVANCED -> AdvancedScreen(
+                    Route.ADVANCED -> AdvancedScreen(
                         advanced = viewModel.advanced,
                         controller = viewModel.controller,
-                        onBack = { screen = Screen.MAIN },
+                        onBack = goBack,
                     )
-                    Screen.LOG -> LogScreen(
+                    Route.LOG -> LogScreen(
                         load = ::buildLog,
                         onShare = ::shareLog,
                         onSave = { text -> if (stageLog(text) != null) createLog.launch(logFileName()) else logFailed() },
-                        onBack = { screen = Screen.MAIN },
+                        onBack = goBack,
                     )
-                    Screen.ABOUT -> AboutScreen(
+                    Route.ABOUT -> AboutScreen(
                         reports = PocketSlicerApp.reports(application),
                         readLegal = { path -> runCatching { assets.open(path).use { it.reader().readText() } }.getOrDefault("") },
                         onOpenSource = ::openSource,
                         onShareReports = ::shareText,
-                        onBack = { screen = Screen.MAIN },
+                        onBack = goBack,
                     )
                 }
             }
@@ -224,8 +232,6 @@ class MainActivity : ComponentActivity() {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
         }
-
-    private enum class Screen { MAIN, PROFILES, ADVANCED, ABOUT, PRINTER, LOG }
 
     companion object {
         /** No registered type exists; this one keeps the .gcode name in the save dialog. */
