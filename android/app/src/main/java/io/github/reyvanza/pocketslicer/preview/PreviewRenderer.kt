@@ -13,13 +13,21 @@ import kotlin.math.ceil
  * Draws a [PlatePreview] with OpenGL ES 3.0: the bed with a 10 mm grid, the
  * outline of the printable volume, and the meshes, flat-shaded with a light at
  * the eye. Parts that fit are blue, parts that do not are orange, negative
- * volumes are see-through grey. Runs on the GLSurfaceView's thread; [plate]
- * and [camera] may be set from any thread.
+ * volumes are see-through grey. With [toolpaths] set, draws the G-code's
+ * extrusions instead of the meshes, as lines coloured by feature. Runs on the
+ * GLSurfaceView's thread; [plate], [toolpaths], [camera] and [lineWidth] may be
+ * set from any thread.
  */
 class PreviewRenderer : GLSurfaceView.Renderer {
 
     /** Uploaded to the GPU on the next frame when it is another object than the last one drawn. */
     @Volatile var plate: PlatePreview? = null
+
+    /** The G-code layers to draw instead of [plate]'s meshes; null = the meshes. */
+    @Volatile var toolpaths: ToolpathView? = null
+
+    /** Toolpath line width in pixels; clamped to what the GPU draws. */
+    @Volatile var lineWidth: Float = 2f
 
     @Volatile var camera: OrbitCamera = OrbitCamera()
 
@@ -30,8 +38,13 @@ class PreviewRenderer : GLSurfaceView.Renderer {
     // GL objects, valid for the current context only.
     private var meshProgram = 0
     private var lineProgram = 0
-    private val buffers = IntArray(2) // vertices, indices
+    private var toolpathProgram = 0
+    private val buffers = IntArray(3) // vertices, indices, toolpath vertices
     private var uploaded: PlatePreview? = null
+    private var uploadedToolpaths: GcodePreview? = null
+    private var bedOf: FloatArray? = null
+    private var bedHeightOf = 0f
+    private val lineWidthRange = floatArrayOf(1f, 1f)
     private var bedFill: FloatBuffer? = null
     private var bedFillCount = 0
     private var lines: FloatBuffer? = null
@@ -42,8 +55,12 @@ class PreviewRenderer : GLSurfaceView.Renderer {
         // A new context: every earlier GL object is gone.
         meshProgram = program(MESH_VS, MESH_FS)
         lineProgram = program(LINE_VS, LINE_FS)
-        GLES30.glGenBuffers(2, buffers, 0)
+        toolpathProgram = program(TOOLPATH_VS, TOOLPATH_FS, color = true)
+        GLES30.glGenBuffers(3, buffers, 0)
+        GLES30.glGetFloatv(GLES30.GL_ALIASED_LINE_WIDTH_RANGE, lineWidthRange, 0)
         uploaded = null
+        uploadedToolpaths = null
+        bedOf = null
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glClearColor(0.96f, 0.96f, 0.97f, 1f)
     }
@@ -55,11 +72,24 @@ class PreviewRenderer : GLSurfaceView.Renderer {
 
     override fun onDrawFrame(gl: GL10?) {
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
-        val p = plate ?: return
-        if (uploaded !== p) upload(p)
+        val tp = toolpaths
+        val p = plate
+        // Toolpaths no longer shown are let go, here and on the GPU.
+        if (tp == null && uploadedToolpaths != null) {
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, buffers[2])
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, 0, null, GLES30.GL_STATIC_DRAW)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+            uploadedToolpaths = null
+        }
+        if (tp == null && p == null) return
+        if (p != null && uploaded !== p) upload(p)
+        if (tp != null && uploadedToolpaths !== tp.gcode) uploadToolpaths(tp.gcode)
+        // The bed: the G-code's own when it names one, else the plate's.
+        val bedSource = tp?.gcode?.takeIf { it.bed.isNotEmpty() }
+        if (bedSource != null) bed(bedSource.bed, bedSource.height) else if (p != null) bed(p.bed, p.height) else bed(NO_BED, 0f)
         val cam = camera
         val view = cam.viewMatrix()
-        val proj = cam.projectionMatrix(aspect, sceneRadius(p))
+        val proj = cam.projectionMatrix(aspect, if (tp != null) sceneRadius(tp.gcode) else sceneRadius(p!!))
         val mvp = Mat4.multiply(proj, view)
 
         // Bed: filled, then the grid and the printable volume's edges on top.
@@ -87,7 +117,11 @@ class PreviewRenderer : GLSurfaceView.Renderer {
             GLES30.glDrawArrays(GLES30.GL_LINES, gridLines, lineCount - gridLines)
         }
 
-        if (p.meshes.isEmpty()) return
+        if (tp != null) {
+            drawToolpaths(tp, mvp)
+            return
+        }
+        if (p == null || p.meshes.isEmpty()) return
         GLES30.glUseProgram(meshProgram)
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(meshProgram, "uMvp"), 1, false, mvp, 0)
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(meshProgram, "uView"), 1, false, view, 0)
@@ -127,14 +161,51 @@ class PreviewRenderer : GLSurfaceView.Renderer {
         GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, p.indices.limit() * 4, p.indices.position(0), GLES30.GL_STATIC_DRAW)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
+        uploaded = p
+    }
 
-        val bedLines = BedLines.of(p.bed, p.height)
-        bedFill = if (p.bed.size >= 6) floats(FloatArray(p.bed.size / 2 * 3) { i -> if (i % 3 == 2) 0f else p.bed[i / 3 * 2 + i % 3] }) else null
-        bedFillCount = p.bed.size / 2
+    private fun uploadToolpaths(g: GcodePreview) {
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, buffers[2])
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, g.vertices.limit(), g.vertices.position(0), GLES30.GL_STATIC_DRAW)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        uploadedToolpaths = g
+    }
+
+    /** The bed's fill and lines, worked out again only when the bed changes. */
+    private fun bed(outline: FloatArray, height: Float) {
+        if (bedOf === outline && bedHeightOf == height) return
+        val bedLines = BedLines.of(outline, height)
+        bedFill = if (outline.size >= 6) floats(FloatArray(outline.size / 2 * 3) { i -> if (i % 3 == 2) 0f else outline[i / 3 * 2 + i % 3] }) else null
+        bedFillCount = outline.size / 2
         lines = if (bedLines.points.isNotEmpty()) floats(bedLines.points) else null
         lineCount = bedLines.points.size / 3
         gridLines = bedLines.gridPoints
-        uploaded = p
+        bedOf = outline
+        bedHeightOf = height
+    }
+
+    private fun drawToolpaths(tp: ToolpathView, mvp: FloatArray) {
+        val g = tp.gcode
+        if (g.layerCount == 0 || g.segmentCount == 0) return
+        val last = tp.lastLayer.coerceIn(0, g.layerCount - 1)
+        val first = tp.firstLayer.coerceIn(0, last)
+        val start = g.layerStart(first)
+        val end = g.layerEnd[last]
+        if (end <= start) return
+        GLES30.glUseProgram(toolpathProgram)
+        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(toolpathProgram, "uMvp"), 1, false, mvp, 0)
+        // Layers below the one picked are drawn darker, so the picked layer stands out.
+        // By vertex number, not height: a Z offset or a by-object print moves the heights.
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(toolpathProgram, "uFirstLit"), g.layerStart(last) * 2)
+        GLES30.glLineWidth(lineWidth.coerceIn(lineWidthRange[0], lineWidthRange[1]))
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, buffers[2])
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, GcodePreview.VERTEX_BYTES, 0)
+        GLES30.glEnableVertexAttribArray(1)
+        GLES30.glVertexAttribPointer(1, 4, GLES30.GL_UNSIGNED_BYTE, true, GcodePreview.VERTEX_BYTES, 12)
+        GLES30.glDrawArrays(GLES30.GL_LINES, start * 2, (end - start) * 2)
+        GLES30.glDisableVertexAttribArray(1)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     }
 
     private fun floats(a: FloatArray): FloatBuffer =
@@ -148,6 +219,15 @@ class PreviewRenderer : GLSurfaceView.Renderer {
             return maxOf(OrbitCamera.radius(box), 1f)
         }
 
+        /** Big enough for the extrusions, the bed and the printable volume. */
+        fun sceneRadius(g: GcodePreview): Float {
+            val box = g.frameBox.copyOf()
+            box[5] = maxOf(box[5], g.height)
+            return maxOf(OrbitCamera.radius(box), 1f)
+        }
+
+        private val NO_BED = FloatArray(0)
+
         private fun shader(type: Int, source: String): Int {
             val s = GLES30.glCreateShader(type)
             GLES30.glShaderSource(s, source)
@@ -158,13 +238,14 @@ class PreviewRenderer : GLSurfaceView.Renderer {
             return s
         }
 
-        private fun program(vs: String, fs: String): Int {
+        private fun program(vs: String, fs: String, color: Boolean = false): Int {
             val p = GLES30.glCreateProgram()
             val v = shader(GLES30.GL_VERTEX_SHADER, vs)
             val f = shader(GLES30.GL_FRAGMENT_SHADER, fs)
             GLES30.glAttachShader(p, v)
             GLES30.glAttachShader(p, f)
             GLES30.glBindAttribLocation(p, 0, "aPos")
+            if (color) GLES30.glBindAttribLocation(p, 1, "aColor")
             GLES30.glLinkProgram(p)
             GLES30.glDeleteShader(v)
             GLES30.glDeleteShader(f)
@@ -198,6 +279,25 @@ void main() {
     fragColor = vec4(uColor.rgb * light, uColor.a);
 }
 """
+        private const val TOOLPATH_VS = """#version 300 es
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec4 aColor;
+uniform mat4 uMvp;
+uniform int uFirstLit;
+out vec4 vColor;
+void main() {
+    // gl_VertexID counts from the start of the buffer, glDrawArrays' first included.
+    float shade = gl_VertexID < uFirstLit ? 0.62 : 1.0;
+    vColor = vec4(aColor.rgb * shade, aColor.a);
+    gl_Position = uMvp * vec4(aPos, 1.0);
+}
+"""
+        private const val TOOLPATH_FS = """#version 300 es
+precision mediump float;
+in vec4 vColor;
+out vec4 fragColor;
+void main() { fragColor = vColor; }
+"""
         private const val LINE_VS = """#version 300 es
 layout(location = 0) in vec3 aPos;
 uniform mat4 uMvp;
@@ -211,6 +311,9 @@ void main() { fragColor = uColor; }
 """
     }
 }
+
+/** Layers [firstLayer]..[lastLayer] (0-based, inclusive) of [gcode]. */
+data class ToolpathView(val gcode: GcodePreview, val firstLayer: Int, val lastLayer: Int)
 
 /**
  * The bed's lines as GL_LINES points (x, y, z): first a 10 mm grid across the

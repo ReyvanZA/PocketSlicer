@@ -109,8 +109,10 @@ adb install -r PocketSlicer-<version>.apk
 2. **Open a model.** Tap **Open model**, or open an STL or 3MF from your downloads with PocketSlicer.
 3. **Check the plate.** Too big or drawn in inches? One tap fixes it: **Scale to fit** or **Inches → mm**.
    Open the **3D view** tab to see it on the bed.
-4. **Slice.** Tap **Slice**, then **Save G-code** or **Share G-code** to put it on the printer's
-   SD card, a USB stick or your printer's web interface.
+4. **Slice.** Tap **Slice**, then **Preview** to go through the G-code layer by layer, coloured by
+   feature (walls, infill, supports). Then **Save G-code** or **Share G-code** to put it on the
+   printer's SD card, a USB stick or your printer's web interface, or send it to a Klipper printer
+   through Mainsail.
 
 ## Beta notes
 
@@ -120,13 +122,12 @@ checked against desktop OrcaSlicer 2.5.3 on every change.
 
 - One profile for the whole plate and a single extruder. Per-object settings and modifiers from a
   3MF are skipped, with a notice.
-- The 3D view shows the model on the bed; there is no toolpath (G-code) preview yet.
+- The 3D view shows the model on the bed and, after a slice, the G-code's extrusions layer by
+  layer. Travel moves are not shown.
 - Very large models can run out of memory on phones with little RAM; the app warns you first.
 - Found a problem, or does it work on your phone and printer? Please
   [open an issue](https://github.com/ReyvanZA/PocketSlicer/issues), with the phone model and,
   if you can, the model file.
-
-**Coming next:** sending G-code straight to a Klipper printer through Mainsail/Moonraker.
 
 ## For developers
 

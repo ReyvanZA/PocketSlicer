@@ -40,4 +40,11 @@ class FormatTest {
         assertEquals(0.725, Format.parsePercent("72,5")!!, 1e-12)
         for (bad in listOf("", "abc", "0", "-5", "NaN", "Infinity")) assertEquals(bad, null, Format.parsePercent(bad))
     }
+
+    @Test
+    fun layerHeightShowsHundredths() {
+        assertEquals("0.20", Format.layerHeight(0.2f))
+        assertEquals("12.40", Format.layerHeight(12.4f))
+        assertEquals("–", Format.layerHeight(Float.NaN))
+    }
 }

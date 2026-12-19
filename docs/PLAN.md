@@ -8,7 +8,7 @@ decisions the code depends on.
 
 - Input: STL and 3MF only.
 - 3D view of the selected plate as it will be sliced (bed, placement, model tools, fit), added at
-  the owner's request on 2026-12-19. No G-code (toolpath) preview.
+  the owner's request on 2026-12-19. After a slice the same view shows the G-code (see below).
 - Flow: import, choose plate, choose profile, adjust, slice, save G-code.
 - Profiles: imported from an OrcaSlicer desktop project 3MF (`Metadata/project_settings.config`)
   or from Orca-sliced G-code. Orca's own config validation runs before every slice.
@@ -25,6 +25,11 @@ decisions the code depends on.
   "View in printer" opening Mainsail's G-code viewer) or "Print" (upload and start, after a
   confirmation). Moonraker HTTP API only (`/server/info`, `/server/files/upload`); plain http on
   the local network is allowed. No other printer firmware or cloud service.
+
+- G-code preview (Rey, 2026-12-19): after a slice, the 3D view shows the G-code's extrusions
+  layer by layer, coloured by OrcaSlicer's feature types (walls, infill, supports, ...), with a
+  layer slider, "only this layer" and a colour key. Travel moves are not shown. Read in the app
+  from the sliced file; at most 4 million extrusion segments are drawn.
 
 ## Fixed decisions
 

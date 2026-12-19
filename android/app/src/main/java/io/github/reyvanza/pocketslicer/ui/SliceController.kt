@@ -75,6 +75,8 @@ sealed interface Phase {
         val warnings: List<EngineMessage>,
         /** The settings it was sliced with, e.g. "0.2 mm layers, 3 walls, normal supports". */
         val settingsSummary: String? = null,
+        /** Unique to this slice: a later slice can write a file of the same name. */
+        val sliceId: Long = 0,
     ) : Phase
     data class Failed(val error: String) : Phase
 }
@@ -191,7 +193,7 @@ class SliceController(
                         result.notices.ifEmpty { st.notices.filter { it.severity != EngineMessage.Severity.ERROR } }
                     },
                     phase = when (result.status) {
-                        JobResult.Status.OK -> Phase.Sliced(finished, finished.name, result.stats, result.warnings, summary)
+                        JobResult.Status.OK -> Phase.Sliced(finished, finished.name, result.stats, result.warnings, summary, job.id)
                         JobResult.Status.CANCELED -> Phase.Ready
                         JobResult.Status.FAILED, JobResult.Status.ENGINE_CRASHED -> Phase.Failed(result.error)
                     },

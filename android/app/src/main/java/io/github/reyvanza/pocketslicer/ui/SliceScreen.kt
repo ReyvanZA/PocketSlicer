@@ -2,6 +2,7 @@ package io.github.reyvanza.pocketslicer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,6 +61,10 @@ fun SliceScreen(
     val printerState by printer.state.collectAsStateWithLifecycle()
     val profileState by profiles.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    // The sliced G-code's toolpaths, kept while the tabs switch; dropped with the G-code.
+    val toolpathCache = remember { ToolpathCache() }
+    val slicedGcode = (state.phase as? Phase.Sliced)?.let { SlicedGcode(it.gcode, it.sliceId) }
+    LaunchedEffect(slicedGcode) { toolpathCache.keepOnly(slicedGcode) }
     val focusManager = LocalFocusManager.current
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -106,7 +111,7 @@ fun SliceScreen(
             },
         ) { padding ->
             if (tab == MainTab.PREVIEW) {
-                PreviewTab(state, Modifier.fillMaxSize().padding(padding))
+                PreviewTab(state, Modifier.fillMaxSize().padding(padding), toolpathCache)
                 return@Scaffold
             }
             Column(
@@ -209,11 +214,14 @@ fun SliceScreen(
                                 }
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { onSave(phase.gcodeName) }, modifier = Modifier.testTag("save")) {
                                 Text(stringResource(R.string.save_gcode))
                             }
                             OutlinedButton(onClick = { onShare(phase.gcode) }) { Text(stringResource(R.string.share_gcode)) }
+                            OutlinedButton(onClick = { onTab(MainTab.PREVIEW) }, modifier = Modifier.testTag("previewGcode")) {
+                                Text(stringResource(R.string.preview_gcode))
+                            }
                         }
                         SendToPrinter(
                             gcode = phase.gcode,

@@ -6,7 +6,11 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -81,6 +85,52 @@ class PreviewTest {
             compose.onNodeWithTag("previewReset").performClick()
             compose.onNodeWithTag("tabSlice").performClick()
             compose.onNodeWithTag("slice").assertExists()
+        }
+    }
+
+    @Test
+    fun afterASliceTheTabShowsTheGcodeLayerByLayer() {
+        val uri = TestModels.contentUri("cube_20mm.stl")
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "model/stl")
+            .setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        ActivityScenario.launch<MainActivity>(intent).use {
+            compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("slice").performScrollTo().performClick()
+            compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("previewGcode")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("previewGcode").performScrollTo().performClick()
+
+            // The built-in profile slices the 20 mm cube in 100 layers of 0.2 mm; the top one shows first.
+            compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("layerLabel")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("layerLabel").assertTextContains("Layer 100 of 100", substring = true)
+            compose.onNodeWithTag("layerLabel").assertTextContains("Z 20.00 mm", substring = true)
+            compose.onNodeWithTag("toolpathLegend").assertExists()
+            // The orange outer wall shows on the light background.
+            compose.waitUntil(10_000) { orangePixels(compose.onNodeWithTag("previewView").captureToImage().asAndroidBitmap()) > 100 }
+
+            // Down to the first layer, then that layer alone.
+            compose.onNodeWithTag("layerSlider").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+            compose.waitUntil(5_000) {
+                runCatching { compose.onNodeWithTag("layerLabel").assertTextContains("Layer 1 of 100", substring = true) }.isSuccess
+            }
+            compose.onNodeWithTag("onlyThisLayer").performClick()
+            compose.waitUntil(10_000) { orangePixels(compose.onNodeWithTag("previewView").captureToImage().asAndroidBitmap()) > 20 }
+
+            // Back to the model: blue again.
+            compose.onNodeWithTag("previewModeModel").performClick()
+            compose.waitUntil(10_000) { bluePixels(compose.onNodeWithTag("previewView").captureToImage().asAndroidBitmap()) > 100 }
+            compose.onNodeWithTag("previewModeGcode").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("layerSlider")).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    private fun orangePixels(bitmap: Bitmap): Int {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.copy(Bitmap.Config.ARGB_8888, false).getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        return pixels.count { p ->
+            val r = (p shr 16) and 0xff
+            val g = (p shr 8) and 0xff
+            val bl = p and 0xff
+            r > 150 && r > g + 40 && g > bl + 20
         }
     }
 
