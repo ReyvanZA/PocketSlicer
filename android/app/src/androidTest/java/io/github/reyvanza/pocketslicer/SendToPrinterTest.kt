@@ -46,8 +46,11 @@ class SendToPrinterTest {
     private val requests = Collections.synchronizedList(mutableListOf<String>())
     private val server = ServerSocket(0)
     private val printerFile = File(TestModels.target.filesDir, "printer.json")
+    /** A printer the phone's owner set up; put back afterwards. */
+    private var saved: ByteArray? = null
 
     @Before fun start() {
+        saved = printerFile.takeIf { it.isFile }?.readBytes()
         thread(isDaemon = true) {
             while (!server.isClosed) {
                 val socket = runCatching { server.accept() }.getOrNull() ?: break
@@ -86,7 +89,7 @@ class SendToPrinterTest {
 
     @After fun stop() {
         server.close()
-        printerFile.delete()
+        saved?.let { printerFile.writeBytes(it) } ?: printerFile.delete()
     }
 
     @Test
