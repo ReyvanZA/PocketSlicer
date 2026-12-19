@@ -112,7 +112,10 @@ def mutate_zip(rnd, data):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
         for n, c in entries:
-            zout.writestr(n, c)
+            # A fixed timestamp, so the same seed makes byte-identical files on every run.
+            info = zipfile.ZipInfo(n, date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            zout.writestr(info, c)
     return out.getvalue()
 
 
