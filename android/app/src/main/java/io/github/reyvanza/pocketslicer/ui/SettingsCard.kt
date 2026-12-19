@@ -39,7 +39,7 @@ fun SettingsCard(
     onRetry: () -> Unit,
 ) {
     Card(Modifier.fillMaxWidth().testTag("settings")) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(Spacing.cardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.inner)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Settings", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 val p = (profile as? ProfileState.Loaded)?.basics

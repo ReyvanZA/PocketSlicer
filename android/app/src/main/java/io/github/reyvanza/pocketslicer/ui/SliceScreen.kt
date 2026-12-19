@@ -115,8 +115,8 @@ fun SliceScreen(
                 return@Scaffold
             }
             Column(
-                Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.fillMaxSize().padding(padding).padding(Spacing.screen).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.section),
             ) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
                 val phase = state.phase
@@ -134,7 +134,7 @@ fun SliceScreen(
                     }
                 }
                 Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.padding(Spacing.cardPadding)) {
                         val model = state.model
                         if (model == null) {
                             Text(stringResource(R.string.no_model))
@@ -174,7 +174,7 @@ fun SliceScreen(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.inner)) {
                     OutlinedButton(onClick = onOpen, enabled = !busy && !uploading) { Text(stringResource(R.string.open_model)) }
                     Button(
                         onClick = {
@@ -203,7 +203,7 @@ fun SliceScreen(
                     }
                     is Phase.Sliced -> {
                         Card(Modifier.fillMaxWidth().testTag("result")) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(Modifier.padding(Spacing.cardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(phase.gcodeName, style = MaterialTheme.typography.titleMedium)
                                 phase.settingsSummary?.let { Text(it, modifier = Modifier.testTag("resultSettings")) }
                                 phase.stats?.let { s ->
@@ -214,7 +214,7 @@ fun SliceScreen(
                                 }
                             }
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.inner)) {
                             Button(onClick = { onSave(phase.gcodeName) }, modifier = Modifier.testTag("save")) {
                                 Text(stringResource(R.string.save_gcode))
                             }
@@ -242,7 +242,7 @@ fun SliceScreen(
                 }
                 Messages(state.notices)
 
-                Row(Modifier.padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(top = Spacing.footerTop), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.credit),
                         style = MaterialTheme.typography.bodySmall,
