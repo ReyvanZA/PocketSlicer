@@ -14,6 +14,10 @@ decisions the code depends on.
   or from Orca-sliced G-code. Orca's own config validation runs before every slice.
 - Model tools: lay flat, uniform scale (x25.4, x10, x0.1, scale to fit), centre on bed.
   Desktop placement in a 3MF is kept. Fit check reruns after lay flat or scale.
+- Edit in the 3D view (Rey, 2026-12-19): tap a face to lay it on the bed, drag a model to move it on
+  the bed, turn it in 15 degree steps, undo. Edits apply after the other model tools, per copy, and
+  are dropped when plate, lay flat, scale or centring change. The fit check reruns after each edit.
+  No automatic arrange of several objects.
 - One profile for all objects. Per-object and per-plate settings, modifiers and support
   enforcers/blockers are ignored, with a notice. Model parts and negative volumes are kept.
 - Single extruder. G-code thumbnail deferred to after v1.

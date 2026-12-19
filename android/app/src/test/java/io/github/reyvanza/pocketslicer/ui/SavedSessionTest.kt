@@ -1,5 +1,6 @@
 package io.github.reyvanza.pocketslicer.ui
 
+import io.github.reyvanza.pocketslicer.engine.ModelEdit
 import io.github.reyvanza.pocketslicer.model.ModelType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -15,6 +16,9 @@ class SavedSessionTest {
     @Test
     fun roundTrips() {
         assertEquals(full, SavedSession.fromJson(full.toJson()))
+        val edited = full.copy(edits = listOf(ModelEdit.LayOnFace(0, 0, 0.0, 1.0, 0.0), ModelEdit.Move(0, 0, -2.5, 8.0)))
+        assertEquals(edited, SavedSession.fromJson(edited.toJson()))
+        assertEquals(emptyList<ModelEdit>(), SavedSession.fromJson("""{"name":"a","type":"stl","path":"/x","size":1}""")!!.edits)
         val plain = SavedSession("a.stl", ModelType.STL, "/c/model.stl", 10)
         assertEquals(plain, SavedSession.fromJson(plain.toJson()))
     }

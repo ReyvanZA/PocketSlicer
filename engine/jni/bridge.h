@@ -79,9 +79,16 @@ std::string model_info(const Engine &engine);
 
 // Chooses the plate to slice, then applies the model tools in this order: lay
 // flat (if `lay_flat`), scale by `scale` (1 = unchanged), and centre on the
-// bed (if `center`; nothing to do on an empty plate).
+// bed (if `center`; nothing to do on an empty plate), then the 3D view's
+// per-copy `edits`: ';'-separated, each ','-separated fields (object and copy
+// as Engine::lay_on_face takes them):
+//   "f,object,copy,nx,ny,nz"  lay the face with this outward normal on the bed
+//   "r,object,copy,degrees"   turn about the vertical through the copy's middle
+//   "m,object,copy,dx,dy"     move by mm
+// An edit that is malformed or names no copy fails the call.
 //   {"ok":bool,"error":str}
-std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, bool center);
+std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, bool center,
+                        const std::string &edits = std::string());
 
 // Writes the selected plate for the app's 3D viewer (Engine::write_preview).
 //   {"ok":bool,"error":str}

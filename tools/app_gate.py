@@ -25,7 +25,8 @@ instrumentation tests in android/app/src/androidTest:
 - AboutTest: the credit, version, licence and third-party texts, and the
   opt-in crash reports (off by default, deleted when turned off);
 - PreviewTest: the engine process writes the plate as it will be sliced for
-  the 3D view, and the 3D view tab draws it.
+  the 3D view, and the 3D view tab draws it; a tapped face is laid on the bed
+  and a move shifts the model through the engine.
 - SendToPrinterTest: a sliced G-code goes to a fake Moonraker on the phone
   over plain http, as an upload only and then with print=true.
 

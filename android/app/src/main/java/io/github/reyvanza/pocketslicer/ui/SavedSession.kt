@@ -1,5 +1,6 @@
 package io.github.reyvanza.pocketslicer.ui
 
+import io.github.reyvanza.pocketslicer.engine.ModelEdit
 import io.github.reyvanza.pocketslicer.model.ImportedModel
 import io.github.reyvanza.pocketslicer.model.ModelType
 import org.json.JSONObject
@@ -22,6 +23,7 @@ data class SavedSession(
     val scale: Double = 1.0,
     val settings: QuickSettings = QuickSettings(),
     val advanced: Map<String, String> = emptyMap(),
+    val edits: List<ModelEdit> = emptyList(),
 ) {
     fun model() = ImportedModel(modelName, modelType, File(modelPath), modelSize)
 
@@ -41,6 +43,7 @@ data class SavedSession(
             settings.buildPlateOnly?.let { put("plateOnly", it) }
         }
         .put("advanced", JSONObject(advanced))
+        .put("edits", ModelEdit.encode(edits))
         .toString()
 
     companion object {
@@ -66,6 +69,7 @@ data class SavedSession(
                     buildPlateOnly = if (o.has("plateOnly")) o.getBoolean("plateOnly") else null,
                 ),
                 advanced = advanced,
+                edits = ModelEdit.decode(o.optString("edits")),
             )
         }.getOrNull()
     }

@@ -6,6 +6,7 @@ import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.engine.ObjectSummary
 import io.github.reyvanza.pocketslicer.engine.ModelInfo
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.engine.ModelEdit
 import io.github.reyvanza.pocketslicer.engine.ProfileInfo
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.SliceStats
@@ -98,6 +99,19 @@ class JobJsonTest {
         assertEquals(false, old.centerOnBed)
         assertEquals(false, old.layFlat)
         assertEquals(1.0, old.scale, 0.0)
+    }
+
+    @Test
+    fun editsFromTheViewSurviveTheTrip() {
+        val edits = listOf(ModelEdit.LayOnFace(0, 0, 0.0, -0.6, 0.8), ModelEdit.Rotate(1, 0, -30.0), ModelEdit.Move(0, 1, 4.5, 2.0))
+        val job = SliceJob(3, "/m.3mf", "/o.gcode", "m.3mf", edits = edits)
+        assertEquals(job, JobJson.decodeJob(JobJson.encode(job)))
+        assertEquals(edits, JobJson.decodeJob(JobJson.encode(job)).placement.edits)
+        val request = InspectRequest(9, "/m.3mf", "/p.ini", edits = edits)
+        assertEquals(request, JobJson.decodeInspectRequest(JobJson.encode(request)))
+        // Older jobs and requests have none.
+        assertEquals(emptyList<ModelEdit>(), JobJson.decodeJob("""{"id":1,"modelPath":"/m","gcodePath":"/g","displayName":"m"}""").edits)
+        assertEquals(emptyList<ModelEdit>(), JobJson.decodeInspectRequest("""{"id":1,"modelPath":"/m.stl"}""").edits)
     }
 
     @Test

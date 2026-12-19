@@ -31,12 +31,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
@@ -48,13 +51,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.engine.ModelEdit
+import io.github.reyvanza.pocketslicer.preview.CopySelection
+import io.github.reyvanza.pocketslicer.preview.FacePicker
 import io.github.reyvanza.pocketslicer.preview.GcodePreview
 import io.github.reyvanza.pocketslicer.preview.OrbitCamera
 import io.github.reyvanza.pocketslicer.preview.PlatePreview
 import io.github.reyvanza.pocketslicer.preview.PreviewRenderer
 import io.github.reyvanza.pocketslicer.preview.ToolpathView
+import io.github.reyvanza.pocketslicer.preview.ViewEdits
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
@@ -142,6 +150,21 @@ class ToolpathCache {
     }
 }
 
+/** What a touch does in the model view. */
+enum class ViewTool { LOOK, LAY_FACE, MOVE }
+
+/** What the model view can change; [None] makes it look only. */
+class ModelEditActions(
+    val onEdit: (ModelEdit) -> Unit,
+    val onUndo: () -> Unit,
+    val onResetEdits: () -> Unit,
+    val onSelect: (CopyRef?) -> Unit,
+) {
+    companion object {
+        val None = ModelEditActions({}, {}, {}, {})
+    }
+}
+
 /** What the 3D view tab shows: the plate before slicing, or the sliced G-code. */
 enum class PreviewMode { MODEL, GCODE }
 
@@ -149,10 +172,16 @@ enum class PreviewMode { MODEL, GCODE }
  * The 3D view tab: the selected plate as the next slice will use it (plate,
  * lay flat, scale, centring), on the printer's bed. After a slice it can show
  * the G-code instead, layer by layer, coloured by feature. Drag to turn, pinch
- * to zoom, two fingers to move.
+ * to zoom, two fingers to move the view. In the model view a tap lays a face on
+ * the bed, and a drag on a model moves it, once the matching tool is chosen.
  */
 @Composable
-fun PreviewTab(state: UiState, modifier: Modifier = Modifier, toolpathCache: ToolpathCache = remember { ToolpathCache() }) {
+fun PreviewTab(
+    state: UiState,
+    modifier: Modifier = Modifier,
+    toolpathCache: ToolpathCache = remember { ToolpathCache() },
+    actions: ModelEditActions = ModelEditActions.None,
+) {
     if (state.model == null) {
         Box(modifier.padding(16.dp)) { Text(stringResource(R.string.preview_no_model)) }
         return
@@ -178,6 +207,9 @@ fun PreviewTab(state: UiState, modifier: Modifier = Modifier, toolpathCache: Too
     var chosenLayer by remember(gcode) { mutableStateOf<Float?>(null) }
     var onlyThisLayer by remember(gcode) { mutableStateOf(false) }
     val layerCount = toolpaths?.layerCount ?: 1
+    var tool by remember { mutableStateOf(ViewTool.LAY_FACE) }
+    // Edits are measured on the view the engine made: not while it makes a new one, or while slicing.
+    val editable = !state.inspecting && state.phase !is Phase.Slicing && state.phase !is Phase.Importing
     val lastLayer = LayerChoice.position(chosenLayer, layerCount)
     val shownLayer = LayerChoice.shown(chosenLayer, layerCount)
 
@@ -199,7 +231,15 @@ fun PreviewTab(state: UiState, modifier: Modifier = Modifier, toolpathCache: Too
                 }
                 state.previewError != null && state.preview == null ->
                     Message(stringResource(R.string.preview_failed, state.previewError))
-                l is PreviewLoad.Ready -> SceneView(plate = l.plate, toolpaths = null, resetKey = state.model)
+                l is PreviewLoad.Ready -> SceneView(
+                    plate = l.plate,
+                    toolpaths = null,
+                    resetKey = state.model,
+                    tool = tool,
+                    editable = editable,
+                    selected = state.selectedCopy,
+                    actions = actions,
+                )
                 l is PreviewLoad.TooLarge -> Message(stringResource(R.string.preview_too_large, LargeModel.count(l.triangles)))
                 l is PreviewLoad.Failed -> Message(stringResource(R.string.preview_failed, l.error))
                 else -> Waiting(stringResource(R.string.preview_waiting))
@@ -235,6 +275,7 @@ fun PreviewTab(state: UiState, modifier: Modifier = Modifier, toolpathCache: Too
                     ?: if (plates.size > 1) stringResource(R.string.plate_name, state.plate + 1) else state.model.displayName
                 Text(stringResource(R.string.preview_caption, plateName), style = MaterialTheme.typography.bodyMedium)
                 val ready = load as? PreviewLoad.Ready
+                if (ready != null) EditControls(tool, { tool = it }, state, editable, actions)
                 if (ready != null && ready.plate.bed.isNotEmpty() && ready.plate.meshes.any { !it.fits }) {
                     Text(stringResource(R.string.preview_not_fitting), color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
                 }
@@ -243,6 +284,44 @@ fun PreviewTab(state: UiState, modifier: Modifier = Modifier, toolpathCache: Too
         }
     }
 }
+
+/** The tool choice, and turn and undo for the selected copy. */
+@Composable
+private fun EditControls(tool: ViewTool, onTool: (ViewTool) -> Unit, state: UiState, editable: Boolean, actions: ModelEditActions) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("viewTools")) {
+        ViewTool.entries.forEachIndexed { i, t ->
+            SegmentedButton(
+                selected = tool == t,
+                onClick = { onTool(t) },
+                shape = SegmentedButtonDefaults.itemShape(i, ViewTool.entries.size),
+                modifier = Modifier.testTag("tool" + t.name),
+            ) {
+                Text(stringResource(when (t) { ViewTool.LOOK -> R.string.tool_look; ViewTool.LAY_FACE -> R.string.tool_lay_face; ViewTool.MOVE -> R.string.tool_move }))
+            }
+        }
+    }
+    Text(
+        stringResource(when (tool) { ViewTool.LOOK -> R.string.tool_hint_look; ViewTool.LAY_FACE -> R.string.tool_hint_lay_face; ViewTool.MOVE -> R.string.tool_hint_move }),
+        style = MaterialTheme.typography.bodySmall,
+    )
+    val target = state.selectedCopy ?: CopyRef(0, 0)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = { actions.onEdit(ModelEdit.Rotate(target.objectIndex, target.copy, TURN_STEP_DEGREES)) }, enabled = editable, modifier = Modifier.testTag("turnLeft")) {
+            Text(stringResource(R.string.tool_turn_left))
+        }
+        TextButton(onClick = { actions.onEdit(ModelEdit.Rotate(target.objectIndex, target.copy, -TURN_STEP_DEGREES)) }, enabled = editable, modifier = Modifier.testTag("turnRight")) {
+            Text(stringResource(R.string.tool_turn_right))
+        }
+        TextButton(onClick = actions.onUndo, enabled = editable && state.edits.isNotEmpty(), modifier = Modifier.testTag("undoEdit")) {
+            Text(stringResource(R.string.tool_undo))
+        }
+        TextButton(onClick = actions.onResetEdits, enabled = editable && state.edits.size > 1, modifier = Modifier.testTag("resetEdits")) {
+            Text(stringResource(R.string.tool_reset_edits))
+        }
+    }
+}
+
+private const val TURN_STEP_DEGREES = 15.0
 
 /** The layer slider, "only this layer" and the colour key. */
 @Composable
@@ -328,10 +407,20 @@ private fun Message(text: String) {
 
 /**
  * The OpenGL view of [plate], or of [toolpaths] when set, with its touch
- * controls. A new [resetKey] (another model) frames it afresh.
+ * controls. A new [resetKey] (another model) frames it afresh. With a [tool]
+ * other than looking, and [editable], touches on the model make edits through
+ * [actions]; [selected] is the copy shown highlighted.
  */
 @Composable
-private fun SceneView(plate: PlatePreview?, toolpaths: ToolpathView?, resetKey: Any?) {
+private fun SceneView(
+    plate: PlatePreview?,
+    toolpaths: ToolpathView?,
+    resetKey: Any?,
+    tool: ViewTool = ViewTool.LOOK,
+    editable: Boolean = false,
+    selected: CopyRef? = null,
+    actions: ModelEditActions = ModelEditActions.None,
+) {
     val renderer = remember { PreviewRenderer() }
     val frameBox = toolpaths?.gcode?.frameBox ?: plate!!.frameBox
     val lineWidth = with(LocalDensity.current) { TOOLPATH_LINE_WIDTH.toPx() }
@@ -341,6 +430,11 @@ private fun SceneView(plate: PlatePreview?, toolpaths: ToolpathView?, resetKey: 
     var height by remember { mutableFloatStateOf(1f) }
     val radius = if (toolpaths != null) PreviewRenderer.sceneRadius(toolpaths.gcode) else PreviewRenderer.sceneRadius(plate!!)
     var camera by remember(resetKey) { mutableStateOf<OrbitCamera?>(null) }
+    // A copy being dragged, drawn where the finger took it until the engine's new view replaces [plate].
+    var drag by remember(plate) { mutableStateOf<CopySelection?>(null) }
+    val scope = rememberCoroutineScope()
+    val slop = LocalViewConfiguration.current.touchSlop
+    val currentActions by rememberUpdatedState(actions)
     val shown = camera ?: OrbitCamera.framing(frameBox, aspect)
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -374,6 +468,7 @@ private fun SceneView(plate: PlatePreview?, toolpaths: ToolpathView?, resetKey: 
                 renderer.toolpaths = toolpaths
                 renderer.lineWidth = lineWidth
                 renderer.camera = shown
+                renderer.selection = if (toolpaths != null) null else drag ?: selected?.let { CopySelection(it.objectIndex, it.copy) }
                 v.requestRender()
             },
             onRelease = { view = null },
@@ -389,27 +484,75 @@ private fun SceneView(plate: PlatePreview?, toolpaths: ToolpathView?, resetKey: 
                     aspect = width / height
                 }
                 // Restarted for a new plate or model, so it uses their camera and limits.
-                .pointerInput(resetKey, plate, toolpaths?.gcode) {
+                .pointerInput(resetKey, plate, toolpaths?.gcode, tool, editable) {
+                    val canEdit = editable && plate != null && toolpaths == null
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val startPosition = down.position
+                        var moved = false
+                        var multi = false
+                        // A drag that began on a model moves it (Move tool) instead of turning the view.
+                        var grabbed: PlatePreview.Mesh? = null
+                        var planeZ = 0f
+                        var from: FloatArray? = null
+                        var to: FloatArray? = null
+                        if (canEdit && tool == ViewTool.MOVE) {
+                            val cam = camera ?: OrbitCamera.framing(frameBox, aspect)
+                            val ray = cam.ray(startPosition.x, startPosition.y, width, height)
+                            val hit = FacePicker.pick(plate!!, ray)
+                            if (hit != null) {
+                                grabbed = hit.mesh
+                                planeZ = hit.point[2]
+                                from = FacePicker.onPlane(ray, planeZ)
+                                if (from == null) grabbed = null
+                            }
+                        }
                         do {
                             val event = awaitPointerEvent()
                             val pressed = event.changes.filter { it.pressed }
+                            if (pressed.size >= 2) multi = true
+                            if (pressed.size == 1 && (pressed[0].position - startPosition).getDistance() > slop) moved = true
                             val current = camera ?: OrbitCamera.framing(frameBox, aspect)
-                            camera = when {
+                            when {
                                 pressed.size >= 2 -> {
+                                    grabbed = null
+                                    drag = null
                                     val pan = event.calculatePan()
-                                    current.zoom(event.calculateZoom(), radius * MIN_ZOOM, radius * MAX_ZOOM)
+                                    camera = current.zoom(event.calculateZoom(), radius * MIN_ZOOM, radius * MAX_ZOOM)
                                         .pan(pan.x, pan.y, height)
+                                }
+                                pressed.size == 1 && grabbed != null && !multi -> {
+                                    if (moved) {
+                                        val p = pressed[0].position
+                                        val point = FacePicker.onPlane(current.ray(p.x, p.y, width, height), planeZ)
+                                        if (point != null) {
+                                            to = point
+                                            drag = CopySelection(grabbed!!.objectIndex, grabbed!!.copy, point[0] - from!![0], point[1] - from!![1])
+                                        }
+                                    }
                                 }
                                 pressed.size == 1 -> {
                                     val d = pressed[0].positionChange()
-                                    current.rotate(d.x, d.y, width)
+                                    camera = current.rotate(d.x, d.y, width)
                                 }
-                                else -> current
                             }
                             event.changes.forEach { it.consume() }
                         } while (event.changes.any { it.pressed })
+
+                        val mesh = grabbed
+                        if (mesh != null && !multi && moved) {
+                            val edit = if (from != null && to != null) ViewEdits.move(mesh, from, to!!) else null
+                            if (edit != null) currentActions.onEdit(edit) else drag = null
+                        } else if (!moved && !multi && canEdit && plate != null) {
+                            val cam = camera ?: OrbitCamera.framing(frameBox, aspect)
+                            val ray = cam.ray(startPosition.x, startPosition.y, width, height)
+                            // Off the main thread: a big model has millions of triangles to test.
+                            scope.launch {
+                                val hit = withContext(Dispatchers.Default) { FacePicker.pick(plate, ray) }
+                                currentActions.onSelect(hit?.let { CopyRef(it.mesh.objectIndex, it.mesh.copy) })
+                                if (hit != null && tool == ViewTool.LAY_FACE) currentActions.onEdit(ViewEdits.layOnFace(hit))
+                            }
+                        }
                     }
                 },
         )

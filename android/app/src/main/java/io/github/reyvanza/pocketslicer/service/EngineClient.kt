@@ -197,7 +197,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String): ModelInspection {
         val request = InspectRequest(
             nextRequestId++, modelPath, profilePath, placement.plate, placement.centerOnBed, placement.layFlat, placement.scale,
-            previewPath,
+            previewPath, placement.edits,
         )
         val answer = CompletableDeferred<ModelInspection>()
         inspectRequests[request.id] = answer

@@ -66,6 +66,34 @@ data class OrbitCamera(
         )
     }
 
+    /**
+     * The ray through pixel ([px], [py]) of a view [width] x [height] pixels
+     * (origin at the top left): x, y, z of the eye, then the unit direction.
+     */
+    fun ray(px: Float, py: Float, width: Float, height: Float): FloatArray {
+        val e = eye()
+        var fx = targetX - e[0]; var fy = targetY - e[1]; var fz = targetZ - e[2]
+        val fl = sqrt(fx * fx + fy * fy + fz * fz)
+        fx /= fl; fy /= fl; fz /= fl
+        // Screen right = f x up(0,0,1), normalised; screen up = right x f.
+        var rx = fy; var ry = -fx; val rz = 0f
+        val rl = sqrt(rx * rx + ry * ry)
+        rx /= rl; ry /= rl
+        val ux = ry * fz - rz * fy
+        val uy = rz * fx - rx * fz
+        val uz = rx * fy - ry * fx
+        val halfY = tan(FOV_Y / 2)
+        val aspect = width / max(height, 1f)
+        val nx = (2f * px / max(width, 1f) - 1f) * halfY * aspect
+        val ny = (1f - 2f * py / max(height, 1f)) * halfY
+        var dx = fx + rx * nx + ux * ny
+        var dy = fy + ry * nx + uy * ny
+        var dz = fz + rz * nx + uz * ny
+        val dl = sqrt(dx * dx + dy * dy + dz * dz)
+        dx /= dl; dy /= dl; dz /= dl
+        return floatArrayOf(e[0], e[1], e[2], dx, dy, dz)
+    }
+
     /** The view matrix (column-major, as OpenGL takes it). */
     fun viewMatrix(): FloatArray {
         val e = eye()
@@ -124,6 +152,8 @@ data class OrbitCamera(
 /** Column-major 4x4 matrices, as OpenGL takes them. */
 object Mat4 {
     fun identity() = FloatArray(16).also { it[0] = 1f; it[5] = 1f; it[10] = 1f; it[15] = 1f }
+
+    fun translation(x: Float, y: Float, z: Float) = identity().also { it[12] = x; it[13] = y; it[14] = z }
 
     fun perspective(fovY: Float, aspect: Float, near: Float, far: Float): FloatArray {
         val f = 1f / tan(fovY / 2)

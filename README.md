@@ -50,7 +50,7 @@ your desktop would make with the same settings.
 | 📂 **Open models** | STL and 3MF, from the file picker, from "Open with" in your file manager, shared from another app, or from a link (direct https file links, GitHub and Dropbox; sites that need a login, like Printables, Thingiverse and MakerWorld, do not work, so download there first) |
 | 🧩 **3MF projects** | Pick a plate (with the project's own plate pictures), keep the desktop placement or centre it on the bed |
 | 🧊 **3D view** | See the plate exactly as it will be sliced: the bed, every part, and anything that does not fit in orange. After slicing, step through the G-code layer by layer. Drag to turn, pinch to zoom |
-| 📐 **Model tools** | Lay flat, scale, fix models drawn in inches or centimetres, scale to fit the bed, with a fit check after every change |
+| 📐 **Model tools** | Lay flat, tap a face in the 3D view to lay it on the bed, move and turn objects, scale, fix models drawn in inches or centimetres, scale to fit the bed, with a fit check after every change |
 | ⚙️ **Profiles** | Import from an OrcaSlicer project (.3mf) or OrcaSlicer G-code, with OrcaSlicer's own checks. Rename, duplicate, delete |
 | 🎚️ **Quick settings** | Layer height, walls and supports right on the main screen, plus a searchable list of every setting |
 | 🖨️ **Send to Mainsail** | Set up a Klipper printer by its Mainsail address (and API key, if it has one), test the connection, then **Send to printer** (upload, and open it in Mainsail's viewer) or **Print** (upload and start, after a confirmation) |
@@ -155,7 +155,7 @@ we learn from your feedback.
 | 3 | Print monitoring from Moonraker: progress, temperatures, pause and cancel | Planned |
 | 4 | G-code thumbnail (PNG) embedded for Mainsail | Planned |
 | 5 | Import OBJ models | Planned |
-| 6 | Move, rotate and arrange objects on the plate | On hold |
+| 6 | Lay a tapped face on the bed, and move and rotate objects in the 3D view (automatic arrange of several objects is not part of this) | Done |
 | 7 | Several saved Orca profiles per printer, with quick switching | Planned |
 | 8 | Nightly soak test on an emulator | Planned |
 | 9 | Per-object settings from a 3MF | On hold |

@@ -1,7 +1,9 @@
 package io.github.reyvanza.pocketslicer.ui
 
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.engine.ModelEdit
 import io.github.reyvanza.pocketslicer.engine.Placement
+import io.github.reyvanza.pocketslicer.engine.withEdit
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import io.github.reyvanza.pocketslicer.model.ImportedModel
 import io.github.reyvanza.pocketslicer.model.ModelFiles
@@ -45,6 +47,14 @@ data class UiState(
     val layFlat: Boolean = false,
     /** Uniform scale factor; 1 = as in the file. */
     val scale: Double = 1.0,
+    /**
+     * What was done to single copies in the 3D view (lay on a face, turn, move),
+     * in order, applied after the other model tools. Dropped when plate, lay
+     * flat, scale or centring change, as those change what the edits were made on.
+     */
+    val edits: List<ModelEdit> = emptyList(),
+    /** The copy the 3D view's turn and move buttons act on; null = the first. */
+    val selectedCopy: CopyRef? = null,
     /** Changes from the advanced list (OrcaSlicer keys and text values); kept across imports. */
     val advanced: Map<String, String> = emptyMap(),
     /** The plate as the next slice would use it, for the 3D viewer; null until the engine has written it. */
@@ -52,13 +62,16 @@ data class UiState(
     /** Why the newest 3D view could not be made; null when it could. */
     val previewError: String? = null,
 ) {
-    val placement: Placement get() = Placement(plate, layFlat, scale, centerOnBed)
+    val placement: Placement get() = Placement(plate, layFlat, scale, centerOnBed, edits)
 
     /** The model and choices to keep across the app being ended in the background; null without a model. */
     fun session(): SavedSession? = model?.let {
-        SavedSession(it.displayName, it.type, it.file.path, it.sizeBytes, plate, centerOnBed, layFlat, scale, settings, advanced)
+        SavedSession(it.displayName, it.type, it.file.path, it.sizeBytes, plate, centerOnBed, layFlat, scale, settings, advanced, edits)
     }
 }
+
+/** One copy of an object on the plate, as the engine counts them (see [ModelEdit]). */
+data class CopyRef(val objectIndex: Int, val copy: Int)
 
 sealed interface ProfileState {
     data object NotLoaded : ProfileState
@@ -161,7 +174,7 @@ class SliceController(
         _state.update {
             UiState(
                 model = session.model(), phase = Phase.Ready, settings = session.settings, advanced = session.advanced,
-                plate = session.plate, centerOnBed = session.centerOnBed, layFlat = session.layFlat, scale = session.scale,
+                plate = session.plate, centerOnBed = session.centerOnBed, layFlat = session.layFlat, scale = session.scale, edits = session.edits,
             )
         }
         loadProfile()
@@ -182,7 +195,7 @@ class SliceController(
         val summary = basics?.let { s.settings.summary(it) }
         val job = SliceJob(
             nextJobId++, model.file.path, gcode.path, model.displayName, overrides, profilePath(),
-            plateIndex = s.plate, centerOnBed = s.centerOnBed, layFlat = s.layFlat, scale = s.scale,
+            plateIndex = s.plate, centerOnBed = s.centerOnBed, layFlat = s.layFlat, scale = s.scale, edits = s.edits,
         )
         _state.update { it.copy(phase = Phase.Slicing(0, ""), message = null) }
         running = job
@@ -393,14 +406,14 @@ class SliceController(
         val s = _state.value
         val plates = s.inspection?.info?.plates ?: return
         if (index !in plates.indices || index == s.plate) return
-        _state.update { it.copy(plate = index, phase = staleResult(it.phase)) }
+        _state.update { it.copy(plate = index, edits = emptyList(), selectedCopy = null, phase = staleResult(it.phase)) }
         inspect()
     }
 
     /** Centres the plate's objects on the bed before slicing (or keeps the file's placement). */
     fun setCenterOnBed(center: Boolean) {
         if (busy || _state.value.centerOnBed == center || _state.value.model == null) return
-        _state.update { it.copy(centerOnBed = center, phase = staleResult(it.phase)) }
+        _state.update { it.copy(centerOnBed = center, edits = emptyList(), phase = staleResult(it.phase)) }
         inspect()
     }
 
@@ -426,8 +439,44 @@ class SliceController(
     /** Turns each object onto its largest flat face before slicing, or not. */
     fun setLayFlat(flat: Boolean) {
         if (busy || _state.value.layFlat == flat || _state.value.model == null) return
-        _state.update { it.copy(layFlat = flat, phase = staleResult(it.phase)) }
+        _state.update { it.copy(layFlat = flat, edits = emptyList(), phase = staleResult(it.phase)) }
         inspect()
+    }
+
+    /**
+     * Adds a change made in the 3D view (lay a face on the bed, turn, move) to
+     * those before it, and asks the engine for the new view and fit. Not while
+     * busy, or while the view of the earlier changes is still being made (a
+     * change is measured on what the view shows).
+     */
+    fun edit(edit: ModelEdit) {
+        val s = _state.value
+        if (busy || s.model == null || s.inspecting) return
+        val next = s.edits.withEdit(edit)
+        if (next == s.edits) return
+        _state.update { it.copy(edits = next, selectedCopy = CopyRef(edit.objectIndex, edit.copy), phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    /** Takes back the last change made in the 3D view. */
+    fun undoEdit() {
+        val s = _state.value
+        if (busy || s.model == null || s.inspecting || s.edits.isEmpty()) return
+        _state.update { it.copy(edits = it.edits.dropLast(1), phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    /** Takes back every change made in the 3D view. */
+    fun resetEdits() {
+        val s = _state.value
+        if (busy || s.model == null || s.inspecting || s.edits.isEmpty()) return
+        _state.update { it.copy(edits = emptyList(), selectedCopy = null, phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    /** Chooses the copy the turn and move buttons act on. */
+    fun selectCopy(copy: CopyRef?) {
+        _state.update { it.copy(selectedCopy = copy) }
     }
 
     /**
@@ -438,7 +487,7 @@ class SliceController(
         if (busy || _state.value.model == null) return
         if (!scale.isFinite() || scale < MIN_SCALE || scale > MAX_SCALE) return
         if (scale == _state.value.scale) return
-        _state.update { it.copy(scale = scale, phase = staleResult(it.phase)) }
+        _state.update { it.copy(scale = scale, edits = emptyList(), phase = staleResult(it.phase)) }
         inspect()
     }
 
@@ -456,7 +505,7 @@ class SliceController(
         // Rounded down, so the rounding never makes it too big.
         val scale = kotlin.math.floor(s.scale * fit * 1000) / 1000
         if (scale < MIN_SCALE || scale > MAX_SCALE) return
-        _state.update { it.copy(scale = scale, centerOnBed = true, phase = staleResult(it.phase)) }
+        _state.update { it.copy(scale = scale, centerOnBed = true, edits = emptyList(), phase = staleResult(it.phase)) }
         inspect()
     }
 

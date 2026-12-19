@@ -47,13 +47,15 @@ data class ModelInfo(
 
 /**
  * Where and how the model is printed: the plate, then the model tools in this
- * order: lay flat, uniform scale (1 = unchanged), centre on the bed.
+ * order: lay flat, uniform scale (1 = unchanged), centre on the bed, then the 3D view's [edits].
  */
 data class Placement(
     val plate: Int = 0,
     val layFlat: Boolean = false,
     val scale: Double = 1.0,
     val centerOnBed: Boolean = false,
+    /** Changes made in the 3D view, applied last, in order. */
+    val edits: List<ModelEdit> = emptyList(),
 )
 
 data class PlaceOutcome(val ok: Boolean, val error: String)

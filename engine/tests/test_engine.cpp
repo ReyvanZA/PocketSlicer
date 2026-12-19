@@ -19,6 +19,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
+#include <map>
 #include <sstream>
 #include <new>
 #include <string>
@@ -1143,7 +1145,7 @@ namespace {
 struct PreviewMesh
 {
     int                kind = 0, fits = 0;
-    uint32_t           object = 0;
+    uint32_t           object = 0, copy = 0; // copy: 1-based among the object's copies on the plate
     std::vector<float> vertices; // x, y, z
     std::vector<uint32_t> triangles;
     float min(int axis) const
@@ -1199,6 +1201,7 @@ Preview read_preview(const std::string &path)
         take(pad);
         mesh.kind = kind;
         mesh.fits = fits;
+        mesh.copy = pad;
         take(mesh.object);
         uint32_t v = 0;
         take(v);
@@ -1337,4 +1340,98 @@ TEST_CASE("a preview that cannot be written reports it through the bridge and le
     TempFile out("bridge.preview");
     CHECK(bridge::write_preview(engine, out.str()) == "{\"ok\":true,\"error\":\"\"}");
     CHECK(fs::exists(out.path));
+}
+
+TEST_CASE("the preview numbers each object's copies on the plate from 1")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(COPIES_3MF).ok);
+    TempFile out("copies.preview");
+    REQUIRE(engine.write_preview(out.str()));
+    const Preview        p = read_preview(out.str());
+    std::map<uint32_t, uint32_t> last; // object -> highest copy so far
+    for (const PreviewMesh &m : p.meshes) {
+        CHECK(m.copy >= 1);
+        CHECK(m.copy >= last[m.object]); // a copy's parts share its number, then the next copy follows
+        CHECK(m.copy <= last[m.object] + 1);
+        last[m.object] = m.copy;
+    }
+    uint32_t most = 0;
+    for (const auto &entry : last)
+        most = std::max(most, entry.second);
+    CHECK(most == 1); // one copy of the object on this plate
+}
+
+TEST_CASE("lay on face turns a copy so the chosen direction points down")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    // Direction (1,0,1) down is a 135 degree turn about Y, which stands the cube on an edge.
+    REQUIRE(engine.lay_on_face(0, 0, 1., 0., 1.));
+    auto o = engine.objects()[0];
+    CHECK(o.size_x == Catch::Approx(28.284).margin(0.01));
+    CHECK(o.size_y == Catch::Approx(20.).margin(0.01));
+    CHECK(o.size_z == Catch::Approx(28.284).margin(0.01));
+    // Picking the same direction again turns the cube by the same 135 degrees
+    // once more: 270 in all, a quarter turn, so it stands square again.
+    REQUIRE(engine.lay_on_face(0, 0, 1. / std::sqrt(2.), 0., 1. / std::sqrt(2.)));
+    o = engine.objects()[0];
+    CHECK(o.size_z == Catch::Approx(20.).margin(0.01));
+    CHECK(o.size_x == Catch::Approx(20.).margin(0.01));
+}
+
+TEST_CASE("rotate and move act on one copy and keep it on the bed")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.rotate_z(0, 0, 45.));
+    auto o = engine.objects()[0];
+    CHECK(o.size_x == Catch::Approx(28.284).margin(0.01));
+    CHECK(o.size_y == Catch::Approx(28.284).margin(0.01));
+    CHECK(o.size_z == Catch::Approx(20.).margin(0.01));
+    REQUIRE(engine.move_copy(0, 0, 10., 5.));
+    TempFile out("moved.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    Extents e = extrusion_extents(out.str());
+    CHECK(std::abs((e.min_x + e.max_x) / 2 - 120) < 0.5);
+    CHECK(std::abs((e.min_y + e.max_y) / 2 - 115) < 0.5);
+}
+
+TEST_CASE("copy edits refuse what does not exist or is not a number")
+{
+    Engine none;
+    CHECK_FALSE(none.lay_on_face(0, 0, 0., 0., 1.));
+    CHECK_FALSE(none.rotate_z(0, 0, 10.));
+    CHECK_FALSE(none.move_copy(0, 0, 1., 1.));
+    Engine engine;
+    REQUIRE(engine.load_model(CUBE).ok);
+    CHECK_FALSE(engine.lay_on_face(1, 0, 0., 0., 1.)); // no second object
+    CHECK_FALSE(engine.lay_on_face(0, 1, 0., 0., 1.)); // no second copy
+    CHECK_FALSE(engine.lay_on_face(0, 0, 0., 0., 0.)); // no direction
+    CHECK_FALSE(engine.lay_on_face(0, 0, std::nan(""), 0., 1.));
+    CHECK_FALSE(engine.rotate_z(0, 0, std::numeric_limits<double>::infinity()));
+    CHECK_FALSE(engine.move_copy(0, 0, 1., std::nan("")));
+    CHECK(engine.objects()[0].size_z == Catch::Approx(20.).margin(0.01)); // nothing changed
+}
+
+TEST_CASE("the bridge applies a list of copy edits after the other model tools")
+{
+    namespace bridge = pocketslicer::bridge;
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    CHECK(bridge::place_model(engine, 0, false, 1., true, "r,0,0,45;m,0,0,10,5") == "{\"ok\":true,\"error\":\"\"}");
+    CHECK(engine.objects()[0].size_x == Catch::Approx(28.284).margin(0.01));
+    CHECK(bridge::place_model(engine, 0, false, 1., false, "f,0,0,1,0,1") == "{\"ok\":true,\"error\":\"\"}");
+    for (const char *bad : {"x,0,0,1", "r,0,0", "r,0,0,abc", "r,-1,0,5", "r,0.5,0,5", "m,0,0,1", "f,0,0,0,0,0", "r,3,0,5", ";", "r,0,0,5;"}) {
+        const std::string json = bridge::place_model(engine, 0, false, 1., false, bad);
+        INFO(bad);
+        CHECK(json.find("\"ok\":false") != std::string::npos);
+        CHECK(json.find("Could not apply edit") != std::string::npos);
+    }
 }

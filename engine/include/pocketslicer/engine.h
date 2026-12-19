@@ -167,6 +167,18 @@ public:
     // dropped onto the bed; copies on other plates do not change.
     // Returns how many copies were turned (0: all already lay flat).
     int lay_flat();
+    // Single-copy edits for the 3D view. `object` counts the selected plate's
+    // objects as objects() lists them; `copy` counts that object's copies on
+    // the plate from 0, as write_preview() numbers them minus 1. Each returns
+    // false (nothing changed) for no such copy or a non-finite number.
+    // Turns the copy so the face with outward `normal` (x, y, z in the bed's
+    // coordinates, as write_preview() writes them) lies on the bed, in place.
+    bool lay_on_face(size_t object, size_t copy, double nx, double ny, double nz);
+    // Turns the copy by `degrees` about the vertical through its middle
+    // (counter-clockwise seen from above).
+    bool rotate_z(size_t object, size_t copy, double degrees);
+    // Moves the copy by (dx, dy) mm, keeping it on the bed.
+    bool move_copy(size_t object, size_t copy, double dx, double dy);
     // Scales the selected plate's objects by `factor` (1 = unchanged) as one
     // group about the plate's middle (the gaps between them scale too), and
     // drops them onto the bed. Copies on other plates do not change. False for a factor
@@ -194,7 +206,7 @@ public:
     //   f32 bed height (0: unknown), u32 n, n x (f32 x, f32 y)   bed outline
     //   u32 meshes, then per mesh:
     //     u8 kind (0 model part, 1 negative volume), u8 fits (1: inside the
-    //     printable volume), u16 0, u32 object (0-based, in objects() order),
+    //     printable volume), u16 copy (1-based among the object's copies on this plate), u32 object (0-based, in objects() order),
     //     u32 v, v x (f32 x, f32 y, f32 z), u32 t, t x (u32 a, u32 b, u32 c)
     bool write_preview(const std::string &path, std::string *error = nullptr) const;
     static constexpr unsigned PREVIEW_VERSION = 1;

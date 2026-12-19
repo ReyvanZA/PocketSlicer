@@ -3,6 +3,7 @@ package io.github.reyvanza.pocketslicer.service
 import io.github.reyvanza.pocketslicer.engine.EngineJson
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.ModelInfo
+import io.github.reyvanza.pocketslicer.engine.ModelEdit
 import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.SettingDef
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
@@ -33,8 +34,10 @@ data class SliceJob(
     val layFlat: Boolean = false,
     /** Uniform scale factor, 1 = as in the file. */
     val scale: Double = 1.0,
+    /** Changes made in the 3D view, applied after the other model tools. */
+    val edits: List<ModelEdit> = emptyList(),
 ) {
-    val placement get() = Placement(plateIndex, layFlat, scale, centerOnBed)
+    val placement get() = Placement(plateIndex, layFlat, scale, centerOnBed, edits)
 }
 
 /**
@@ -51,8 +54,9 @@ data class InspectRequest(
     val scale: Double = 1.0,
     /** Where to write the plate for the 3D viewer; "" = no preview. */
     val previewPath: String = "",
+    val edits: List<ModelEdit> = emptyList(),
 ) {
-    val placement get() = Placement(plateIndex, layFlat, scale, centerOnBed)
+    val placement get() = Placement(plateIndex, layFlat, scale, centerOnBed, edits)
 }
 
 /** What the screen shows about a model before slicing. */
@@ -103,6 +107,7 @@ object JobJson {
         .put("centerOnBed", job.centerOnBed)
         .put("layFlat", job.layFlat)
         .put("scale", job.scale)
+        .put("edits", ModelEdit.encode(job.edits))
         .toString()
 
     fun decodeJob(json: String): SliceJob {
@@ -119,6 +124,7 @@ object JobJson {
             o.optBoolean("centerOnBed", false),
             o.optBoolean("layFlat", false),
             o.optDouble("scale", 1.0),
+            ModelEdit.decode(o.optString("edits")),
         )
     }
 
@@ -131,6 +137,7 @@ object JobJson {
         .put("layFlat", request.layFlat)
         .put("scale", request.scale)
         .put("previewPath", request.previewPath)
+        .put("edits", ModelEdit.encode(request.edits))
         .toString()
 
     fun decodeInspectRequest(json: String): InspectRequest {
@@ -144,6 +151,7 @@ object JobJson {
             o.optBoolean("layFlat", false),
             o.optDouble("scale", 1.0),
             o.optString("previewPath"),
+            ModelEdit.decode(o.optString("edits")),
         )
     }
 

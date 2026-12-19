@@ -166,7 +166,12 @@ fun SliceScreen(
             },
         ) { padding ->
             if (tab == MainTab.PREVIEW) {
-                PreviewTab(state, Modifier.fillMaxSize().padding(padding), toolpathCache)
+                PreviewTab(
+                    state,
+                    Modifier.fillMaxSize().padding(padding),
+                    toolpathCache,
+                    ModelEditActions(controller::edit, controller::undoEdit, controller::resetEdits, controller::selectCopy),
+                )
                 return@Scaffold
             }
             Column(

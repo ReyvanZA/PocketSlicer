@@ -14,7 +14,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.reyvanza.pocketslicer.engine.ModelEdit
 import io.github.reyvanza.pocketslicer.engine.Placement
+import io.github.reyvanza.pocketslicer.preview.FacePicker
+import io.github.reyvanza.pocketslicer.preview.OrbitCamera
+import io.github.reyvanza.pocketslicer.preview.ViewEdits
 import io.github.reyvanza.pocketslicer.model.ModelImporter
 import io.github.reyvanza.pocketslicer.preview.PlatePreview
 import io.github.reyvanza.pocketslicer.service.EngineClient
@@ -36,6 +40,54 @@ class PreviewTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     private val context get() = TestModels.target
+
+    @Test
+    fun aTappedFaceIsLaidOnTheBedAndAMoveShiftsTheModel(): Unit = runBlocking(Dispatchers.Main) {
+        val client = EngineClient(context)
+        try {
+            val importer = ModelImporter(context.contentResolver, File(context.cacheDir, "import"))
+            val cube = withContext(Dispatchers.IO) { importer.import(TestModels.contentUri("cube_20mm.stl")) }
+            val dir = File(context.cacheDir, "face-test").apply { deleteRecursively(); mkdirs() }
+
+            suspend fun view(name: String, edits: List<ModelEdit>): PlatePreview {
+                val target = File(dir, "$name.preview")
+                val r = withTimeout(60_000) { client.inspect(cube.file.path, "", Placement(edits = edits), target.path) }
+                assertTrue(r.error, r.ok)
+                assertEquals(r.previewError, target.path, r.previewPath)
+                return withContext(Dispatchers.IO) { PlatePreview.read(target) }
+            }
+
+            // Turned a quarter turn about the vertical, then a vertical side face is picked from the default camera.
+            val turned = view("turned", listOf(ModelEdit.Rotate(0, 0, 45.0), ModelEdit.Rotate(0, 0, 45.0), ModelEdit.Rotate(0, 0, 45.0)))
+            val camera = OrbitCamera.framing(turned.frameBox, 1f)
+            val hit = FacePicker.pick(turned, camera.ray(500f, 500f, 1000f, 1000f))
+            assertTrue("a face under the middle of the view", hit != null)
+            assertEquals(0, hit!!.mesh.objectIndex)
+            assertEquals(0, hit.mesh.copy)
+
+            // Lay that face on the bed: the cube stands on it, still 20 mm high, in the same place.
+            val laid = view("laid", listOf(ModelEdit.Rotate(0, 0, 135.0), ViewEdits.layOnFace(hit)))
+            val b = laid.bounds
+            assertEquals(0f, b[2], 0.01f)
+            val down = FacePicker.pick(laid, floatArrayOf((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, 100f, 0f, 0f, -1f))
+            assertTrue(down != null)
+            assertEquals(1f, down!!.normal[2], 0.02f) // a flat top: the face now rests on the bed
+            assertTrue(laid.meshes.single().fits)
+
+            // Moved 15 mm along X and -10 mm along Y.
+            val before = view("before", emptyList()).bounds
+            val moved = view("moved", listOf(ModelEdit.Move(0, 0, 15.0, -10.0))).bounds
+            assertEquals(before[0] + 15f, moved[0], 0.01f)
+            assertEquals(before[1] - 10f, moved[1], 0.01f)
+            assertEquals(before[2], moved[2], 0.01f)
+
+            // A copy that does not exist fails the view cleanly.
+            val bad = withTimeout(60_000) { client.inspect(cube.file.path, "", Placement(edits = listOf(ModelEdit.Move(3, 0, 1.0, 1.0)))) }
+            assertEquals(false, bad.ok)
+        } finally {
+            client.close()
+        }
+    }
 
     @Test
     fun theEngineWritesThePlateAsItWillBeSliced(): Unit = runBlocking(Dispatchers.Main) {
