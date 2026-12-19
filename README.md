@@ -162,9 +162,9 @@ we learn from your feedback.
 | 9 | Per-object settings from a 3MF | On hold |
 | 10 | Import STEP models | On hold |
 | 11 | Travel moves in the G-code preview | On hold |
-| 12 | Pause, resume and cancel a print from the phone | Planned |
-| 13 | Small material and printer profile library | Planned |
-| 14 | Auto-orient for least support | Planned |
+| 12 | Pause, resume and cancel a print from the phone (follows print monitoring) | Planned |
+| 13 | A small material and printer profile library | Planned |
+| 14 | Auto-orient a model for the least support | Planned |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, tablet layout and landscape, sending to OctoPrint or PrusaLink, a webcam view,
