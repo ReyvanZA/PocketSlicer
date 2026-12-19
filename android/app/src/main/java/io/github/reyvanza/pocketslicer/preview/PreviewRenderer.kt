@@ -74,6 +74,13 @@ class PreviewRenderer : GLSurfaceView.Renderer {
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         val tp = toolpaths
         val p = plate
+        // Toolpaths no longer shown are let go, here and on the GPU.
+        if (tp == null && uploadedToolpaths != null) {
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, buffers[2])
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, 0, null, GLES30.GL_STATIC_DRAW)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+            uploadedToolpaths = null
+        }
         if (tp == null && p == null) return
         if (p != null && uploaded !== p) upload(p)
         if (tp != null && uploadedToolpaths !== tp.gcode) uploadToolpaths(tp.gcode)
@@ -188,7 +195,8 @@ class PreviewRenderer : GLSurfaceView.Renderer {
         GLES30.glUseProgram(toolpathProgram)
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(toolpathProgram, "uMvp"), 1, false, mvp, 0)
         // Layers below the one picked are drawn darker, so the picked layer stands out.
-        GLES30.glUniform1f(GLES30.glGetUniformLocation(toolpathProgram, "uTopZ"), g.layerZ[last] - LAYER_EPSILON)
+        // By vertex number, not height: a Z offset or a by-object print moves the heights.
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(toolpathProgram, "uFirstLit"), g.layerStart(last) * 2)
         GLES30.glLineWidth(lineWidth.coerceIn(lineWidthRange[0], lineWidthRange[1]))
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, buffers[2])
         GLES30.glEnableVertexAttribArray(0)
@@ -218,8 +226,6 @@ class PreviewRenderer : GLSurfaceView.Renderer {
             return maxOf(OrbitCamera.radius(box), 1f)
         }
 
-        /** Below the picked layer's height by more than this: drawn darker. */
-        private const val LAYER_EPSILON = 0.001f
         private val NO_BED = FloatArray(0)
 
         private fun shader(type: Int, source: String): Int {
@@ -277,10 +283,11 @@ void main() {
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec4 aColor;
 uniform mat4 uMvp;
-uniform float uTopZ;
+uniform int uFirstLit;
 out vec4 vColor;
 void main() {
-    float shade = aPos.z < uTopZ ? 0.62 : 1.0;
+    // gl_VertexID counts from the start of the buffer, glDrawArrays' first included.
+    float shade = gl_VertexID < uFirstLit ? 0.62 : 1.0;
     vColor = vec4(aColor.rgb * shade, aColor.a);
     gl_Position = uMvp * vec4(aPos, 1.0);
 }

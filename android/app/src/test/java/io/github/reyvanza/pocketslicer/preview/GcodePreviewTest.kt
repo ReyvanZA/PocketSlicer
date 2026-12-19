@@ -179,6 +179,23 @@ class GcodePreviewTest {
     }
 
     @Test
+    fun homingResetsOnlyTheAxesNamed() {
+        val g = parse(
+            """
+            M83
+            G1 X10 Y20 Z5
+            G28 X Y          ; homes X and Y, Z stays at 5
+            G1 X1 E1
+            G28              ; homes everything
+            G1 X2 E1
+            """,
+        )
+        assertEquals(2, g.segmentCount)
+        assertArrayEquals(floatArrayOf(0f, 0f, 5f, 1f, 0f, 5f), g.segment(0), 1e-5f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 2f, 0f, 0f), g.segment(1), 1e-5f)
+    }
+
+    @Test
     fun otherCommandsAreIgnored() {
         val g = parse("M83\nG1 X1 Y1 Z0.2\nM104 S200\nT0\nG4 P100\nG29\nG1.1 X50 E5\nG1 X2 E1")
         assertEquals(1, g.segmentCount)

@@ -63,7 +63,7 @@ fun SliceScreen(
     val snackbar = remember { SnackbarHostState() }
     // The sliced G-code's toolpaths, kept while the tabs switch; dropped with the G-code.
     val toolpathCache = remember { ToolpathCache() }
-    val slicedGcode = (state.phase as? Phase.Sliced)?.gcode
+    val slicedGcode = (state.phase as? Phase.Sliced)?.let { SlicedGcode(it.gcode, it.sliceId) }
     LaunchedEffect(slicedGcode) { toolpathCache.keepOnly(slicedGcode) }
     val focusManager = LocalFocusManager.current
     LaunchedEffect(state.message) {

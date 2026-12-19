@@ -126,6 +126,31 @@ class SliceControllerTest {
     }
 
     @Test
+    fun eachSliceIsTellableApartEvenWithTheSameFileName() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        val ids = mutableListOf<Long>()
+        val files = mutableListOf<File>()
+        repeat(2) {
+            client.reply = CompletableDeferred()
+            c.slice()
+            advanceUntilIdle()
+            val job = client.jobs.last()
+            File(job.gcodePath).writeText("G28\n")
+            client.reply.complete(JobResult(job.id, JobResult.Status.OK))
+            advanceUntilIdle()
+            val sliced = c.state.value.phase as Phase.Sliced
+            assertEquals(job.id, sliced.sliceId)
+            ids += sliced.sliceId
+            files += sliced.gcode
+        }
+        // Same model, no stats: the same file name both times, but not the same slice.
+        assertEquals(files[0], files[1])
+        assertTrue(ids[0] != ids[1])
+    }
+
+    @Test
     fun theJobNamesTheActiveProfile() = runTest {
         val c = controller()
         c.import { model() }

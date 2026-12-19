@@ -106,25 +106,39 @@ sealed interface ToolpathLoad {
     }
 }
 
+/** One slice's G-code: a re-slice can write a file of the same name, so the slice counts too. */
+data class SlicedGcode(val file: File, val sliceId: Long)
+
 /**
- * Keeps the newest sliced G-code's toolpaths, so the 3D view does not read
- * the file again each time it opens. Holds one file at most.
+ * Keeps the newest slice's toolpaths, so the 3D view does not read the file
+ * again each time it opens. Holds one G-code at most. The lock is held only
+ * briefly: reading runs outside it, so the main thread never waits for a read.
  */
 class ToolpathCache {
-    private var file: File? = null
+    private var key: SlicedGcode? = null
     private var load: ToolpathLoad? = null
+    /** The G-code being read, or wanted; a read for another one is not kept. */
+    private var wanted: SlicedGcode? = null
 
     /** The toolpaths of [gcode], read now unless they were read before. Call off the main thread. */
-    @Synchronized fun get(gcode: File): ToolpathLoad {
-        if (file == gcode) load?.let { return it }
-        // The old toolpaths go first: two large ones need not fit in memory at once.
-        file = null; load = null
-        return ToolpathLoad.read(gcode).also { file = gcode; load = it }
+    fun get(gcode: SlicedGcode): ToolpathLoad {
+        synchronized(this) {
+            if (key == gcode) load?.let { return it }
+            // The old toolpaths go first: two large ones need not fit in memory at once.
+            key = null; load = null
+            wanted = gcode
+        }
+        val read = ToolpathLoad.read(gcode.file)
+        synchronized(this) {
+            if (wanted == gcode) { key = gcode; load = read }
+        }
+        return read
     }
 
     /** Forgets everything but [gcode]'s toolpaths (null: forgets everything). */
-    @Synchronized fun keepOnly(gcode: File?) {
-        if (file != gcode) { file = null; load = null }
+    fun keepOnly(gcode: SlicedGcode?) = synchronized(this) {
+        if (key != gcode) { key = null; load = null }
+        if (wanted != gcode) wanted = null
     }
 }
 
@@ -143,7 +157,7 @@ fun PreviewTab(state: UiState, modifier: Modifier = Modifier, toolpathCache: Too
         Box(modifier.padding(16.dp)) { Text(stringResource(R.string.preview_no_model)) }
         return
     }
-    val gcode = (state.phase as? Phase.Sliced)?.gcode
+    val gcode = (state.phase as? Phase.Sliced)?.let { SlicedGcode(it.gcode, it.sliceId) }
     // A fresh slice opens on its G-code.
     var mode by remember(gcode) { mutableStateOf(if (gcode != null) PreviewMode.GCODE else PreviewMode.MODEL) }
     if (gcode == null) mode = PreviewMode.MODEL
@@ -154,8 +168,9 @@ fun PreviewTab(state: UiState, modifier: Modifier = Modifier, toolpathCache: Too
         value = if (file == null) PreviewLoad.Waiting else withContext(Dispatchers.IO) { PreviewLoad.read(file) }
     }
     val toolpathLoad by produceState<ToolpathLoad>(ToolpathLoad.Waiting, gcode, mode) {
-        value = if (gcode == null || mode != PreviewMode.GCODE) ToolpathLoad.Waiting
-        else withContext(Dispatchers.IO) { toolpathCache.get(gcode) }
+        // Waiting first, so the old toolpaths are let go before the new ones are read.
+        value = ToolpathLoad.Waiting
+        if (gcode != null && mode == PreviewMode.GCODE) value = withContext(Dispatchers.IO) { toolpathCache.get(gcode) }
     }
     val toolpaths = (toolpathLoad as? ToolpathLoad.Ready)?.gcode
     // The layer shown: the top one for a new G-code.

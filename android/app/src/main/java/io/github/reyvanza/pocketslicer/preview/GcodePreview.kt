@@ -153,8 +153,10 @@ private class GcodeParser(private val maxSegments: Int) {
     private var height = 0f
     private var heightSeen = false
 
-    // The words of the current command; NaN = not given.
+    // The words of the current command; NaN = not given or without a number.
     private val words = FloatArray(26)
+    // Which letters the command has, with or without a number (G28 X).
+    private val given = BooleanArray(26)
 
     fun line(b: ByteArray, length: Int) {
         var i = 0
@@ -219,6 +221,7 @@ private class GcodeParser(private val maxSegments: Int) {
             else -> return
         }
         words.fill(Float.NaN)
+        given.fill(false)
         while (i < stop) {
             val ch = b[i].toInt().toChar().uppercaseChar()
             if (ch in 'A'..'Z') {
@@ -226,6 +229,7 @@ private class GcodeParser(private val maxSegments: Int) {
                 var j = i + 1
                 while (j < stop && isNumberChar(b[j])) j++
                 words[ch - 'A'] = number(b, i + 1, j)
+                given[ch - 'A'] = true
                 i = j
             } else {
                 i++
@@ -241,10 +245,12 @@ private class GcodeParser(private val maxSegments: Int) {
                 if (!ge.isNaN()) e = ge
             }
             28 -> {
-                val any = !words['X' - 'A'].isNaN() || !words['Y' - 'A'].isNaN() || !words['Z' - 'A'].isNaN()
-                if (!any || !words['X' - 'A'].isNaN()) x = 0f
-                if (!any || !words['Y' - 'A'].isNaN()) y = 0f
-                if (!any || !words['Z' - 'A'].isNaN()) z = 0f
+                // G28 homes the axes it names ("G28 X Y"), or all of them.
+                val gx = given['X' - 'A']; val gy = given['Y' - 'A']; val gz = given['Z' - 'A']
+                val all = !gx && !gy && !gz
+                if (all || gx) x = 0f
+                if (all || gy) y = 0f
+                if (all || gz) z = 0f
             }
             else -> move(arc = number == 2 || number == 3, clockwise = number == 2)
         }
