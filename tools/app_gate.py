@@ -26,6 +26,8 @@ instrumentation tests in android/app/src/androidTest:
   opt-in crash reports (off by default, deleted when turned off);
 - PreviewTest: the engine process writes the plate as it will be sliced for
   the 3D view, and the 3D view tab draws it.
+- SendToPrinterTest: a sliced G-code goes to a fake Moonraker on the phone
+  over plain http, as an upload only and then with print=true.
 
 Prints each test's result and the memory readings the cycle test logs. Both
 APKs are uninstalled afterwards unless --keep-installed (the app itself is

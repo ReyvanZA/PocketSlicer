@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Sending G-code to the printer (Mainsail / Moonraker) on the local network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- The 3D viewer (preview/PreviewRenderer) draws with OpenGL ES 3.0. -->
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
@@ -15,7 +17,11 @@
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.PocketSlicer">
+        android:theme="@style/Theme.PocketSlicer"
+        android:usesCleartextTraffic="true">
+        <!-- Cleartext: Mainsail on a home network is plain http at an address the
+             user types, so no fixed domain list can allow it. The app talks to no
+             other server. -->
 
         <activity
             android:name=".ui.MainActivity"

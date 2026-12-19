@@ -72,8 +72,15 @@ class MainActivity : ComponentActivity() {
                         onUseProjectSettings = viewModel::useProjectSettings,
                         onAdvanced = { screen = Screen.ADVANCED },
                         onAbout = { screen = Screen.ABOUT },
+                        printer = viewModel.printer,
+                        onPrinterSettings = { screen = Screen.PRINTER },
+                        onOpenUrl = ::openUrl,
                         tab = tab,
                         onTab = { tab = it },
+                    )
+                    Screen.PRINTER -> PrinterScreen(
+                        controller = viewModel.printer,
+                        onBack = { screen = Screen.MAIN },
                     )
                     Screen.PROFILES -> ProfilesScreen(
                         controller = viewModel.profiles,
@@ -112,8 +119,10 @@ class MainActivity : ComponentActivity() {
         viewModel.open(uri)
     }
 
-    private fun openSource() {
-        val url = BuildConfig.SOURCE_URL
+    private fun openSource() = openUrl(BuildConfig.SOURCE_URL)
+
+    /** Opens a web page in the browser, e.g. the printer's Mainsail. */
+    private fun openUrl(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
     }
 
@@ -149,7 +158,7 @@ class MainActivity : ComponentActivity() {
             if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
         }
 
-    private enum class Screen { MAIN, PROFILES, ADVANCED, ABOUT }
+    private enum class Screen { MAIN, PROFILES, ADVANCED, ABOUT, PRINTER }
 
     companion object {
         /** No registered type exists; this one keeps the .gcode name in the save dialog. */

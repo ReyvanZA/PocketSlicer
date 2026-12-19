@@ -93,6 +93,8 @@ class SliceController(
     private val previewDir: File? = null,
     /** Settings file of the profile to slice with ("" = built-in). */
     private val profilePath: () -> String = { "" },
+    /** The G-code is being sent to the printer: a new import or slice would delete it. */
+    private val uploading: () -> Boolean = { false },
 ) {
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -104,9 +106,13 @@ class SliceController(
 
     val busy: Boolean get() = _state.value.phase.let { it is Phase.Importing || it is Phase.Slicing }
 
-    /** Imports with [read] (copies the picked file into the cache). Ignored while busy. */
+    /** Imports with [read] (copies the picked file into the cache). Ignored while busy or uploading. */
     fun import(read: () -> ImportedModel) {
         if (busy) return
+        if (uploading()) {
+            _state.update { it.copy(message = "Wait for the upload to the printer to finish") }
+            return
+        }
         val previous = _state.value
         _state.update { it.copy(phase = Phase.Importing, message = null) }
         scope.launch {
@@ -138,7 +144,7 @@ class SliceController(
     fun slice() {
         val s = _state.value
         val model = s.model ?: return
-        if (busy) return
+        if (busy || uploading()) return
         val name = ModelFiles.gcodeName(model.displayName)
         val gcode = File(gcodeDir, name)
         // Values read from another profile than the one sliced with would send wrong changes.

@@ -1,0 +1,181 @@
+package io.github.reyvanza.pocketslicer.printer
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+
+/** Against a local HTTP server that answers like Moonraker. */
+class MoonrakerClientTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private class Request(val method: String, val path: String, val headers: Map<String, String?>, val body: ByteArray)
+
+    private val requests = mutableListOf<Request>()
+    private var answer: (HttpExchange) -> Pair<Int, String> = { 200 to "{}" }
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        createContext("/") { ex ->
+            val body = ex.requestBody.readBytes()
+            synchronized(requests) {
+                requests += Request(
+                    ex.requestMethod,
+                    ex.requestURI.path,
+                    ex.requestHeaders.mapKeys { it.key.lowercase() }.mapValues { it.value.firstOrNull() },
+                    body,
+                )
+            }
+            val (code, text) = answer(ex)
+            val bytes = text.toByteArray()
+            ex.sendResponseHeaders(code, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        start()
+    }
+    private val config = PrinterConfig(PrinterAddress.parse("127.0.0.1:${server.address.port}")!!)
+    private val client = MoonrakerClient(connectTimeoutMs = 2_000, readTimeoutMs = 5_000)
+
+    @After fun stop() = server.stop(0)
+
+    @Test fun statusReadsKlipperState() = runBlocking {
+        answer = { 200 to """{"result":{"klippy_connected":true,"klippy_state":"ready","moonraker_version":"v0.9.3-1"}}""" }
+        val s = client.status(config)
+        assertTrue(s.ready)
+        assertEquals("v0.9.3-1", s.moonrakerVersion)
+        assertEquals("/server/info", requests.single().path)
+        assertNull(requests.single().headers["x-api-key"])
+    }
+
+    @Test fun sendsTheApiKey() = runBlocking {
+        answer = { 200 to """{"result":{"klippy_state":"shutdown"}}""" }
+        val s = client.status(config.copy(apiKey = " key123 "))
+        assertFalse(s.ready)
+        assertEquals("key123", requests.single().headers["x-api-key"])
+    }
+
+    @Test fun refusedKeyIsExplained() = runBlocking {
+        answer = { 401 to """{"error":{"code":401,"message":"Unauthorized"}}""" }
+        assertFails("asks for an API key") { client.status(config) }
+        assertFails("did not accept the API key") { client.status(config.copy(apiKey = "wrong")) }
+    }
+
+    @Test fun forbiddenFileIsNotAKeyProblem() = runBlocking {
+        answer = { 403 to """{"error":{"code":403,"message":"File currently in use by Klippy"}}""" }
+        assertFails("The printer refused: File currently in use by Klippy") { client.status(config) }
+        answer = { 403 to "" }
+        assertFails("asks for an API key") { client.status(config) }
+    }
+
+    @Test fun cancelStopsTheUploadBeforeItIsAllSent() = runBlocking {
+        val gcode = tmp.newFile("c.gcode").apply { writeBytes(ByteArray(500_000)) }
+        try {
+            client.upload(config, gcode, "c.gcode", print = true, progress = {}, canceled = { true })
+            fail("Expected the upload to stop")
+        } catch (_: UploadCanceledException) {
+        }
+        // The printer got no complete upload to act on.
+        assertTrue(requests.isEmpty() || requests.single().body.size < 500_000)
+    }
+
+    @Test fun otherErrorsShowMoonrakersMessage() = runBlocking {
+        answer = { 400 to """{"error":{"code":400,"message":"Klippy Disconnected"}}""" }
+        assertFails("error 400: Klippy Disconnected") { client.status(config) }
+    }
+
+    @Test fun anotherWebServerIsNotTakenForMoonraker() = runBlocking {
+        answer = { 200 to "<html>hello</html>" }
+        assertFails("not Moonraker's") { client.status(config) }
+        answer = { 200 to """{"something":"else"}""" }
+        assertFails("not Moonraker's") { client.status(config) }
+    }
+
+    @Test fun nothingListeningIsExplained() = runBlocking {
+        val port = ServerSocket(0).use { it.localPort } // free, so refused
+        val nobody = PrinterConfig(PrinterAddress.parse("127.0.0.1:$port")!!)
+        assertFails("Could not reach the printer at 127.0.0.1") { client.status(nobody) }
+    }
+
+    @Test fun uploadSendsAMultipartFormWithTheFile() = runBlocking {
+        answer = {
+            201 to """{"item":{"path":"cube.gcode","root":"gcodes"},"print_started":false,"print_queued":false,"action":"create_file"}"""
+        }
+        val gcode = tmp.newFile("cube.gcode")
+        val bytes = ByteArray(300_000) { (it % 251).toByte() }
+        gcode.writeBytes(bytes)
+        val progress = mutableListOf<Int>()
+        val r = client.upload(config, gcode, "cube.gcode", print = false, progress = { progress += it })
+
+        assertEquals(UploadResult("cube.gcode", printStarted = false, printQueued = false), r)
+        val req = requests.single()
+        assertEquals("POST", req.method)
+        assertEquals("/server/files/upload", req.path)
+        val type = req.headers["content-type"]!!
+        assertTrue(type, type.startsWith("multipart/form-data; boundary="))
+        val boundary = type.substringAfter("boundary=")
+        val parts = parts(req.body, boundary)
+        assertEquals("gcodes", String(parts.getValue("root")))
+        assertEquals("false", String(parts.getValue("print")))
+        assertArrayEquals(bytes, parts.getValue("file"))
+        assertTrue(String(req.body).contains("filename=\"cube.gcode\""))
+        assertEquals(0, progress.first())
+        assertEquals(100, progress.last())
+        assertEquals(progress.sorted(), progress)
+    }
+
+    @Test fun uploadAndPrint() = runBlocking {
+        answer = { 201 to """{"result":{"item":{"path":"a.gcode"},"print_started":true,"print_queued":false}}""" }
+        val gcode = tmp.newFile("a.gcode").apply { writeText("G28\n") }
+        val r = client.upload(config, gcode, "a.gcode", print = true, progress = {})
+        assertTrue(r.printStarted)
+        val boundary = requests.single().headers["content-type"]!!.substringAfter("boundary=")
+        assertEquals("true", String(parts(requests.single().body, boundary).getValue("print")))
+    }
+
+    @Test fun uploadErrorsAreExplained() = runBlocking {
+        answer = { 413 to "" }
+        val gcode = tmp.newFile("big.gcode").apply { writeText("G28\n") }
+        assertFails("too large") { client.upload(config, gcode, "big.gcode", print = false, progress = {}) }
+    }
+
+    @Test fun headerNameCannotBreakTheForm() {
+        val head = String(MoonrakerClient.multipartHead("B", "a\"b\r\nc.gcode", print = false))
+        assertTrue(head, head.contains("filename=\"a_b__c.gcode\""))
+    }
+
+    @Test fun uploadAnswerWithoutItemKeepsTheSentName() {
+        assertEquals(UploadResult("x.gcode", false, true), MoonrakerClient.parseUpload("""{"print_queued":true}""", "x.gcode"))
+    }
+
+    private suspend fun assertFails(text: String, block: suspend () -> Unit) {
+        try {
+            block()
+            fail("Expected a PrinterException with \"$text\"")
+        } catch (e: PrinterException) {
+            assertTrue(e.message, e.message!!.contains(text))
+        }
+    }
+
+    /** Splits a multipart body into named parts (bytes kept exact). */
+    private fun parts(body: ByteArray, boundary: String): Map<String, ByteArray> {
+        val text = String(body, Charsets.ISO_8859_1) // one char per byte
+        val out = mutableMapOf<String, ByteArray>()
+        for (chunk in text.split("--$boundary")) {
+            val headerEnd = chunk.indexOf("\r\n\r\n")
+            if (headerEnd < 0) continue
+            val name = Regex("name=\"([^\"]+)\"").find(chunk.substring(0, headerEnd))?.groupValues?.get(1) ?: continue
+            val value = chunk.substring(headerEnd + 4).removeSuffix("\r\n")
+            out[name] = value.toByteArray(Charsets.ISO_8859_1)
+        }
+        return out
+    }
+}

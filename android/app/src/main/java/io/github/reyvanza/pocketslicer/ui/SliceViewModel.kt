@@ -7,6 +7,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.reyvanza.pocketslicer.model.ModelFiles
 import io.github.reyvanza.pocketslicer.model.ModelImporter
+import io.github.reyvanza.pocketslicer.printer.MoonrakerClient
+import io.github.reyvanza.pocketslicer.printer.PrinterStore
 import io.github.reyvanza.pocketslicer.profile.ProfileFiles
 import io.github.reyvanza.pocketslicer.profile.ProfileStore
 import io.github.reyvanza.pocketslicer.service.EngineClient
@@ -23,12 +25,14 @@ class SliceViewModel(app: Application) : AndroidViewModel(app) {
     private val client = EngineClient(app)
     private val importer = ModelImporter(app.contentResolver, File(app.cacheDir, "import"))
     val profiles = ProfilesController(viewModelScope, ProfileStore(File(app.filesDir, "profiles")), client, Dispatchers.IO)
+    val printer = PrinterController(viewModelScope, PrinterStore(File(app.filesDir, "printer.json")), MoonrakerClient(), Dispatchers.IO)
     val controller = SliceController(
         viewModelScope,
         client,
         File(app.cacheDir, "gcode"),
         Dispatchers.IO,
         profilePath = profiles::activeProfilePath,
+        uploading = { printer.sendingNow },
         previewDir = File(app.cacheDir, "preview"),
     )
 
@@ -38,6 +42,10 @@ class SliceViewModel(app: Application) : AndroidViewModel(app) {
         // A different profile means different values behind the quick settings.
         viewModelScope.launch {
             profiles.state.map { it.active.id }.distinctUntilChanged().drop(1).collect { controller.profileChanged() }
+        }
+        // A send belongs to the result it was made for; results with the same name must not inherit it.
+        viewModelScope.launch {
+            controller.state.map { it.phase }.distinctUntilChanged().collect { if (it !is Phase.Sliced) printer.resultChanged() }
         }
     }
 

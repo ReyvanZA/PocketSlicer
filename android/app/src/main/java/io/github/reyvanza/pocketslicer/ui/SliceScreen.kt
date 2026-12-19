@@ -50,10 +50,14 @@ fun SliceScreen(
     onUseProjectSettings: () -> Unit,
     onAdvanced: () -> Unit = {},
     onAbout: () -> Unit = {},
+    printer: PrinterController,
+    onPrinterSettings: () -> Unit,
+    onOpenUrl: (String) -> Unit,
     tab: MainTab = MainTab.SLICE,
     onTab: (MainTab) -> Unit = {},
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
+    val printerState by printer.state.collectAsStateWithLifecycle()
     val profileState by profiles.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
@@ -68,6 +72,12 @@ fun SliceScreen(
         profileState.message?.let {
             snackbar.showSnackbar(it)
             profiles.messageShown()
+        }
+    }
+    LaunchedEffect(printerState.message) {
+        printerState.message?.let {
+            snackbar.showSnackbar(it)
+            printer.messageShown()
         }
     }
 
@@ -106,13 +116,15 @@ fun SliceScreen(
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
                 val phase = state.phase
                 val busy = phase is Phase.Importing || phase is Phase.Slicing
+                // A new import or slice would delete the G-code being sent.
+                val uploading = printerState.send is SendState.Sending
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.profile_label, profileState.active.name),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f).testTag("activeProfile"),
                     )
-                    TextButton(onClick = onProfiles, enabled = !busy, modifier = Modifier.testTag("profiles")) {
+                    TextButton(onClick = onProfiles, enabled = !busy && !uploading, modifier = Modifier.testTag("profiles")) {
                         Text(stringResource(R.string.change))
                     }
                 }
@@ -158,14 +170,14 @@ fun SliceScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onOpen, enabled = !busy) { Text(stringResource(R.string.open_model)) }
+                    OutlinedButton(onClick = onOpen, enabled = !busy && !uploading) { Text(stringResource(R.string.open_model)) }
                     Button(
                         onClick = {
                             // A scale still being typed is applied first (on leaving the field).
                             focusManager.clearFocus()
                             onSlice()
                         },
-                        enabled = !busy && state.model != null,
+                        enabled = !busy && !uploading && state.model != null,
                         modifier = Modifier.testTag("slice"),
                     ) {
                         Text(stringResource(R.string.slice))
@@ -203,6 +215,14 @@ fun SliceScreen(
                             }
                             OutlinedButton(onClick = { onShare(phase.gcode) }) { Text(stringResource(R.string.share_gcode)) }
                         }
+                        SendToPrinter(
+                            gcode = phase.gcode,
+                            state = printerState,
+                            onSend = printer::send,
+                            onCancel = printer::cancelSend,
+                            onSetUp = onPrinterSettings,
+                            onOpenUrl = onOpenUrl,
+                        )
                         Messages(phase.warnings)
                     }
                     is Phase.Failed -> Text(
@@ -220,6 +240,9 @@ fun SliceScreen(
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f),
                     )
+                    TextButton(onClick = onPrinterSettings, enabled = !busy, modifier = Modifier.testTag("printerSettings")) {
+                        Text(stringResource(R.string.printer))
+                    }
                     TextButton(onClick = onAbout, modifier = Modifier.testTag("about")) { Text(stringResource(R.string.about)) }
                 }
             }
