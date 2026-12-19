@@ -1,5 +1,5 @@
 **Beta.** PocketSlicer slices STL and 3MF models into G-code on your Android phone, with your own
-OrcaSlicer settings, fully offline. Powered by the OrcaSlicer engine (2.5.3).
+OrcaSlicer settings, fully offline, with a 3D view of the plate before you slice. Powered by the OrcaSlicer engine (2.5.3).
 
 ### Install
 
@@ -13,7 +13,7 @@ profiles stay. The `.sha256` file lets you check the download.
 ### Beta notes
 
 Tested on a Samsung Galaxy S24 with a Creality Ender 3 Pro. One profile per plate, single extruder,
-no 3D preview yet. Please report problems, or phones and printers it works on, in
+a 3D view of the plate but no toolpath preview yet. Please report problems, or phones and printers it works on, in
 [Issues](https://github.com/ReyvanZA/PocketSlicer/issues).
 
 See the [README](https://github.com/ReyvanZA/PocketSlicer#readme) for screenshots and a first-slice guide.

@@ -19,7 +19,7 @@ No computer, no cloud, no account. Open an STL or 3MF, tap Slice, and send the G
 <p align="center">
   <img src="docs/screenshots/02-model.png" width="30%" alt="A 3MF project opened, with its size, fit check and model tools">
   &nbsp;
-  <img src="docs/screenshots/03-settings.png" width="30%" alt="Quick settings: layer height, walls and supports">
+  <img src="docs/screenshots/09-3d-view.png" width="30%" alt="The 3D view: the plate on the printer's bed">
   &nbsp;
   <img src="docs/screenshots/05-result.png" width="30%" alt="Slicing finished: print time, filament and cost">
 </p>
@@ -35,6 +35,8 @@ your desktop would make with the same settings.
 - **Fully offline.** Your models and settings never leave the phone. There is no account and no
   server behind the app.
 - **Fast.** A 20 mm test cube slices in well under a second on a Galaxy S24; bigger models take seconds.
+- **See it before you slice.** A 3D view shows the plate on your printer's bed, after every
+  scale, lay flat or centre, so a model that does not fit is obvious.
 - **Made for a phone.** Big buttons, a short path from file to G-code, and only the settings you
   change often up front. Everything else is one search away.
 
@@ -44,6 +46,7 @@ your desktop would make with the same settings.
 | --- | --- |
 | 📂 **Open models** | STL and 3MF, from the file picker, from "Open with" in your file manager, or shared from another app |
 | 🧩 **3MF projects** | Pick a plate (with the project's own plate pictures), keep the desktop placement or centre it on the bed |
+| 🧊 **3D view** | See the plate exactly as it will be sliced: the bed, every part, and anything that does not fit in orange. Drag to turn, pinch to zoom |
 | 📐 **Model tools** | Lay flat, scale, fix models drawn in inches or centimetres, scale to fit the bed, with a fit check after every change |
 | ⚙️ **Profiles** | Import from an OrcaSlicer project (.3mf) or OrcaSlicer G-code, with OrcaSlicer's own checks. Rename, duplicate, delete |
 | 🎚️ **Quick settings** | Layer height, walls and supports right on the main screen, plus a searchable list of every setting |
@@ -54,16 +57,19 @@ your desktop would make with the same settings.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/01-home.png" width="200" alt="Main screen"><br><sub>Start: open a model</sub></td>
-    <td align="center"><img src="docs/screenshots/02-model.png" width="200" alt="A 3MF project opened"><br><sub>Size, fit check and model tools</sub></td>
-    <td align="center"><img src="docs/screenshots/03-settings.png" width="200" alt="Quick settings"><br><sub>Quick settings</sub></td>
-    <td align="center"><img src="docs/screenshots/04-slicing.png" width="200" alt="Slicing in progress"><br><sub>Slicing on the phone</sub></td>
+    <td align="center"><img src="docs/screenshots/01-home.png" width="240" alt="Main screen"><br><sub>Start: open a model</sub></td>
+    <td align="center"><img src="docs/screenshots/02-model.png" width="240" alt="A 3MF project opened"><br><sub>Size, fit check and model tools</sub></td>
+    <td align="center"><img src="docs/screenshots/09-3d-view.png" width="240" alt="The 3D view"><br><sub>3D view of the plate</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/05-result.png" width="200" alt="Slice result"><br><sub>Time, filament and cost</sub></td>
-    <td align="center"><img src="docs/screenshots/06-profiles.png" width="200" alt="Profiles"><br><sub>Your OrcaSlicer profiles</sub></td>
-    <td align="center"><img src="docs/screenshots/07-advanced.png" width="200" alt="All settings"><br><sub>Every setting, searchable</sub></td>
-    <td align="center"><img src="docs/screenshots/08-about.png" width="200" alt="About"><br><sub>Free software, AGPL-3.0</sub></td>
+    <td align="center"><img src="docs/screenshots/03-settings.png" width="240" alt="Quick settings"><br><sub>Quick settings</sub></td>
+    <td align="center"><img src="docs/screenshots/04-slicing.png" width="240" alt="Slicing in progress"><br><sub>Slicing on the phone</sub></td>
+    <td align="center"><img src="docs/screenshots/05-result.png" width="240" alt="Slice result"><br><sub>Time, filament and cost</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/06-profiles.png" width="240" alt="Profiles"><br><sub>Your OrcaSlicer profiles</sub></td>
+    <td align="center"><img src="docs/screenshots/07-advanced.png" width="240" alt="All settings"><br><sub>Every setting, searchable</sub></td>
+    <td align="center"><img src="docs/screenshots/08-about.png" width="240" alt="About"><br><sub>Free software, AGPL-3.0</sub></td>
   </tr>
 </table>
 
@@ -102,10 +108,11 @@ adb install -r PocketSlicer-<version>.apk
    PocketSlicer comes with an Ender 3 Pro profile, so you can also try it straight away.
 2. **Open a model.** Tap **Open model**, or open an STL or 3MF from your downloads with PocketSlicer.
 3. **Check the plate.** Too big or drawn in inches? One tap fixes it: **Scale to fit** or **Inches → mm**.
-   The **3D view** tab shows the plate as it will be sliced.
+   Open the **3D view** tab to see it on the bed.
 4. **Slice.** Tap **Slice**, then **Preview** to go through the G-code layer by layer, coloured by
-   feature (walls, infill, supports). Then **Save G-code**, **Share G-code**, or send it to a
-   Klipper printer through Mainsail.
+   feature (walls, infill, supports). Then **Save G-code** or **Share G-code** to put it on the
+   printer's SD card, a USB stick or your printer's web interface, or send it to a Klipper printer
+   through Mainsail.
 
 ## Beta notes
 
@@ -115,7 +122,8 @@ checked against desktop OrcaSlicer 2.5.3 on every change.
 
 - One profile for the whole plate and a single extruder. Per-object settings and modifiers from a
   3MF are skipped, with a notice.
-- The G-code preview shows the extrusions only, not the travel moves.
+- The 3D view shows the model on the bed and, after a slice, the G-code's extrusions layer by
+  layer. Travel moves are not shown.
 - Very large models can run out of memory on phones with little RAM; the app warns you first.
 - Found a problem, or does it work on your phone and printer? Please
   [open an issue](https://github.com/ReyvanZA/PocketSlicer/issues), with the phone model and,
