@@ -15,6 +15,15 @@ object EngineExit {
         "The phone ran out of memory while slicing, so Android stopped the engine. Nothing was saved. " +
             "Close other apps and try again, or try a smaller model or lighter settings (for example normal instead of tree supports)."
 
+    const val CRASHED_LOADING = "The slicing engine stopped unexpectedly while reading the file. Please try again."
+    const val OUT_OF_MEMORY_LOADING =
+        "The phone ran out of memory while reading the file, so Android stopped the engine. " +
+            "Close other apps and try again, or try a smaller file."
+
+    /** The message for an engine that died while reading a model or profile. */
+    fun loadMessage(reason: Int?): String =
+        if (reason == ApplicationExitInfo.REASON_LOW_MEMORY) OUT_OF_MEMORY_LOADING else CRASHED_LOADING
+
     /** The message for an engine that died with [reason] (an ApplicationExitInfo reason, or null when unknown). */
     fun message(reason: Int?): String = when (reason) {
         ApplicationExitInfo.REASON_LOW_MEMORY -> OUT_OF_MEMORY

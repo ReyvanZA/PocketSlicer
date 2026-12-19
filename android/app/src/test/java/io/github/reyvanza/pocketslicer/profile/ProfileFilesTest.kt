@@ -1,6 +1,7 @@
 package io.github.reyvanza.pocketslicer.profile
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -44,5 +45,19 @@ class ProfileFilesTest {
         }
         assertEquals(data.copyOf(ProfileFiles.HEADER_BYTES).toList(), ProfileFiles.readHeader(slow).toList())
         assertEquals(3, ProfileFiles.readHeader("abc".byteInputStream()).size)
+    }
+
+    @Test
+    fun aHugeFileIsRefusedWithItsSizeInTheMessage() {
+        assertEquals(null, ProfileFiles.sizeProblem(0))
+        assertEquals(null, ProfileFiles.sizeProblem(-1))
+        assertTrue(ProfileFiles.sizeProblem(ProfileFiles.MAX_BYTES + 1)!!.startsWith("This file is 101 MB."))
+        assertEquals(null, ProfileFiles.sizeProblem(null))
+        assertEquals(null, ProfileFiles.sizeProblem(35L * 1024 * 1024))
+        assertEquals(null, ProfileFiles.sizeProblem(ProfileFiles.MAX_BYTES))
+        assertEquals(
+            "This file is 294 MB. An OrcaSlicer project or G-code to import settings from can be at most 100 MB.",
+            ProfileFiles.sizeProblem(294L * 1024 * 1024),
+        )
     }
 }

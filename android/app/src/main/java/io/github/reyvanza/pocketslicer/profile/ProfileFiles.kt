@@ -35,6 +35,19 @@ object ProfileFiles {
         return header.copyOf(filled)
     }
 
+    /** An OrcaSlicer project or G-code with settings is a few tens of MB at most; more is not one. */
+    const val MAX_BYTES = 100L * 1024 * 1024
+    private const val MB = 1024L * 1024
+
+    /** Why a file of [size] bytes is refused as a profile source, or null when it is fine (or the size is unknown). */
+    // A size of 0 or less means unknown: the copy has its own limit.
+    fun sizeProblem(size: Long?): String? =
+        if (size != null && size > MAX_BYTES) {
+            "This file is ${(size + MB - 1) / MB} MB. An OrcaSlicer project or G-code to import settings from can be at most ${MAX_BYTES / MB} MB."
+        } else {
+            null
+        }
+
     private val GCODE_EXTENSIONS = setOf("gcode", "gco", "g")
 
     /** The file picker shows everything: phones label G-code and 3MF files in too many ways. */

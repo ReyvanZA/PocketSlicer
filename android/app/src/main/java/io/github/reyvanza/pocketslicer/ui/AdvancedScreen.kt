@@ -88,7 +88,7 @@ fun AdvancedScreen(advanced: AdvancedSettingsController, controller: SliceContro
             }
             if (list.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             list.error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error)
+                Text(ErrorText.clean(it), color = MaterialTheme.colorScheme.error)
                 OutlinedButton(onClick = advanced::load) { Text(stringResource(R.string.retry)) }
             }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

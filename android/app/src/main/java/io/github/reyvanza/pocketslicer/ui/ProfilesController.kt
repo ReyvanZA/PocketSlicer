@@ -82,7 +82,7 @@ class ProfilesController(
                 justImported = result.getOrNull(),
                 message = result.fold(
                     { "Imported ${it.name}" },
-                    { e -> "Could not import the profile: ${e.message ?: e.javaClass.simpleName}" },
+                    { e -> "Could not import the profile: ${ErrorText.clean(e.message ?: e.javaClass.simpleName)}" },
                 ),
             )
         }

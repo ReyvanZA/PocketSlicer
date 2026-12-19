@@ -11,6 +11,13 @@ class EngineExitTest {
     }
 
     @Test
+    fun aDeathWhileReadingAFileSaysOutOfMemoryToo() {
+        assertEquals(EngineExit.OUT_OF_MEMORY_LOADING, EngineExit.loadMessage(ApplicationExitInfo.REASON_LOW_MEMORY))
+        assertEquals(EngineExit.CRASHED_LOADING, EngineExit.loadMessage(null))
+        assertEquals(EngineExit.CRASHED_LOADING, EngineExit.loadMessage(ApplicationExitInfo.REASON_CRASH_NATIVE))
+    }
+
+    @Test
     fun anythingElseIsACrash() {
         assertEquals(EngineExit.CRASHED, EngineExit.message(null))
         assertEquals(EngineExit.CRASHED, EngineExit.message(ApplicationExitInfo.REASON_CRASH_NATIVE))

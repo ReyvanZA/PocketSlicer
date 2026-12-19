@@ -136,7 +136,7 @@ class SliceController(
                     it.copy(
                         model = previous.model,
                         phase = if (previous.model != null) Phase.Ready else Phase.NoModel,
-                        message = "Could not open the file: ${e.message ?: e.javaClass.simpleName}",
+                        message = "Could not open the file: ${ErrorText.clean(e.message ?: e.javaClass.simpleName)}",
                     )
                 }
             }
@@ -195,7 +195,7 @@ class SliceController(
                     phase = when (result.status) {
                         JobResult.Status.OK -> Phase.Sliced(finished, finished.name, result.stats, result.warnings, summary, job.id)
                         JobResult.Status.CANCELED -> Phase.Ready
-                        JobResult.Status.FAILED, JobResult.Status.ENGINE_CRASHED -> Phase.Failed(result.error)
+                        JobResult.Status.FAILED, JobResult.Status.ENGINE_CRASHED -> Phase.Failed(ErrorText.clean(result.error))
                     },
                     message = if (result.status == JobResult.Status.CANCELED) "Slicing canceled" else null,
                 )
@@ -331,7 +331,7 @@ class SliceController(
                     notices = when {
                         st.phase is Phase.Sliced -> st.notices
                         inspection.ok -> inspection.notices
-                        else -> inspection.notices + EngineMessage(EngineMessage.Severity.ERROR, inspection.error)
+                        else -> inspection.notices + EngineMessage(EngineMessage.Severity.ERROR, ErrorText.clean(inspection.error))
                     },
                 )
             }
