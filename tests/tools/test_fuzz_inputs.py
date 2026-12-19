@@ -1,0 +1,137 @@
+import io
+import os
+import random
+import stat
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from tools import fuzz_inputs
+
+ROOT = Path(__file__).resolve().parents[2]
+CORPUS = ROOT / "test-corpus"
+
+
+def fake_pslice(directory, body):
+    """A stand-in pslice: a script whose behaviour is [body] (Python source using sys.argv)."""
+    path = Path(directory, "pslice")
+    path.write_text(f"#!{sys.executable}\nimport sys, os, signal\n{body}\n")
+    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    return path
+
+
+class MutatorTests(unittest.TestCase):
+    def test_bytes_mutation_is_deterministic_and_changes_the_data(self):
+        data = bytes(range(256)) * 4
+        a = fuzz_inputs.mutate_bytes(random.Random("x:1"), data)
+        b = fuzz_inputs.mutate_bytes(random.Random("x:1"), data)
+        self.assertEqual(a, b)
+        changed = [fuzz_inputs.mutate_bytes(random.Random(f"x:{i}"), data) != data for i in range(50)]
+        self.assertGreater(sum(changed), 40)
+
+    def test_bytes_mutation_copes_with_empty_input(self):
+        for i in range(20):
+            self.assertIsInstance(fuzz_inputs.mutate_bytes(random.Random(i), b""), bytes)
+
+    def test_text_mutation_keeps_it_bytes_and_can_alter_numbers(self):
+        text = b"G1 X10 Y20 E1.5\nG1 X11 Y21 E1.6\n" * 20
+        results = {fuzz_inputs.mutate_text(random.Random(i), text) for i in range(60)}
+        self.assertGreater(len(results), 30)
+        self.assertTrue(any(b"nan" in r or b"inf" in r for r in results))
+
+    def test_zip_mutation_produces_zips_with_damaged_entries_or_damaged_bytes(self):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            z.writestr("3D/3dmodel.model", "<model><resources/></model>")
+            z.writestr("Metadata/project_settings.config", '{"layer_height": "0.2"}')
+        data = out.getvalue()
+        still_zip = 0
+        for i in range(60):
+            mutated = fuzz_inputs.mutate_zip(random.Random(i), data)
+            self.assertNotEqual(mutated, data)
+            if zipfile.is_zipfile(io.BytesIO(mutated)):
+                still_zip += 1
+        # Most mutations edit an entry and rewrite a valid zip; the rest damage the container.
+        self.assertGreater(still_zip, 30)
+
+    def test_zip_mutation_of_a_non_zip_falls_back_to_bytes(self):
+        self.assertIsInstance(fuzz_inputs.mutate_zip(random.Random(1), b"not a zip at all"), bytes)
+
+    def test_the_corpus_has_seeds_of_every_kind(self):
+        suffixes = {p.suffix for p in fuzz_inputs.find_seeds(CORPUS)}
+        self.assertEqual(suffixes, {".stl", ".3mf", ".gcode"})
+
+
+class JudgeTests(unittest.TestCase):
+    def test_clean_refusals_and_successes_pass(self):
+        for code in (0, 1, 2):
+            self.assertIsNone(fuzz_inputs.judge(code, "error: bad file"))
+
+    def test_signals_unknown_statuses_and_sanitizer_reports_are_findings(self):
+        self.assertIn("signal 11", fuzz_inputs.judge(-11, ""))
+        self.assertIn("exit status 134", fuzz_inputs.judge(134, ""))
+        self.assertIn("sanitizer", fuzz_inputs.judge(1, "==1==ERROR: AddressSanitizer: heap-buffer-overflow"))
+        self.assertIn("sanitizer", fuzz_inputs.judge(0, "SUMMARY: LeakSanitizer: 12 byte(s) leaked"))
+        self.assertIn("sanitizer", fuzz_inputs.judge(0, "x.cpp:1:2: runtime error: signed integer overflow"))
+
+
+class DriverTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+
+    def run_driver(self, pslice, *extra):
+        out = self.dir / "findings"
+        code = fuzz_inputs.main(["--pslice", str(pslice), "--out", str(out), "--seed", "7", *extra])
+        return code, out
+
+    def test_a_well_behaved_binary_gives_no_findings(self):
+        pslice = fake_pslice(self.dir, "sys.stderr.write('error: refused'); sys.exit(1)")
+        code, out = self.run_driver(pslice, "--iterations", "12")
+        self.assertEqual(code, 0)
+        self.assertFalse(out.exists())
+
+    def test_a_crash_is_reported_and_the_input_kept(self):
+        pslice = fake_pslice(self.dir, "os.kill(os.getpid(), signal.SIGSEGV)")
+        code, out = self.run_driver(pslice, "--iterations", "3")
+        self.assertEqual(code, 1)
+        kept = sorted(p for p in out.iterdir() if not p.name.endswith(".txt"))
+        self.assertEqual(len(kept), 3)
+        note = Path(str(kept[0]) + ".txt").read_text()
+        self.assertIn("signal 11", note)
+        self.assertIn("--seed 7", note)
+
+    def test_a_hang_is_a_finding(self):
+        pslice = fake_pslice(self.dir, "import time; time.sleep(30)")
+        code, out = self.run_driver(pslice, "--iterations", "1", "--timeout", "0.5")
+        self.assertEqual(code, 1)
+        self.assertIn("timed out", next(out.glob("*.txt")).read_text())
+
+    def test_sanitizer_output_on_a_clean_exit_is_a_finding(self):
+        pslice = fake_pslice(self.dir, "sys.stderr.write('ERROR: AddressSanitizer: use-after-free')")
+        code, _ = self.run_driver(pslice, "--iterations", "1")
+        self.assertEqual(code, 1)
+
+    def test_runs_are_reproducible(self):
+        record = self.dir / "args.txt"
+        pslice = fake_pslice(self.dir, f"open({str(record)!r}, 'ab').write(open(sys.argv[-1] if os.path.isfile(sys.argv[-1]) else sys.argv[-2], 'rb').read() + b'\\n--\\n')")
+        fuzz_inputs.main(["--pslice", str(pslice), "--out", str(self.dir / "o1"), "--seed", "s", "--iterations", "6"])
+        first = record.read_bytes()
+        record.unlink()
+        fuzz_inputs.main(["--pslice", str(pslice), "--out", str(self.dir / "o2"), "--seed", "s", "--iterations", "6"])
+        self.assertEqual(first, record.read_bytes())
+
+    def test_usage_errors_exit_2(self):
+        with self.assertRaises(SystemExit) as cm:
+            fuzz_inputs.main(["--pslice", str(self.dir / "missing")])
+        self.assertEqual(cm.exception.code, 2)
+        with self.assertRaises(SystemExit) as cm:
+            fuzz_inputs.main(["--pslice", sys.executable, "--iterations", "0"])
+        self.assertEqual(cm.exception.code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
