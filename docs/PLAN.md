@@ -71,3 +71,7 @@ decisions the code depends on.
   turned into regression tests. Added at the owner's request on 2026-12-19.
 - Leak tests: ASan/LSan and a 50-run soak test on Linux from Phase 1, HWASan on the S24 from
   Phase 2, LeakCanary and 20 repeated slice cycles in the app from Phase 3.
+- Roadmap: every PR that adds, changes or finishes a feature updates the Roadmap section of the
+  README and the Status column of the feature priorities doc
+  (https://claude.ai/artifact/J3JczfYwVy9FBvvNQbJ3rY), so both match what has been built. Added at the
+  owner's request on 2026-12-19.

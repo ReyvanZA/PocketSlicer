@@ -74,7 +74,16 @@ your desktop would make with the same settings.
     <td align="center"><img src="docs/screenshots/07-advanced.png" width="240" alt="All settings"><br><sub>Every setting, searchable</sub></td>
     <td align="center"><img src="docs/screenshots/08-about.png" width="240" alt="About"><br><sub>Free software, AGPL-3.0</sub></td>
   </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/10-gcode-preview.png" width="240" alt="G-code preview"><br><sub>G-code preview, layer by layer</sub></td>
+    <td align="center"><img src="docs/screenshots/11-printer.png" width="240" alt="Printer settings"><br><sub>Printer: your Mainsail address</sub></td>
+    <td></td>
+  </tr>
 </table>
+
+The model in the screenshots is [#3DBenchy](https://www.3dbenchy.com/) by Daniel Norée and Paulo Kiefe
+(CreativeTools), released under [CC0 1.0](https://www.3dbenchy.com/license/). The printer address in
+the Printer screenshot is a placeholder.
 
 ## Install
 
@@ -131,6 +140,33 @@ checked against desktop OrcaSlicer 2.5.3 on every change.
 - Found a problem, or does it work on your phone and printer? Please
   [open an issue](https://github.com/ReyvanZA/PocketSlicer/issues), with the phone model and,
   if you can, the model file.
+
+## Roadmap
+
+Here is what is planned next, in the order we plan to do it. Everything under "What it does" above
+already works; this is the list of what comes after. It is a plan, not a promise, and it changes as
+we learn from your feedback.
+
+| # | Feature | Status |
+| --- | --- | --- |
+| 1 | Log and crash report viewer (document icon at the top right; share and save, printer address and API key hidden) | In review |
+| 2 | Open models and save G-code with Google Drive or OneDrive, through Android's own file picker | Planned |
+| 3 | Print monitoring from Moonraker: progress, temperatures, pause and cancel | Planned |
+| 4 | G-code thumbnail (PNG) embedded for Mainsail | Planned |
+| 5 | Import OBJ models | Planned |
+| 6 | Move, rotate and arrange objects on the plate | On hold |
+| 7 | Several saved Orca profiles per printer, with quick switching | Planned |
+| 8 | Nightly soak test on an emulator | Planned |
+| 9 | Per-object settings from a 3MF | On hold |
+| 10 | Import STEP models | On hold |
+| 11 | Travel moves in the G-code preview | Planned |
+
+**Maybe later:** Orca's built-in printer and filament library, support and seam painting and
+modifiers, tablet layout and landscape, sending to OctoPrint or PrusaLink, a webcam view,
+calibration prints, translations, and Play Store or F-Droid distribution.
+
+**Not planned for now:** multi-material printing, a server or PC slicing fallback, accounts or
+cloud services inside the app, Bambu LAN or cloud printing, modelling tools, and an iOS version.
 
 ## For developers
 
