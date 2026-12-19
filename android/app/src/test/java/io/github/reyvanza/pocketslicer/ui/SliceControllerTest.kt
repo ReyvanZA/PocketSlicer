@@ -106,6 +106,58 @@ class SliceControllerTest {
         return SliceController(this, client, File(tmp.root, "gcode"), d, profilePath = { profilePath }, uploading = { uploading })
     }
 
+    private val tower = "; HEADER_BLOCK_END\nG90\nM83\n;LAYER_CHANGE\n;Z:0.2\n;TYPE:Outer wall\nG1 X10 Y10 E1\nG1 X30 Y10 E1\nG1 X30 Y30 E1\n"
+
+    private suspend fun TestScope.sliceTower(c: SliceController, before: (File) -> Unit = {}): Phase.Sliced {
+        c.import { model() }
+        advanceUntilIdle()
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.last()
+        File(job.gcodePath).writeText(tower)
+        before(File(job.gcodePath))
+        client.reply.complete(JobResult(job.id, JobResult.Status.OK))
+        advanceUntilIdle()
+        return c.state.value.phase as Phase.Sliced
+    }
+
+    @Test
+    fun theSlicedGcodeGetsAThumbnail() = runTest {
+        val c = controller()
+        assertTrue(c.state.value.thumbnail)
+        val sliced = sliceTower(c)
+        assertTrue(sliced.gcode.readText().contains("; thumbnail begin 300x300 "))
+        assertTrue(sliced.warnings.none { it.text.contains("thumbnail") })
+    }
+
+    @Test
+    fun noThumbnailWhenItIsSwitchedOffAndTheChoiceIsKeptAcrossImports() = runTest {
+        val c = controller()
+        c.setThumbnail(false)
+        val sliced = sliceTower(c)
+        assertFalse(sliced.gcode.readText().contains("thumbnail"))
+        c.import { model() }
+        advanceUntilIdle()
+        assertFalse(c.state.value.thumbnail)
+        assertFalse(c.state.value.session()!!.thumbnail)
+    }
+
+    @Test
+    fun changingTheThumbnailChoiceClearsTheOldResult() = runTest {
+        val c = controller()
+        sliceTower(c)
+        c.setThumbnail(false)
+        assertEquals(Phase.Ready, c.state.value.phase)
+    }
+
+    @Test
+    fun aThumbnailThatCannotBeAddedIsAWarningNotAFailure() = runTest {
+        val c = controller()
+        val sliced = sliceTower(c) { File(it.path + ".thumb").mkdir() }
+        assertEquals(tower, sliced.gcode.readText())
+        assertTrue(sliced.warnings.any { it.severity == EngineMessage.Severity.WARNING && it.text.startsWith("The G-code has no thumbnail") })
+    }
+
     @Test
     fun noImportOrSliceWhileTheGcodeIsBeingSent() = runTest {
         val c = controller()
@@ -479,6 +531,7 @@ class SliceControllerTest {
         advanceUntilIdle()
         c.slice()
         advanceUntilIdle()
+        File(client.jobs.single().gcodePath).writeText("G28\n")
         client.reply.complete(JobResult(client.jobs.single().id, JobResult.Status.OK))
         advanceUntilIdle()
         val sliced = c.state.value.phase as Phase.Sliced

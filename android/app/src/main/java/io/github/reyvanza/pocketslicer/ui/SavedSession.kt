@@ -24,6 +24,7 @@ data class SavedSession(
     val settings: QuickSettings = QuickSettings(),
     val advanced: Map<String, String> = emptyMap(),
     val edits: List<ModelEdit> = emptyList(),
+    val thumbnail: Boolean = true,
 ) {
     fun model() = ImportedModel(modelName, modelType, File(modelPath), modelSize)
 
@@ -44,6 +45,7 @@ data class SavedSession(
         }
         .put("advanced", JSONObject(advanced))
         .put("edits", ModelEdit.encode(edits))
+        .put("thumb", thumbnail)
         .toString()
 
     companion object {
@@ -70,6 +72,7 @@ data class SavedSession(
                 ),
                 advanced = advanced,
                 edits = ModelEdit.decode(o.optString("edits")),
+                thumbnail = o.optBoolean("thumb", true),
             )
         }.getOrNull()
     }

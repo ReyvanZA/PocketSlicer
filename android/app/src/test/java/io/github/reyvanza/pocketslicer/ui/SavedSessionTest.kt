@@ -4,6 +4,7 @@ import io.github.reyvanza.pocketslicer.engine.ModelEdit
 import io.github.reyvanza.pocketslicer.model.ModelType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SavedSessionTest {
@@ -19,6 +20,10 @@ class SavedSessionTest {
         val edited = full.copy(edits = listOf(ModelEdit.LayOnFace(0, 0, 0.0, 1.0, 0.0), ModelEdit.Move(0, 0, -2.5, 8.0)))
         assertEquals(edited, SavedSession.fromJson(edited.toJson()))
         assertEquals(emptyList<ModelEdit>(), SavedSession.fromJson("""{"name":"a","type":"stl","path":"/x","size":1}""")!!.edits)
+        val off = full.copy(thumbnail = false)
+        assertEquals(off, SavedSession.fromJson(off.toJson()))
+        // An older saved session has no thumbnail choice: on.
+        assertTrue(SavedSession.fromJson("""{"name":"a","type":"stl","path":"/x","size":1}""")!!.thumbnail)
         val plain = SavedSession("a.stl", ModelType.STL, "/c/model.stl", 10)
         assertEquals(plain, SavedSession.fromJson(plain.toJson()))
     }
