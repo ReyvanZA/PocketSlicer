@@ -1,6 +1,7 @@
 package io.github.reyvanza.pocketslicer.service
 
 import io.github.reyvanza.pocketslicer.engine.PlaceOutcome
+import io.github.reyvanza.pocketslicer.engine.PreviewOutcome
 import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.engine.SlicingEngine
@@ -338,5 +339,36 @@ class SliceJobRunnerTest {
     @Test
     fun settingDefsComeFromTheEngine() {
         assertEquals(engine.defs, runner.settingDefs())
+    }
+
+    @Test
+    fun inspectionWritesThePlateForTheViewerAfterPlacingIt() {
+        val target = File(tmp.root, "plate-1.preview")
+        val r = runner.inspect(InspectRequest(1, "/m.stl", "", layFlat = true, previewPath = target.path))
+        assertTrue(r.ok)
+        assertEquals(target.path, r.previewPath)
+        assertEquals("", r.previewError)
+        assertTrue(target.isFile)
+        // Written after the model tools, so it shows the plate as it will be sliced.
+        assertEquals(listOf("place", "preview"), engine.order.filter { it == "place" || it == "preview" })
+    }
+
+    @Test
+    fun aPreviewThatCannotBeWrittenStillDescribesTheModel() {
+        engine.preview = PreviewOutcome(false, "Not enough memory")
+        val r = runner.inspect(InspectRequest(1, "/m.stl", "", previewPath = File(tmp.root, "p.preview").path))
+        assertTrue(r.ok)
+        assertEquals("", r.previewPath)
+        assertEquals("Not enough memory", r.previewError)
+
+        engine.preview = PreviewOutcome(false, "")
+        val unnamed = runner.inspect(InspectRequest(2, "/m.stl", "", previewPath = File(tmp.root, "p.preview").path))
+        assertEquals("Could not prepare the 3D view", unnamed.previewError)
+    }
+
+    @Test
+    fun noPreviewIsWrittenUnlessAskedFor() {
+        runner.inspect(InspectRequest(1, "/m.stl", ""))
+        assertTrue(engine.previews.isEmpty())
     }
 }

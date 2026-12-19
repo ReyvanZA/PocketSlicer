@@ -38,7 +38,7 @@ interface SliceClient {
     suspend fun settingDefs(): List<SettingDef> = throw UnsupportedOperationException("No settings list")
 
     /** Plates, objects and load notices of a model; a failure comes back as ok = false. */
-    suspend fun inspect(modelPath: String, profilePath: String, placement: Placement): ModelInspection =
+    suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String = ""): ModelInspection =
         ModelInspection(false, "Not supported")
 }
 
@@ -190,9 +190,10 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         }
     }
 
-    override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement): ModelInspection {
+    override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String): ModelInspection {
         val request = InspectRequest(
             nextRequestId++, modelPath, profilePath, placement.plate, placement.centerOnBed, placement.layFlat, placement.scale,
+            previewPath,
         )
         val answer = CompletableDeferred<ModelInspection>()
         inspectRequests[request.id] = answer

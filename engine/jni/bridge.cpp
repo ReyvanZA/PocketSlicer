@@ -342,6 +342,13 @@ std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, 
     return result("");
 }
 
+std::string write_preview(const Engine &engine, const std::string &path)
+{
+    std::string error;
+    const bool  ok = engine.write_preview(path, &error);
+    return "{\"ok\":" + bool_json(ok) + ",\"error\":" + json_string(ok ? std::string() : error) + "}";
+}
+
 void ProgressBox::reset()
 {
     std::lock_guard<std::mutex> lock(m_mutex);

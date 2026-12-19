@@ -29,6 +29,7 @@ class SliceViewModel(app: Application) : AndroidViewModel(app) {
         File(app.cacheDir, "gcode"),
         Dispatchers.IO,
         profilePath = profiles::activeProfilePath,
+        previewDir = File(app.cacheDir, "preview"),
     )
 
     val advanced = AdvancedSettingsController(viewModelScope, client, profiles::activeProfilePath)

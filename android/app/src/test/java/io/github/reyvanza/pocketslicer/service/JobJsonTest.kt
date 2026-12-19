@@ -102,8 +102,10 @@ class JobJsonTest {
 
     @Test
     fun inspectRequestsAndResultsSurviveTheTrip() {
-        val request = InspectRequest(9, "/m.3mf", "/p.ini", 1, true, true, 0.713)
+        val request = InspectRequest(9, "/m.3mf", "/p.ini", 1, true, true, 0.713, "/cache/preview/plate-3.preview")
         assertEquals(request, JobJson.decodeInspectRequest(JobJson.encode(request)))
+        // A request from before the viewer asks for no preview.
+        assertEquals("", JobJson.decodeInspectRequest("""{"id":1,"modelPath":"/m.stl"}""").previewPath)
 
         val inspection = ModelInspection(
             ok = true,
@@ -117,6 +119,10 @@ class JobJsonTest {
             ),
         )
         assertEquals(9L to inspection, JobJson.decodeInspection(JobJson.encodeInspection(9, inspection)))
+        val withPreview = inspection.copy(previewPath = "/cache/preview/plate-3.preview")
+        assertEquals(9L to withPreview, JobJson.decodeInspection(JobJson.encodeInspection(9, withPreview)))
+        val previewFailed = inspection.copy(previewError = "Not enough memory")
+        assertEquals(9L to previewFailed, JobJson.decodeInspection(JobJson.encodeInspection(9, previewFailed)))
         val failed = ModelInspection(false, "The slicing engine stopped")
         assertEquals(4L to failed, JobJson.decodeInspection(JobJson.encodeInspection(4, failed)))
     }

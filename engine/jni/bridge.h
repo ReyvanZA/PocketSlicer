@@ -83,6 +83,10 @@ std::string model_info(const Engine &engine);
 //   {"ok":bool,"error":str}
 std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, bool center);
 
+// Writes the selected plate for the app's 3D viewer (Engine::write_preview).
+//   {"ok":bool,"error":str}
+std::string write_preview(const Engine &engine, const std::string &path);
+
 // Latest progress of a running slice. libslic3r may report progress from its
 // worker threads, where no JNIEnv exists, so the engine's callback only stores
 // it here and the app polls with the native progress call. Thread-safe.

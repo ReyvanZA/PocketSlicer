@@ -58,6 +58,9 @@ data class Placement(
 
 data class PlaceOutcome(val ok: Boolean, val error: String)
 
+/** Whether the 3D viewer's file of the plate was written (SlicingEngine.writePreview). */
+data class PreviewOutcome(val ok: Boolean, val error: String)
+
 /** What a profile file holds, split into OrcaSlicer's printer, filament and process parts. */
 data class ProfileInfo(
     val printerName: String = "",
@@ -180,6 +183,11 @@ object EngineJson {
     fun placeOutcome(json: String): PlaceOutcome {
         val o = JSONObject(json)
         return PlaceOutcome(o.optBoolean("ok", false), o.optString("error", ""))
+    }
+
+    fun previewOutcome(json: String): PreviewOutcome {
+        val o = JSONObject(json)
+        return PreviewOutcome(o.optBoolean("ok", false), o.optString("error", ""))
     }
 
     fun profileOutcome(json: String): ProfileOutcome {

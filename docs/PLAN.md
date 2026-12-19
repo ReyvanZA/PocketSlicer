@@ -6,7 +6,9 @@ decisions the code depends on.
 
 ## v1 scope
 
-- Input: STL and 3MF only. No 3D preview.
+- Input: STL and 3MF only.
+- 3D view of the selected plate as it will be sliced (bed, placement, model tools, fit), added at
+  the owner's request on 2026-12-19. No G-code (toolpath) preview.
 - Flow: import, choose plate, choose profile, adjust, slice, save G-code.
 - Profiles: imported from an OrcaSlicer desktop project 3MF (`Metadata/project_settings.config`)
   or from Orca-sliced G-code. Orca's own config validation runs before every slice.

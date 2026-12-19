@@ -3,21 +3,26 @@
 
 #include "bridge.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <new>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 using pocketslicer::Engine;
@@ -1130,4 +1135,206 @@ TEST_CASE("objects report their triangle count for the large-model warning")
     REQUIRE(engine.load_model(CUBE).ok);
     REQUIRE(engine.objects().size() == 1);
     CHECK(engine.objects()[0].triangles == 12);
+}
+
+namespace {
+
+// A file from Engine::write_preview(), read back.
+struct PreviewMesh
+{
+    int                kind = 0, fits = 0;
+    uint32_t           object = 0;
+    std::vector<float> vertices; // x, y, z
+    std::vector<uint32_t> triangles;
+    float min(int axis) const
+    {
+        float m = 1e30f;
+        for (size_t i = axis; i < vertices.size(); i += 3)
+            m = std::min(m, vertices[i]);
+        return m;
+    }
+    float max(int axis) const
+    {
+        float m = -1e30f;
+        for (size_t i = axis; i < vertices.size(); i += 3)
+            m = std::max(m, vertices[i]);
+        return m;
+    }
+};
+struct Preview
+{
+    uint32_t                 version = 0;
+    float                    height  = 0;
+    std::vector<float>       bed; // x, y
+    std::vector<PreviewMesh> meshes;
+};
+
+Preview read_preview(const std::string &path)
+{
+    const std::string bytes = read_file(path);
+    size_t            at    = 0;
+    auto take = [&](auto &value) {
+        REQUIRE(at + sizeof(value) <= bytes.size());
+        std::memcpy(&value, bytes.data() + at, sizeof(value));
+        at += sizeof(value);
+    };
+    REQUIRE(bytes.compare(0, 4, "PSPV") == 0);
+    at = 4;
+    Preview p;
+    take(p.version);
+    take(p.height);
+    uint32_t n = 0;
+    take(n);
+    p.bed.resize(n * 2);
+    for (float &f : p.bed)
+        take(f);
+    uint32_t meshes = 0;
+    take(meshes);
+    for (uint32_t m = 0; m < meshes; ++m) {
+        PreviewMesh mesh;
+        uint8_t     kind = 0, fits = 0;
+        uint16_t    pad  = 0;
+        take(kind);
+        take(fits);
+        take(pad);
+        mesh.kind = kind;
+        mesh.fits = fits;
+        take(mesh.object);
+        uint32_t v = 0;
+        take(v);
+        mesh.vertices.resize(size_t(v) * 3);
+        for (float &f : mesh.vertices)
+            take(f);
+        uint32_t t = 0;
+        take(t);
+        mesh.triangles.resize(size_t(t) * 3);
+        for (uint32_t &i : mesh.triangles) {
+            take(i);
+            CHECK(i < v);
+        }
+        p.meshes.push_back(std::move(mesh));
+    }
+    CHECK(at == bytes.size());
+    return p;
+}
+
+} // namespace
+
+TEST_CASE("the preview holds the plate as it will be sliced, in bed coordinates")
+{
+    Engine   engine;
+    TempFile out("cube.preview");
+    std::string error;
+    CHECK_FALSE(engine.write_preview(out.str(), &error));
+    CHECK(error == "No model loaded");
+    CHECK_FALSE(fs::exists(out.path));
+
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.write_preview(out.str(), &error));
+    CHECK_FALSE(fs::exists(out.str() + ".part"));
+    Preview p = read_preview(out.str());
+    CHECK(p.version == Engine::PREVIEW_VERSION);
+    CHECK(p.height == Catch::Approx(250.).margin(0.01)); // Ender 3 Pro
+    REQUIRE(p.bed.size() == 8);                           // 220 x 220 rectangle
+    REQUIRE(p.meshes.size() == 1);
+    const PreviewMesh &cube = p.meshes[0];
+    CHECK(cube.kind == 0);
+    CHECK(cube.fits == 1);
+    CHECK(cube.object == 0);
+    CHECK(cube.triangles.size() == 12 * 3);
+    // Centred on the bed, as an STL is.
+    CHECK(cube.min(0) == Catch::Approx(100.).margin(0.01));
+    CHECK(cube.max(0) == Catch::Approx(120.).margin(0.01));
+    CHECK(cube.min(1) == Catch::Approx(100.).margin(0.01));
+    CHECK(cube.max(1) == Catch::Approx(120.).margin(0.01));
+    CHECK(cube.min(2) == Catch::Approx(0.).margin(0.01));
+    CHECK(cube.max(2) == Catch::Approx(20.).margin(0.01));
+
+    // The model tools show: twice the size, still on the bed's middle.
+    REQUIRE(engine.scale(2.));
+    REQUIRE(engine.write_preview(out.str()));
+    Preview scaled = read_preview(out.str());
+    REQUIRE(scaled.meshes.size() == 1);
+    CHECK(scaled.meshes[0].max(2) == Catch::Approx(40.).margin(0.01));
+    CHECK(scaled.meshes[0].min(0) == Catch::Approx(90.).margin(0.01));
+}
+
+TEST_CASE("the preview of another plate is in that plate's own bed coordinates")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(TWO_PLATES).ok);
+    TempFile out("plates.preview");
+    REQUIRE(engine.write_preview(out.str()));
+    Preview first = read_preview(out.str());
+    REQUIRE(first.meshes.size() == 2);
+    CHECK(first.meshes[0].object == 0);
+    CHECK(first.meshes[1].object == 1);
+
+    REQUIRE(engine.select_plate(1));
+    REQUIRE(engine.write_preview(out.str()));
+    Preview second = read_preview(out.str());
+    REQUIRE(second.meshes.size() == 1);
+    const PreviewMesh &cylinder = second.meshes[0];
+    CHECK(cylinder.object == 0);
+    CHECK(cylinder.fits == 1);
+    // The cylinder (r 15) sits at the middle of the second plate: the bed's middle.
+    CHECK((cylinder.min(0) + cylinder.max(0)) / 2 == Catch::Approx(110.).margin(0.5));
+    CHECK((cylinder.min(1) + cylinder.max(1)) / 2 == Catch::Approx(110.).margin(0.5));
+    CHECK(cylinder.max(2) == Catch::Approx(30.).margin(0.01));
+}
+
+TEST_CASE("the preview keeps parts and negative volumes and marks what does not fit")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(PARTS_3MF).ok);
+    TempFile out("parts.preview");
+    REQUIRE(engine.write_preview(out.str()));
+    Preview p = read_preview(out.str());
+    int parts = 0, negative = 0;
+    for (const PreviewMesh &m : p.meshes) {
+        CHECK(m.object == 0);
+        (m.kind == 0 ? parts : negative) += 1;
+    }
+    CHECK(parts == 2);    // body and tab
+    CHECK(negative == 1); // the hole; the modifier and support volume are dropped
+
+    Engine big;
+    REQUIRE(big.load_profile(PROJECT).ok);
+    REQUIRE(big.load_model(OVERSIZED).ok);
+    REQUIRE(big.write_preview(out.str()));
+    Preview over = read_preview(out.str());
+    REQUIRE(over.meshes.size() == 1);
+    CHECK(over.meshes[0].fits == 0);
+}
+
+TEST_CASE("without a profile the preview has no bed")
+{
+    Engine engine;
+    REQUIRE(engine.load_model(CUBE).ok);
+    TempFile out("nobed.preview");
+    REQUIRE(engine.write_preview(out.str()));
+    Preview p = read_preview(out.str());
+    CHECK(p.bed.empty());
+    CHECK(p.height == 0.f);
+    REQUIRE(p.meshes.size() == 1);
+    CHECK(p.meshes[0].fits == 0);
+}
+
+TEST_CASE("a preview that cannot be written reports it through the bridge and leaves no file")
+{
+    namespace bridge = pocketslicer::bridge;
+    Engine engine;
+    CHECK(bridge::write_preview(engine, "x.preview") == "{\"ok\":false,\"error\":\"No model loaded\"}");
+    REQUIRE(engine.load_model(CUBE).ok);
+    const std::string missing = (fs::temp_directory_path() / "pocketslicer_no_such_dir" / "x.preview").string();
+    const std::string json    = bridge::write_preview(engine, missing);
+    CHECK(json.find("\"ok\":false") != std::string::npos);
+    CHECK(json.find("\"error\":\"\"") == std::string::npos);
+    CHECK_FALSE(fs::exists(missing));
+    TempFile out("bridge.preview");
+    CHECK(bridge::write_preview(engine, out.str()) == "{\"ok\":true,\"error\":\"\"}");
+    CHECK(fs::exists(out.path));
 }
