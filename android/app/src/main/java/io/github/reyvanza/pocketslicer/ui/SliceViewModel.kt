@@ -6,7 +6,10 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.reyvanza.pocketslicer.model.ModelFiles
+import io.github.reyvanza.pocketslicer.model.ModelDownloader
 import io.github.reyvanza.pocketslicer.model.ModelImporter
+import io.github.reyvanza.pocketslicer.model.ModelLink
+import io.github.reyvanza.pocketslicer.model.ModelUrl
 import io.github.reyvanza.pocketslicer.printer.MoonrakerClient
 import io.github.reyvanza.pocketslicer.printer.PrinterStore
 import io.github.reyvanza.pocketslicer.profile.ProfileFiles
@@ -24,6 +27,7 @@ import java.io.IOException
 class SliceViewModel(app: Application) : AndroidViewModel(app) {
     private val client = EngineClient(app)
     private val importer = ModelImporter(app.contentResolver, File(app.cacheDir, "import"))
+    private val downloader = ModelDownloader()
     val profiles = ProfilesController(viewModelScope, ProfileStore(File(app.filesDir, "profiles")), client, Dispatchers.IO)
     val printer = PrinterController(viewModelScope, PrinterStore(File(app.filesDir, "printer.json")), MoonrakerClient(), Dispatchers.IO)
     val controller = SliceController(
@@ -50,6 +54,27 @@ class SliceViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(uri: Uri) = controller.import { importer.import(uri) }
+
+    /** A link another app shared with us. It only fills the "Open link" dialog: the user confirms before anything is fetched. */
+    val sharedLink = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    fun shareLink(text: String?) { sharedLink.value = text?.takeIf { it.isNotBlank() } }
+
+    /** Downloads the model behind a shared or pasted link (ModelUrl says which links work). */
+    fun openLink(text: String?) = controller.import {
+        when (val link = ModelUrl.resolve(text)) {
+            is ModelLink.Unsupported -> throw IOException(link.reason)
+            is ModelLink.Download -> {
+                val target = importer.downloadTarget()
+                try {
+                    val got = downloader.download(link.url, link.nameHint, target)
+                    importer.importFile(got.displayName, target)
+                } finally {
+                    target.delete() // a failed or refused download leaves nothing behind
+                }
+            }
+        }
+    }
 
     fun save(uri: Uri, name: String) =
         controller.save({ getApplication<Application>().contentResolver.openOutputStream(uri, "wt") }, name)

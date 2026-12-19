@@ -133,8 +133,13 @@ class ModelFilesTest {
     fun pickerTypesMatchTheManifest() {
         // "Open with" and the share sheet (manifest) take the same types the picker shows.
         val manifest = File("src/main/AndroidManifest.xml").readText()
-        val filters = Regex("<intent-filter>(.*?)</intent-filter>", RegexOption.DOT_MATCHES_ALL).findAll(manifest)
+        val allFilters = Regex("<intent-filter>(.*?)</intent-filter>", RegexOption.DOT_MATCHES_ALL).findAll(manifest)
             .map { it.groupValues[1] }.filter { "android:mimeType" in it }.toList()
+        // A third filter takes shared links (text/plain, see ModelUrl); it is not a model type.
+        val link = allFilters.filter { "android:mimeType=\"text/plain\"" in it }
+        assertEquals(1, link.size)
+        assertEquals(1, Regex("android:mimeType").findAll(link[0]).count())
+        val filters = allFilters - link.toSet()
         assertEquals(2, filters.size)
         for (filter in filters) {
             val types = Regex("android:mimeType=\"([^\"]+)\"").findAll(filter).map { it.groupValues[1] }.toSet()

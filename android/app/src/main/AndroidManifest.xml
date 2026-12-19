@@ -5,7 +5,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Sending G-code to the printer (Mainsail / Moonraker) on the local network. -->
+    <!-- Sending G-code to the printer (Mainsail / Moonraker) on the local network,
+         and downloading a model from a link the user shares or pastes. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- The 3D viewer (preview/PreviewRenderer) draws with OpenGL ES 3.0. -->
@@ -21,7 +22,7 @@
         android:usesCleartextTraffic="true">
         <!-- Cleartext: Mainsail on a home network is plain http at an address the
              user types, so no fixed domain list can allow it. The app talks to no
-             other server. -->
+             other server. Model downloads accept https links only (ModelDownloader). -->
 
         <activity
             android:name=".ui.MainActivity"
@@ -60,6 +61,12 @@
                 <data android:mimeType="model/3mf" />
                 <data android:mimeType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
                 <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <!-- "Share" a link from the browser: the model is downloaded (ModelUrl). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 

@@ -32,8 +32,9 @@ your desktop would make with the same settings.
 
 - **Your settings, not generic ones.** Import a project or G-code you sliced in OrcaSlicer on the
   desktop, and the phone uses exactly those printer, filament and process settings.
-- **Fully offline.** Your models and settings never leave the phone. There is no account and no
-  server behind the app.
+- **Works offline.** Slicing happens on the phone and your models and settings never leave it. There
+  is no account and no server behind the app. The app only uses the network when you ask it to:
+  to download a model from a link you share or paste, or to send G-code to your own printer.
 - **Fast.** A 20 mm test cube slices in well under a second on a Galaxy S24; bigger models take seconds.
 - **See it before you slice.** A 3D view shows the plate on your printer's bed, after every
   scale, lay flat or centre, so a model that does not fit is obvious.
@@ -44,7 +45,7 @@ your desktop would make with the same settings.
 
 | | |
 | --- | --- |
-| 📂 **Open models** | STL and 3MF, from the file picker, from "Open with" in your file manager, or shared from another app |
+| 📂 **Open models** | STL and 3MF, from the file picker, from "Open with" in your file manager, shared from another app, or from a link (direct https file links, GitHub and Dropbox; sites that need a login, like Printables, Thingiverse and MakerWorld, do not work, so download there first) |
 | 🧩 **3MF projects** | Pick a plate (with the project's own plate pictures), keep the desktop placement or centre it on the bed |
 | 🧊 **3D view** | See the plate exactly as it will be sliced: the bed, every part, and anything that does not fit in orange. After slicing, step through the G-code layer by layer. Drag to turn, pinch to zoom |
 | 📐 **Model tools** | Lay flat, scale, fix models drawn in inches or centimetres, scale to fit the bed, with a fit check after every change |
