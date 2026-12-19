@@ -13,7 +13,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -100,18 +99,16 @@ fun AboutScreen(
 
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.crash_reports_keep), modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = keep,
-                            onCheckedChange = {
-                                reports.setEnabled(it)
-                                keep = reports.enabled
-                                count = reports.list().size
-                            },
-                            modifier = Modifier.testTag("crashReports"),
-                        )
-                    }
+                    SwitchRow(
+                        stringResource(R.string.crash_reports_keep),
+                        keep,
+                        {
+                            reports.setEnabled(it)
+                            keep = reports.enabled
+                            count = reports.list().size
+                        },
+                        tag = "crashReports",
+                    )
                     Text(stringResource(R.string.crash_reports_explained), style = MaterialTheme.typography.bodySmall)
                     if (keep) {
                         Text(pluralStringResource(R.plurals.crash_reports_count, count, count))

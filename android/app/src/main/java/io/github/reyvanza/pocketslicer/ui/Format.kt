@@ -50,8 +50,14 @@ object Format {
     /** A typed percentage as a scale factor; null unless a number above 0 (comma or point as decimal mark). */
     fun parsePercent(text: String): Double? {
         val v = text.trim().replace(',', '.').toDoubleOrNull() ?: return null
-        return if (v.isFinite() && v > 0) v / 100 else null
+        val scale = v / 100
+        return if (v.isFinite() && scale >= SliceController.MIN_SCALE && scale <= SliceController.MAX_SCALE) scale else null
     }
+
+    /** Why a typed scale is not usable, in words for the field, or null when it is. */
+    fun scaleProblem(text: String): String? =
+        if (parsePercent(text) != null) null
+        else "Enter a scale from ${percent(SliceController.MIN_SCALE)} to ${percent(SliceController.MAX_SCALE)} %"
 
     /** A plain number without needless decimals: 5 -> "5", 0.25 -> "0.25". */
     fun number(v: Double): String =

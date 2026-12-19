@@ -425,6 +425,61 @@ class SliceControllerTest {
     }
 
     @Test
+    fun aNonsenseProfileValueIsNamedAndNotSliced() = runTest {
+        client.values = { ENDER + mapOf("brim_width" to "1e308", "initial_layer_print_height" to "-5") }
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.slice()
+        advanceUntilIdle()
+        val failed = c.state.value.phase as Phase.Failed
+        assertTrue(failed.error, failed.error.startsWith("First layer height is -5."))
+        assertTrue(failed.error.contains("1 more setting to fix"))
+        assertTrue(client.jobs.isEmpty())
+    }
+
+    @Test
+    fun theProfileIsReadForTheCheckWhenTheQuickSettingsHaveNot() = runTest {
+        client.values = { ENDER + mapOf("brim_width" to "1e308") }
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        // the active profile changed since the quick settings read it
+        profilePath = "/profiles/other.ini"
+        c.slice()
+        advanceUntilIdle()
+        assertTrue((c.state.value.phase as Phase.Failed).error.startsWith("Brim width is 1e308"))
+        assertTrue(client.jobs.isEmpty())
+    }
+
+    @Test
+    fun anAdvancedChangeOutOfRangeIsNamedAndNotSliced() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.setAdvanced("initial_layer_print_height", "1e308")
+        c.slice()
+        advanceUntilIdle()
+        assertTrue((c.state.value.phase as Phase.Failed).error.startsWith("First layer height is 1e308"))
+        assertTrue(client.jobs.isEmpty())
+    }
+
+    @Test
+    fun aSuspiciousValueSlicesWithAWarning() = runTest {
+        client.values = { ENDER + mapOf("nozzle_temperature" to "0") }
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.slice()
+        advanceUntilIdle()
+        client.reply.complete(JobResult(client.jobs.single().id, JobResult.Status.OK))
+        advanceUntilIdle()
+        val sliced = c.state.value.phase as Phase.Sliced
+        assertTrue(sliced.warnings.single().text.startsWith("Nozzle temperature is 0"))
+        assertEquals(EngineMessage.Severity.WARNING, sliced.warnings.single().severity)
+    }
+
+    @Test
     fun aFailureIsShownOnceNotAlsoAmongTheNotices() = runTest {
         val c = controller()
         c.import { model() }

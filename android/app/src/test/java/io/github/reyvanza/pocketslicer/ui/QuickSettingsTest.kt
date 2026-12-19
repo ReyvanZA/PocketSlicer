@@ -27,7 +27,7 @@ class QuickSettingsTest {
     @Test
     fun readsTheBuiltInProfile() {
         assertEquals(
-            ProfileBasics(0.2, 0.12, 0.32, 3, 0.65, 0.65, SupportChoice.NORMAL, false),
+            ProfileBasics(0.2, 0.12, 0.32, 3, 0.65, 0.65, SupportChoice.NORMAL, false, checked = mapOf("layer_height" to "0.2")),
             p,
         )
     }

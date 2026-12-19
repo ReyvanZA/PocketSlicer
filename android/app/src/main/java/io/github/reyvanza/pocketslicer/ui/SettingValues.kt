@@ -20,6 +20,12 @@ object SettingValues {
         }
         def.min?.let { if (number < it) return "At least ${Format.number(it)}" }
         def.max?.let { if (number > it) return "At most ${Format.number(it)}" }
+        // The definitions give no bounds for many settings; keep out what the engine cannot handle.
+        SettingChecks.range(def.key)?.let { r ->
+            if (number < r.min) return "At least ${Format.number(r.min)}"
+            if (number > r.max) return "At most ${Format.number(r.max)}"
+        }
+        if (kotlin.math.abs(number) > SettingChecks.ABSURD) return "Too large"
         return null
     }
 
