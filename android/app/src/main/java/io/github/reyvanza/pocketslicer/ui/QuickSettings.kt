@@ -26,13 +26,15 @@ data class ProfileBasics(
     val buildPlateOnly: Boolean,
     /** OrcaSlicer's support_style, e.g. "default", "snug", "tree_hybrid". */
     val supportStyle: String = "default",
+    /** The profile's values of [SettingChecks.KEYS], for the check before slicing. */
+    val checked: Map<String, String> = emptyMap(),
 ) {
     companion object {
         val KEYS = listOf(
             "layer_height", "min_layer_height", "max_layer_height", "nozzle_diameter",
             "line_width", "outer_wall_line_width", "inner_wall_line_width", "wall_loops",
             "enable_support", "support_type", "support_style", "support_on_build_plate_only",
-        )
+        ) + SettingChecks.KEYS.filter { it != "layer_height" }
 
         /** The settings the quick settings change; the advanced list leaves them to the main screen. */
         val OWNED_KEYS = setOf(
@@ -72,6 +74,7 @@ data class ProfileBasics(
                 support = support,
                 buildPlateOnly = flag(text("support_on_build_plate_only")),
                 supportStyle = text("support_style").ifEmpty { "default" },
+                checked = SettingChecks.KEYS.mapNotNull { k -> values[k]?.let { k to it } }.toMap(),
             )
         }
 
