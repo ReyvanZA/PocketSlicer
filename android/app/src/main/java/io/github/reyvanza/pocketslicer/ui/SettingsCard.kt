@@ -36,6 +36,8 @@ fun SettingsCard(
     onChange: ((QuickSettings) -> QuickSettings) -> Unit,
     onReset: () -> Unit,
     onRetry: () -> Unit,
+    thumbnail: Boolean,
+    onThumbnail: (Boolean) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth().testTag("settings")) {
         Column(Modifier.padding(Spacing.cardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.inner)) {
@@ -59,6 +61,8 @@ fun SettingsCard(
                 }
                 is ProfileState.Loaded -> Controls(profile.basics, settings, enabled, onChange)
             }
+            SwitchRow("Thumbnail in the G-code", thumbnail, onThumbnail, enabled, tag = "thumbnail")
+            Text("A small picture of the part that Mainsail and printer screens show. Marlin printers ignore it.", style = MaterialTheme.typography.bodySmall)
         }
     }
 }

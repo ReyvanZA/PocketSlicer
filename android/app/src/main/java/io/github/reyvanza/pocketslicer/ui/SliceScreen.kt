@@ -256,6 +256,8 @@ fun SliceScreen(
                         onChange = controller::changeSettings,
                         onReset = controller::resetSettings,
                         onRetry = controller::loadProfile,
+                        thumbnail = state.thumbnail,
+                        onThumbnail = controller::setThumbnail,
                     )
                     OutlinedButton(onClick = onAdvanced, enabled = !busy, modifier = Modifier.testTag("advanced")) {
                         Text(

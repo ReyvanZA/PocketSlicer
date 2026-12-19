@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.reyvanza.pocketslicer.thumbnail.GcodeThumbnail
 import java.io.File
 import java.io.OutputStream
 
@@ -57,6 +58,8 @@ data class UiState(
     val selectedCopy: CopyRef? = null,
     /** Changes from the advanced list (OrcaSlicer keys and text values); kept across imports. */
     val advanced: Map<String, String> = emptyMap(),
+    /** Embed a picture of the part in the G-code (for Mainsail and printer screens); kept across imports. */
+    val thumbnail: Boolean = true,
     /** The plate as the next slice would use it, for the 3D viewer; null until the engine has written it. */
     val preview: File? = null,
     /** Why the newest 3D view could not be made; null when it could. */
@@ -66,7 +69,7 @@ data class UiState(
 
     /** The model and choices to keep across the app being ended in the background; null without a model. */
     fun session(): SavedSession? = model?.let {
-        SavedSession(it.displayName, it.type, it.file.path, it.sizeBytes, plate, centerOnBed, layFlat, scale, settings, advanced, edits)
+        SavedSession(it.displayName, it.type, it.file.path, it.sizeBytes, plate, centerOnBed, layFlat, scale, settings, advanced, edits, thumbnail)
     }
 }
 
@@ -143,7 +146,7 @@ class SliceController(
                     previewDir?.listFiles()?.forEach { it.delete() }
                 }
                 _state.update {
-                    UiState(model = model, phase = Phase.Ready, profile = it.profile, settings = it.settings, advanced = it.advanced)
+                    UiState(model = model, phase = Phase.Ready, profile = it.profile, settings = it.settings, advanced = it.advanced, thumbnail = it.thumbnail)
                 }
                 loadProfile()
                 inspect()
@@ -173,7 +176,7 @@ class SliceController(
         if (!file.isFile || file.length() != session.modelSize) return
         _state.update {
             UiState(
-                model = session.model(), phase = Phase.Ready, settings = session.settings, advanced = session.advanced,
+                model = session.model(), phase = Phase.Ready, settings = session.settings, advanced = session.advanced, thumbnail = session.thumbnail,
                 plate = session.plate, centerOnBed = session.centerOnBed, layFlat = session.layFlat, scale = session.scale, edits = session.edits,
             )
         }
@@ -239,7 +242,15 @@ class SliceController(
                 running = null
             }
             // Renamed once, off the main thread and outside update {}, which may run its lambda again.
-            val finished = if (result.status == JobResult.Status.OK) withContext(io) { named(gcode, model.displayName, result.stats) } else gcode
+            var thumbnailWarning: EngineMessage? = null
+            val finished = if (result.status == JobResult.Status.OK) {
+                withContext(io) {
+                    if (s.thumbnail) thumbnailWarning = addThumbnail(gcode)
+                    named(gcode, model.displayName, result.stats)
+                }
+            } else {
+                gcode
+            }
             _state.update { st ->
                 st.copy(
                     // A job that stopped before loading reports no notices: keep the
@@ -255,7 +266,7 @@ class SliceController(
                         }
                     },
                     phase = when (result.status) {
-                        JobResult.Status.OK -> Phase.Sliced(finished, finished.name, result.stats, checkWarnings + result.warnings, summary, job.id)
+                        JobResult.Status.OK -> Phase.Sliced(finished, finished.name, result.stats, checkWarnings + result.warnings + listOfNotNull(thumbnailWarning), summary, job.id)
                         JobResult.Status.CANCELED -> Phase.Ready
                         JobResult.Status.FAILED, JobResult.Status.ENGINE_CRASHED -> Phase.Failed(ErrorText.clean(result.error))
                     },
@@ -263,6 +274,24 @@ class SliceController(
                 )
             }
         }
+    }
+
+    /** Puts the thumbnail into [gcode]; a warning to show when that did not work: the G-code is fine without it. */
+    private fun addThumbnail(gcode: File): EngineMessage? = try {
+        GcodeThumbnail.embed(gcode)
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        EngineMessage(EngineMessage.Severity.WARNING, "The G-code has no thumbnail: ${ErrorText.clean(e.message ?: e.javaClass.simpleName)}")
+    } catch (e: OutOfMemoryError) {
+        EngineMessage(EngineMessage.Severity.WARNING, "The G-code has no thumbnail: the phone ran out of memory drawing it")
+    }
+
+    /** Turns the G-code thumbnail on or off for the next slice. */
+    fun setThumbnail(on: Boolean) {
+        if (busy) return
+        _state.update { it.copy(thumbnail = on, phase = staleResult(it.phase)) }
     }
 
     /**
