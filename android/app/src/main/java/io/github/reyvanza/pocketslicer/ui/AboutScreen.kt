@@ -18,6 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +55,7 @@ fun AboutScreen(
         Scaffold { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
                 TextButton(onClick = { shown = null }) { Text("‹ " + stringResource(R.string.back)) }
-                val source = remember(legal) { readLegal(legal) }
+                val source by produceState("", legal) { value = withContext(Dispatchers.IO) { readLegal(legal) } }
                 if (!legal.endsWith(".md")) {
                     Text(
                         source,
@@ -62,7 +65,7 @@ fun AboutScreen(
                     )
                     return@Column
                 }
-                val lines = LegalMarkdown.toLines(source)
+                val lines = remember(source) { LegalMarkdown.toLines(source) }
                 LazyColumn(Modifier.testTag("legalText")) {
                     items(lines.size) { i ->
                         val line = lines[i]
