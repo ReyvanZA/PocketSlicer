@@ -12,6 +12,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.awaitCancellation
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,21 +43,28 @@ import kotlinx.coroutines.withContext
 @Composable
 fun WebcamView(config: PrinterConfig, source: WebcamSource) {
     val url = config.webcam.resolve(config.address) ?: return
-    var frame by remember(url) { mutableStateOf<Bitmap?>(null) }
-    var error by remember(url) { mutableStateOf<String?>(null) }
-    var attempt by remember(url) { mutableIntStateOf(0) }
-    LaunchedEffect(url, attempt) {
+    var frame by remember(config) { mutableStateOf<Bitmap?>(null) }
+    var error by remember(config) { mutableStateOf<String?>(null) }
+    var attempt by remember(config) { mutableIntStateOf(0) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Reads only while the app is on screen; in the background the connection is closed.
+    LaunchedEffect(config, attempt, lifecycle) {
         error = null
-        try {
-            source.frames(url, config).collect { bytes ->
-                // Decoding a picture is work for a background thread.
-                val bmp = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
-                if (bmp != null) frame = bmp
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                source.frames(url, config).collect { bytes ->
+                    // Decoding a picture is work for a background thread.
+                    val bmp = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+                    if (bmp != null) frame = bmp
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                frame = null
+                error = e.message ?: e.javaClass.simpleName
+                // Stay stopped until "Try again", also across the app coming back.
+                awaitCancellation()
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.message ?: e.javaClass.simpleName
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().testTag("webcam")) {

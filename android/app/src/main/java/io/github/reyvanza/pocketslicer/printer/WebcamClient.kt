@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -43,7 +44,7 @@ class WebcamClient(
                         emit(reader.next() ?: throw PrinterException("The camera stream ended"))
                     }
                 } else if (type.startsWith("image/")) {
-                    emit(conn.inputStream.use { it.readBytes() })
+                    emit(conn.inputStream.use { readLimited(it) })
                 } else {
                     throw PrinterException("That address is not a camera picture or stream (it gave ${type.ifEmpty { "no type" }})")
                 }
@@ -56,7 +57,19 @@ class WebcamClient(
             }
             delay(snapshotEveryMs)
         }
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(Dispatchers.IO).conflate()
+
+    private fun readLimited(input: java.io.InputStream): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            if (out.size() > MjpegReader.MAX_FRAME_BYTES) throw PrinterException("The camera's picture is too large")
+        }
+        return out.toByteArray()
+    }
 
     private fun open(url: String, config: PrinterConfig): HttpURLConnection {
         val u = URL(url)

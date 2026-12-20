@@ -18,6 +18,9 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
     fun resolve(address: PrinterAddress): String? = if (enabled) resolveUrl(url, address) else null
 
     companion object {
+        const val NEEDS_ADDRESS = "Enter the camera's stream or snapshot address"
+        const val NOT_AN_ADDRESS = "That is not a camera address. Try /webcam/?action=stream"
+
         /**
          * A full http(s) address is kept; a path starting with "/" or a word without
          * a dot or colon ("webcam/?action=stream") goes on the printer's address; a
@@ -27,8 +30,8 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
             val t = text.trim()
             if (t.isEmpty() || t.any { it.isWhitespace() }) return null
             val full = when {
-                "://" in t -> t
                 t.startsWith("/") -> address.base + t
+                "://" in t -> t
                 else -> {
                     val first = t.substringBefore('/').substringBefore('?')
                     if ('.' in first || ':' in first) "http://$t" else address.base + "/" + t
@@ -48,8 +51,8 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
         /** An error for the settings screen when [url] cannot be read as a camera address, else null. */
         fun problem(enabled: Boolean, url: String, address: PrinterAddress): String? = when {
             !enabled -> null
-            url.isBlank() -> "Enter the camera's stream or snapshot address"
-            resolveUrl(url, address) == null -> "That is not a camera address. Try /webcam/?action=stream"
+            url.isBlank() -> NEEDS_ADDRESS
+            resolveUrl(url, address) == null -> NOT_AN_ADDRESS
             else -> null
         }
 

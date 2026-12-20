@@ -157,6 +157,9 @@ fun PrintMonitor(
     onControl: (PrintAction) -> Unit = {},
 ) {
     var confirmCancel by rememberSaveable { mutableStateOf(false) }
+    // The print being asked about is over: a confirmation now would stop whatever starts next.
+    val runningNow = (monitor as? MonitorState.Live)?.snapshot?.state.let { it == "printing" || it == "paused" }
+    if (!runningNow && confirmCancel && monitor is MonitorState.Live) confirmCancel = false
     DisposableEffect(Unit) {
         onStart()
         onDispose(onStop)

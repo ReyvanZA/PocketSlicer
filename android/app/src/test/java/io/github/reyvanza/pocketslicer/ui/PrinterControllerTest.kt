@@ -392,9 +392,9 @@ class PrinterControllerTest {
 
     @Test fun anEnabledCameraNeedsAnAddress() = runTest {
         val c = controller()
-        assertEquals("Enter the camera's stream or snapshot address", c.save("192.168.1.50", "", true, " "))
+        assertEquals(WebcamConfig.NEEDS_ADDRESS, c.save("192.168.1.50", "", true, " "))
         assertNull(c.state.value.config)
-        assertEquals("That is not a camera address. Try /webcam/?action=stream", c.save("192.168.1.50", "", true, "ftp://cam/x"))
+        assertEquals(WebcamConfig.NOT_AN_ADDRESS, c.save("192.168.1.50", "", true, "ftp://cam/x"))
         // A switched-off camera keeps its address and is not checked.
         assertNull(c.save("192.168.1.50", "", false, "nonsense address"))
     }

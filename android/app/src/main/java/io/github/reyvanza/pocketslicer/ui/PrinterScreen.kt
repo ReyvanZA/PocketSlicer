@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.printer.WebcamConfig
 
 /** Printer settings: the Mainsail address, an optional API key, a connection test. */
 @Composable
@@ -146,7 +147,7 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
                     onClick = {
                         val problem = controller.save(address, apiKey, camOn, camUrl)
                         // A camera problem shows under the camera, anything else under the address.
-                        camError = problem?.takeIf { camOn && it.contains("camera", ignoreCase = true) }
+                        camError = problem?.takeIf { it == WebcamConfig.NEEDS_ADDRESS || it == WebcamConfig.NOT_AN_ADDRESS }
                         error = problem.takeIf { camError == null }
                         if (problem == null) onBack()
                     },

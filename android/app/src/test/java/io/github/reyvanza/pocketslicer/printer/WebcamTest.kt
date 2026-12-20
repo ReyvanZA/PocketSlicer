@@ -32,6 +32,10 @@ class WebcamTest {
         assertNull(resolve("two words"))
     }
 
+    @Test fun aPathMayHoldAnAddressInItsQuery() {
+        assertEquals("http://192.168.1.50/cam?u=http://x/s", resolve("/cam?u=http://x/s"))
+    }
+
     @Test fun offResolvesToNothing() {
         assertNull(WebcamConfig(false, "/webcam/?action=stream").resolve(address))
         assertEquals("http://192.168.1.50/a", WebcamConfig(true, "/a").resolve(address))

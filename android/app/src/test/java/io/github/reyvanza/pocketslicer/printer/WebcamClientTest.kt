@@ -53,7 +53,10 @@ class WebcamClientTest {
         }
         // The stream ends after three pictures, which is then an error.
         val frames = client.frames("$base/webcam/?action=stream", config).catch { }.toList()
-        assertEquals(listOf(jpeg1.toList(), jpeg2.toList(), jpeg1.toList()), frames.map { it.toList() })
+        // A slow collector gets only the newest pictures, so some may be skipped; the last one is never.
+        assertTrue(frames.isNotEmpty())
+        assertEquals(jpeg1.toList(), frames.last().toList())
+        assertTrue(frames.all { it.toList() == jpeg1.toList() || it.toList() == jpeg2.toList() })
         assertEquals("k", keys.first())
     }
 

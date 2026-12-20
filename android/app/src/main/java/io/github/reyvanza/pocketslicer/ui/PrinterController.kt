@@ -273,8 +273,13 @@ class PrinterController(
             var message: String? = null
             try {
                 withContext(io) { link.control(config, action) }
-                runCatching { withContext(io) { link.printSnapshot(config) } }.getOrNull()?.let { snap ->
+                try {
+                    val snap = withContext(io) { link.printSnapshot(config) }
                     _state.update { it.copy(monitor = MonitorState.Live(snap)) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // The next poll shows the state; the control itself went through.
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -287,7 +292,7 @@ class PrinterController(
 
     private var looking: Job? = null
 
-    /** Asks the printer (saved connection) which cameras it knows, to fill in the camera address. */
+    /** Asks the printer at the address and key being typed (saved or not) which cameras it knows, to fill in the camera address. */
     fun findCameras(addressText: String, apiKey: String) {
         val config = configFrom(addressText, apiKey).getOrElse { e ->
             _state.update { it.copy(cameraLookup = CameraLookup.Failed(e.message.orEmpty())) }
