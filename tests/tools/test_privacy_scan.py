@@ -72,7 +72,7 @@ class ZipAndGitTest(unittest.TestCase):
                 z.writestr("assets/ok.txt", "fine")
                 z.writestr("classes.dex", b"\0\0 /home/alice/build \0")
             found = list(ps.scan_zip(apk, []))
-        self.assertEqual([("classes.dex", "home-directory path", "alice")], found)
+        self.assertEqual([("classes.dex", "home-directory path", "a… (5 chars)")], found)
 
     def test_history_finds_a_value_that_was_later_deleted(self):
         with tempfile.TemporaryDirectory() as d:
@@ -101,3 +101,55 @@ class ZipAndGitTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewFixesTest(unittest.TestCase):
+    def test_looks_inside_zip_members_and_nested_zips(self):
+        import io
+        inner = io.BytesIO()
+        with zipfile.ZipFile(inner, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("Metadata/a.config", "path /home/alice/models designer bob.smith@gmail.com")
+        outer = io.BytesIO()
+        with zipfile.ZipFile(outer, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("x.3mf", inner.getvalue())
+        got = rules("model.3mf", outer.getvalue())
+        self.assertEqual({"home-directory path", "e-mail address"}, got)
+
+    def test_damaged_archive_is_not_an_error(self):
+        self.assertEqual(set(), rules("bad.3mf", b"PK\x03\x04garbage"))
+
+    def test_unquoted_assignments(self):
+        self.assertIn("secret assignment", rules("a.properties", b"storePassword=Sup3rSecretPass"))
+        self.assertIn("secret assignment", rules("a.yml", b"API_KEY: abcdef123456"))
+        self.assertEqual(set(), rules("a.yml", b"RELEASE_STORE_PASSWORD: ${{ secrets.X }}"))
+        self.assertEqual(set(), rules("a.sh", b'-Ppocketslicer.releaseStorePassword="$RELEASE_STORE_PASSWORD"'))
+
+    def test_utf16_strings_are_read(self):
+        self.assertIn("e-mail address", rules("resources.arsc", "\0\0mail bob.smith@gmail.com".encode("utf-16le")))
+
+    def test_terms_match_file_names(self):
+        with mock.patch.dict(os.environ, {"PRIVACY_TERMS": "bobs-laptop"}):
+            terms = ps.extra_terms()
+        self.assertIn("PRIVACY_TERMS term in a file name", rules("notes/Bobs-Laptop.txt", b"x", terms))
+
+    def test_url_paths_are_not_home_paths(self):
+        self.assertEqual(set(), rules("a.md", b"https://example.org/home/about"))
+
+    def test_log_output_masks_values(self):
+        out = ps.scan_bytes("a.md", b"mail bob.smith@gmail.com")
+        self.assertEqual([("e-mail address", "b… (19 chars)")], out)
+
+    def test_history_checks_every_name_a_blob_had(self):
+        with tempfile.TemporaryDirectory() as d:
+            def git(*a):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com", *a],
+                               cwd=d, check=True, capture_output=True)
+            git("init", "-q")
+            for sub in ("src/test", "src/main"):
+                Path(d, sub).mkdir(parents=True)
+                Path(d, sub, "A.kt").write_text("printer 192.168.7.7\n")
+            git("add", "."); git("commit", "-qm", "x")
+            with mock.patch.object(ps, "ROOT", Path(d)):
+                found = list(ps.scan_history([]))
+        self.assertEqual(1, len(found))
+        self.assertIn("src/main/A.kt", found[0][0])

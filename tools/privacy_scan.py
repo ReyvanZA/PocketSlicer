@@ -16,6 +16,7 @@ and tests use on purpose are listed in ALLOWED below. Findings never print the
 matched secret in full, so the CI log does not repeat it.
 """
 import argparse
+import io
 import os
 import re
 import subprocess
@@ -35,9 +36,9 @@ RULES = [
     ("credentials in a URL", re.compile(rb"\b[a-z][a-z0-9+.-]*://[^/\s:@\"']{1,40}:[^/\s:@\"']{3,}@[\w.-]+")),
     ("secret assignment", re.compile(
         rb"(?i)(?:password|passwd|secret|api[_-]?key|auth[_-]?token|access[_-]?token|private[_-]?key)\w*"
-        rb"[\"']?\s*[:=]\s*[\"'](?!\$)[A-Za-z0-9+/=_.!@#$%^&*-]{12,}[\"']")),
+        rb"[\"']?[ \t]*[:=][ \t]*[\"'](?![\$\{<(%@])[^\s\"',;]{12,}[\"']")),
     ("e-mail address", re.compile(rb"\b[A-Za-z0-9._%+-]{3,}@[A-Za-z0-9-]{3,}(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b")),
-    ("home-directory path", re.compile(rb"(?:/home/|/Users/|[A-Za-z]:\\Users\\)([A-Za-z0-9._-]{2,})")),
+    ("home-directory path", re.compile(rb"(?:(?<![A-Za-z0-9._-])/home/|(?<![A-Za-z0-9._-])/Users/|[A-Za-z]:\\Users\\)([A-Za-z0-9._-]{2,})")),
     ("private network address", re.compile(
         rb"(?<![\d.])(?:192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(?![\d.])")),
     ("local hostname", re.compile(rb"(?i)\b[a-z0-9-]+\.local\b")),
@@ -57,12 +58,19 @@ ALLOWED = {
 }
 # Whole files that are public on purpose.
 ALLOWED_PATHS = {"android/app/debug.keystore"}
+# This script's own tests are full of fake secrets, paths and addresses.
+SELF_TEST = "tests/tools/test_privacy_scan.py"
 # Old blobs that were reviewed by hand: a .pyc committed in the first commit (ad03952) whose only
 # private-looking content is the sandbox user name "claude" in its build path.
 ALLOWED_BLOBS = {"f1fafbcd48"}
-# Test sources use made-up printer addresses on purpose (they test the log redaction).
-TEST_SOURCE = re.compile(r"(?:^|/)src/(?:test|androidTest)/")
-TEST_OK_RULES = {"e-mail address", "private network address", "local hostname", "credentials in a URL"}
+# Config files hold values without quotes: storePassword=abc, API_KEY: abc.
+UNQUOTED_SECRET = re.compile(
+    rb"(?im)^[ \t]*(?:export[ \t]+)?[\w.-]*(?:password|passwd|secret|api[_-]?key|token)\w*[ \t]*[:=][ \t]*"
+    rb"(?![\$\{<(%@\"'#\r\n])[^\s,;]{8,}[ \t]*$")
+CONFIG_FILE = re.compile(r"(?i)(?:\.(?:properties|env|ya?ml|ini|cfg|conf|toml|sh)|(?:^|/)\.env[\w.]*)$")
+# Tests and test sources use made-up addresses and keys on purpose (they test the log redaction).
+TEST_SOURCE = re.compile(r"(?:^|/)(?:src/(?:test|androidTest)|tests)/")
+TEST_OK_RULES = {"secret assignment", "private key", "e-mail address", "private network address", "local hostname", "credentials in a URL"}
 KEYSTORE_NAMES = re.compile(r"(?i)\.(?:jks|p12|pfx|pem|keystore|key|ppk)$|(?:^|/)(?:\.env|id_rsa|id_ed25519|google-services\.json|local\.properties)$")
 
 
@@ -75,6 +83,49 @@ def extra_terms():
 def scan_bytes(name, data, terms=None):
     """Findings for one file: a list of (rule, shown) with the value cut short."""
     found = []
+    for i, rx in enumerate(terms or []):
+        if rx.search(name.encode()):
+            found.append(("PRIVACY_TERMS term in a file name", f"term #{i + 1}"))
+    if data[:4] == b"PK\x03\x04":
+        found += scan_archive(name, data, terms)
+    if b"\0" in data[:4096] or data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        # UTF-16 text (compiled Android resources) has a zero byte between letters.
+        wide = data.decode("utf-16le", "ignore").encode("utf-8", "ignore")
+        if wide:
+            found += scan_text(name, wide, terms)
+    found += scan_text(name, data, terms)
+    seen, out = set(), []
+    for f in found:
+        if f not in seen:
+            seen.add(f)
+            out.append(f)
+    return out
+
+
+def scan_archive(name, data, terms, depth=0):
+    """A zip inside a file (a 3MF, a jar): its members are compressed, so look inside."""
+    found = []
+    if depth > 3:
+        return found
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for info in z.infolist():
+                if info.is_dir() or info.file_size > 200_000_000:
+                    continue
+                inner = z.read(info)
+                member = f"{name}!{info.filename}"
+                found += scan_text(member, inner, terms)
+                if inner[:4] == b"PK\x03\x04":
+                    found += scan_archive(member, inner, terms, depth + 1)
+    except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError):
+        pass  # a damaged archive (the corpus has one on purpose) has nothing to read
+    return found
+
+
+def scan_text(name, data, terms=None):
+    found = []
+    if name == SELF_TEST:
+        return found
     if KEYSTORE_NAMES.search(name) and name not in ALLOWED_PATHS:
         found.append(("keystore or key file", name))
     for rule, rx in RULES:
@@ -86,26 +137,20 @@ def scan_bytes(name, data, terms=None):
             if ok and ok.search(value):
                 continue
             found.append((rule, redact(value, rule)))
+    if CONFIG_FILE.search(name.split("!")[-1]) and not TEST_SOURCE.search(name):
+        for m in UNQUOTED_SECRET.finditer(data):
+            found.append(("secret assignment", redact(m.group(0).strip(), "secret assignment")))
     for i, rx in enumerate(terms or []):
         if rx.search(data):
             found.append(("PRIVACY_TERMS term", f"term #{i + 1}"))
-    seen, out = set(), []
-    for f in found:
-        if f not in seen:
-            seen.add(f)
-            out.append(f)
-    return out
-
-
-SHOWN_IN_FULL = {"e-mail address", "home-directory path", "private network address", "local hostname"}
+    return found
 
 
 def redact(value, rule):
-    """Secrets are cut short so the CI log does not repeat them; addresses are shown to be fixed."""
+    """CI logs of a public repo are public: show only the first character and the length.
+    Re-run the scan on your own machine, or look at the file, to see the value."""
     text = value.decode("utf-8", "replace")
-    if rule in SHOWN_IN_FULL:
-        return text
-    return text[:3] + "…" + f"({len(text)} chars)" if len(text) > 6 else "…"
+    return f"{text[:1]}… ({len(text)} chars)"
 
 
 def scan_tree(terms):
@@ -133,9 +178,9 @@ def scan_history(terms):
     for line in objs.splitlines():
         sha, _, name = line.partition(" ")
         if name:
-            paths.setdefault(sha, name)
+            paths.setdefault(sha, []).append(name)
     batch = subprocess.Popen(["git", "cat-file", "--batch"], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-    for sha, name in paths.items():
+    for sha, names in paths.items():
         batch.stdin.write(sha.encode() + b"\n")
         batch.stdin.flush()
         header = batch.stdout.readline().split()
@@ -148,8 +193,9 @@ def scan_history(terms):
             continue
         if sha[:10] in ALLOWED_BLOBS:
             continue
-        for f in scan_bytes(name, data, terms):
-            yield (f"{name} @blob {sha[:10]}", *f)
+        for name in names:  # a blob can have had several names; path exemptions apply per name
+            for f in scan_bytes(name, data, terms):
+                yield (f"{name} @blob {sha[:10]}", *f)
     batch.stdin.close()
     batch.wait()
     # Commit messages and tag messages too.
