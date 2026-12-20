@@ -10,7 +10,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.reyvanza.pocketslicer.printer.PrinterAddress
+import io.github.reyvanza.pocketslicer.printer.PrinterConfig
+import io.github.reyvanza.pocketslicer.printer.PrinterStore
 import io.github.reyvanza.pocketslicer.ui.MainActivity
+import java.io.File
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,6 +24,18 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PinnedActionsTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    private val printerFile = File(TestModels.target.filesDir, "printer.json")
+    private var saved: ByteArray? = null
+
+    @Before fun savePrinter() {
+        saved = printerFile.takeIf { it.isFile }?.readBytes()
+        PrinterStore(printerFile).save(PrinterConfig(PrinterAddress.parse("127.0.0.1:7125")!!))
+    }
+
+    @After fun restorePrinter() {
+        saved?.let { printerFile.writeBytes(it) } ?: printerFile.delete()
+    }
 
     @Test
     fun pinnedButtonsFollowTheJobAndChipsOpenSheets() {

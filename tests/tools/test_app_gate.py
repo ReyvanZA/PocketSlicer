@@ -123,6 +123,16 @@ class MainTests(unittest.TestCase):
         self.assertIn(["adb", "-s", "R5CX", "shell",
                        f"am instrument -w -r -e class {gate.PACKAGE}.RepeatedSliceTest {gate.RUNNER}"], fake.calls)
 
+    def test_screen_is_kept_awake_and_setting_restored(self):
+        fake = FakeAdb()
+        self.main(fake)
+        self.assertIn(["adb", "shell", "svc power stayon true"], fake.calls)
+        self.assertIn(["adb", "shell", "input keyevent KEYCODE_WAKEUP"], fake.calls)
+        self.assertIn(["adb", "shell", "wm dismiss-keyguard"], fake.calls)
+        self.assertIn(["adb", "shell", "settings put global stay_on_while_plugged_in 0"], fake.calls)
+        self.assertLess(fake.calls.index(["adb", "shell", "svc power stayon true"]),
+                        fake.calls.index(["adb", "shell", f"am instrument -w -r {gate.RUNNER}"]))
+
     def test_failing_test_fails_the_gate(self):
         fake = FakeAdb(instrument="\n".join(status_block(CLS, "a", -2, "boom") + FINISHED))
         rc, out = self.main(fake)
