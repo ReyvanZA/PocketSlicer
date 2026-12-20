@@ -70,18 +70,20 @@ class PinnedSslSocketFactoryTest {
     }
 
     @Test fun theNextCheckedAddressIsTriedWhenOneFails() {
-        ServerSocket(0).use { server ->
-            val closed = ServerSocket(0).also { it.close() }
-            val factory = PinnedSslSocketFactory(Recording(), listOf(ip("127.0.0.1")), 2000)
-            try {
-                factory.createSocket(Socket(), "files.example", closed.localPort, true)
-                fail("expected an IOException")
-            } catch (e: IOException) {
-                assertTrue(true)
-            }
-            val result = PinnedSslSocketFactory(Recording(), listOf(ip("127.0.0.3"), ip("127.0.0.1")), 2000).createSocket(Socket(), "files.example", server.localPort, true)
-            assertTrue(result.isConnected)
+        ServerSocket(0, 50, ip("127.0.0.1")).use { server ->
+            val result = PinnedSslSocketFactory(Recording(), listOf(ip("::1"), ip("127.0.0.1")), 2000).createSocket(Socket(), "files.example", server.localPort, true)
+            assertEquals(ip("127.0.0.1"), result.inetAddress)
             result.close()
+        }
+    }
+
+    @Test fun allCheckedAddressesFailingIsAnIoError() {
+        val closed = ServerSocket(0, 50, ip("127.0.0.1")).also { it.close() }
+        try {
+            PinnedSslSocketFactory(Recording(), listOf(ip("127.0.0.1")), 2000).createSocket(Socket(), "files.example", closed.localPort, true)
+            fail("expected an IOException")
+        } catch (e: IOException) {
+            assertTrue(true)
         }
     }
 }

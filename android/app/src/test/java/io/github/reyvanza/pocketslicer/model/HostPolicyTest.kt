@@ -68,6 +68,20 @@ class HostPolicyTest {
         }
     }
 
+    @Test fun plainHttpAndEmptyAnswersAreIoErrors() {
+        for ((fetch, url) in listOf(
+            UrlConnectionFetch(resolve = { listOf(ip("8.8.8.8")) }) to "http://rebind.example/a.stl",
+            UrlConnectionFetch(resolve = { emptyList() }) to "https://rebind.example/a.stl",
+        )) {
+            try {
+                fetch.get(url)
+                fail("expected an IOException for $url")
+            } catch (e: IOException) {
+                assertTrue(e.message.orEmpty(), true)
+            }
+        }
+    }
+
     @Test fun aMalformedOrTrickyLinkIsAnIoErrorNotACrash() {
         val fetch = UrlConnectionFetch(resolve = { listOf(ip("8.8.8.8")) })
         for (url in listOf("https://user@192.168.0.1/a.stl", "https:///a.stl", "nonsense")) {

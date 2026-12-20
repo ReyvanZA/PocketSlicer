@@ -5,6 +5,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.Proxy
 import java.net.URI
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
@@ -33,13 +34,13 @@ class UrlConnectionFetch(
         } catch (e: java.net.MalformedURLException) {
             throw IOException("This link is not a valid address", e)
         }
+        if (!target.protocol.equals("https", ignoreCase = true)) throw IOException("Only https links can be downloaded")
         if (target.userInfo != null || target.host.isNullOrEmpty()) throw IOException("This link is not a valid address")
         val addresses = resolve(target.host)
+        if (addresses.isEmpty()) throw IOException("Could not find ${target.host}")
         HostPolicy.refusal(target.host) { addresses }?.let { throw IOException(it) }
-        val conn = target.openConnection() as HttpURLConnection
-        if (conn is HttpsURLConnection) {
-            conn.sslSocketFactory = PinnedSslSocketFactory(HttpsURLConnection.getDefaultSSLSocketFactory(), addresses, timeoutMs)
-        }
+        val conn = target.openConnection(Proxy.NO_PROXY) as HttpsURLConnection
+        conn.sslSocketFactory = PinnedSslSocketFactory(HttpsURLConnection.getDefaultSSLSocketFactory(), addresses, timeoutMs)
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
         conn.instanceFollowRedirects = false
