@@ -20,18 +20,14 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Scriptable engine for SliceJobRunner tests. */
 class FakeEngine : SlicingEngine {
     var profile = ProfileOutcome(true, "")
     var load = LoadOutcome(true, "")
     var validation = emptyList<EngineMessage>()
-    /** Progress steps the slice walks through, one per [stepMs]. */
     var steps = listOf(10, 50, 99)
     var stepMs = 30L
-    /** When set, slice() waits for cancel() (ignoring a cancel before it started, like the real engine). */
     var waitForCancel = false
     var sliceThrows: RuntimeException? = null
-    /** Runs at the start of slice(), before the engine's cancel flag is cleared. */
     var beforeSlice: () -> Unit = {}
 
     val profilesLoaded = mutableListOf<String>()
@@ -52,13 +48,10 @@ class FakeEngine : SlicingEngine {
     }
     override fun loadModel(path: String) = load
 
-    /** What modelInfo() reports; placeModel() calls are recorded. */
     var info = ModelInfo(listOf(PlateInfo(0, "", 1)), 0, listOf(ObjectSummary("cube", 20.0, 20.0, 20.0)))
     val placements = mutableListOf<Placement>()
-    /** Plate and centring of each placeModel() call. */
     val placeCalls get() = placements.map { it.plate to it.centerOnBed }
     override fun modelInfo() = info
-    /** The order of setOptions() and placeModel() calls: "options", "place". */
     val order = mutableListOf<String>()
     override fun placeModel(placement: Placement): PlaceOutcome {
         order += "place"
@@ -69,7 +62,6 @@ class FakeEngine : SlicingEngine {
     }
     override fun validate() = validation
 
-    /** What writePreview() answers; when ok it writes a stand-in file. Paths are recorded. */
     var preview = PreviewOutcome(true, "")
     val previews = mutableListOf<String>()
     override fun writePreview(path: String): PreviewOutcome {
@@ -79,11 +71,8 @@ class FakeEngine : SlicingEngine {
         return preview
     }
 
-    /** What getProfileOptions() reports. */
     var profileValues = mapOf("layer_height" to "0.2", "wall_loops" to "3")
-    /** When set, setOptions() refuses this key, keeping no change. */
     var refuseKey: String? = null
-    /** Every setOptions() call, in order. */
     val optionCalls = mutableListOf<Map<String, String>>()
     var options = emptyMap<String, String>()
 
@@ -107,7 +96,7 @@ class FakeEngine : SlicingEngine {
     override fun slice(gcodePath: String): SliceOutcome {
         beforeSlice()
         progress = Progress(-1, "")
-        cancelLatch = CountDownLatch(1) // the real engine clears its cancel flag here
+        cancelLatch = CountDownLatch(1)
         sliceStarted.countDown()
         sliceThrows?.let { throw it }
         if (waitForCancel) {

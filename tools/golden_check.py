@@ -18,18 +18,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "test-corpus"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import gcode_close  # noqa: E402
-import gcode_diff  # noqa: E402
+import gcode_close
+import gcode_diff
 
 MODES = ("exact", "close")
 
-
 def read_manifest(path):
-    """Return (name, model, profile or None, golden, mode) tuples from a manifest file.
-
-    The optional fifth column is the comparison mode: "exact" (the default,
-    gcode_diff) or "close" (gcode_close, for complex models).
-    """
     entries = []
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip() or line.startswith("#"):
@@ -48,7 +42,6 @@ def read_manifest(path):
         raise ValueError(f"{path}: duplicate names: {', '.join(duplicates)}")
     return entries
 
-
 def slice_command(pslice, corpus, model, profile, out):
     cmd = [str(pslice), "--quiet"]
     if profile:
@@ -56,9 +49,7 @@ def slice_command(pslice, corpus, model, profile, out):
     cmd += [str(corpus / model), "-o", str(out)]
     return cmd
 
-
 def check(pslice, corpus, entries, out_dir, max_diffs=10, run=subprocess.run, last_digit=0):
-    """Slice and compare each entry. Returns a list of (name, ok, detail)."""
     results = []
     for name, model, profile, golden, mode in entries:
         out = out_dir / f"{name}.gcode"
@@ -85,7 +76,6 @@ def check(pslice, corpus, entries, out_dir, max_diffs=10, run=subprocess.run, la
             results.append((name, False, f"{total} differing line(s) in {blocks} block(s)\n"
                             + "".join(report)))
     return results
-
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -122,7 +112,6 @@ def main(argv=None):
     failed = sum(1 for _, ok, _ in results if not ok)
     print(f"{len(results) - failed}/{len(results)} golden files match")
     return 1 if failed else 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -44,7 +44,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from android_gate import Adb, AdbError  # noqa: E402
+from android_gate import Adb, AdbError
 
 PACKAGE = "io.github.reyvanza.pocketslicer"
 TEST_PACKAGE = PACKAGE + ".test"
@@ -54,14 +54,7 @@ LOG_TAG = "RepeatedSliceTest"
 STATUS_CODE = re.compile(r"^INSTRUMENTATION_STATUS_CODE: (-?\d+)$")
 STATUS_KEY = re.compile(r"^INSTRUMENTATION_STATUS: (\w+)=(.*)$")
 
-
 def parse_instrumentation(output):
-    """Parse `am instrument -r` output.
-
-    Returns (results, ok, summary): results is a list of (test, status, detail)
-    with status "pass", "fail" or "error"; ok is True only when the run
-    finished, every test passed and at least one ran.
-    """
     results = []
     current = {}
     lines = output.splitlines()
@@ -71,7 +64,7 @@ def parse_instrumentation(output):
         key = STATUS_KEY.match(line)
         if key:
             name, value = key.groups()
-            # A stack trace continues over the following lines, up to the next key.
+
             if name == "stack":
                 trace = [value]
                 while i + 1 < len(lines) and not lines[i + 1].startswith("INSTRUMENTATION_"):
@@ -88,7 +81,7 @@ def parse_instrumentation(output):
             elif status == -2:
                 results.append((test, "fail", current.get("stack", "")))
             elif status in (-1, -3, -4):
-                # -1 error, -3 ignored, -4 assumption failure: only an error counts as a failure.
+
                 if status == -1:
                     results.append((test, "error", current.get("stack", "")))
             current = {}
@@ -104,11 +97,8 @@ def parse_instrumentation(output):
         summary += "; the run did not finish"
     return results, ok, summary
 
-
 def memory_lines(logcat):
-    """The cycle test's memory readings from `logcat -s RepeatedSliceTest`."""
     return [line.split(f"{LOG_TAG}:", 1)[1].strip() for line in logcat.splitlines() if f"{LOG_TAG}:" in line]
-
 
 def main(argv=None, adb_factory=Adb):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -125,7 +115,7 @@ def main(argv=None, adb_factory=Adb):
             return 2
 
     adb = adb_factory(args.adb, args.serial)
-    had_app = True  # never uninstall the app unless we know this run installed it
+    had_app = True
     try:
         listed = adb.shell(f"pm list packages {PACKAGE}").stdout.splitlines()
         had_app = f"package:{PACKAGE}" in (line.strip() for line in listed)
@@ -158,7 +148,6 @@ def main(argv=None, adb_factory=Adb):
     if not results:
         print(proc.stdout.strip())
     return 0 if ok else 1
-
 
 if __name__ == "__main__":
     sys.exit(main())

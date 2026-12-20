@@ -7,7 +7,6 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 
-/** One answer from a server, as [ModelDownloader] needs it. */
 class HttpReply(
     val status: Int,
     val location: String?,
@@ -18,22 +17,15 @@ class HttpReply(
     val close: () -> Unit = {},
 )
 
-/** Makes one GET request without following redirects. Replaced in tests. */
 fun interface HttpFetch {
     fun get(url: String): HttpReply
 }
 
-/**
- * The real thing: no cookies, no credentials, redirects left to the caller. The
- * host of every request, so every redirect too, must resolve to public addresses only.
- * [hostCheck] returns the reason a host is refused, or null.
- */
 class UrlConnectionFetch(
     private val timeoutMs: Int = 20_000,
     private val hostCheck: (String) -> String? = { HostPolicy.refusal(it) },
 ) : HttpFetch {
     override fun get(url: String): HttpReply {
-        // The host is read by the same parser that opens the connection.
         val target = try {
             URL(url)
         } catch (e: java.net.MalformedURLException) {
@@ -61,23 +53,15 @@ class UrlConnectionFetch(
     }
 }
 
-/**
- * Downloads a model file from an https link. Redirects are followed by hand,
- * only to https, so a server cannot send the app to plain http or another
- * scheme. The size is capped while reading, and web pages are refused. The
- * download goes to a ".part" file that only replaces [target] once complete.
- */
 class ModelDownloader(
     private val fetch: HttpFetch = UrlConnectionFetch(),
     private val maxBytes: Long = ModelFiles.MAX_MODEL_BYTES,
     private val maxRedirects: Int = 5,
-    /** The whole download, redirects included, must finish within this. */
     private val deadlineMs: Long = 10 * 60 * 1000L,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     class Result(val displayName: String?, val sizeBytes: Long)
 
-    /** Checks cancellation between reads; throws to stop. */
     fun download(url: String, nameHint: String?, target: File, canceled: () -> Boolean = { false }): Result {
         if (!url.startsWith("https://", ignoreCase = true)) throw IOException("Only https links can be downloaded")
         val stopAt = clock() + deadlineMs
@@ -114,7 +98,6 @@ class ModelDownloader(
             throw IOException("This link is a web page, not a model file. Open the file's own download link.")
         }
         if (reply.contentLength > maxBytes) throw IOException("The file is larger than ${maxBytes / (1024 * 1024)} MB")
-        // Only a name that says STL or 3MF is used: a name like "get.php" would make a valid 3MF look wrong.
         val name = listOf(fileNameFrom(reply.contentDisposition), nameHint).firstOrNull { isModelName(it) }
         val size = ModelFiles.copyAtomically(CancelableStream(reply.body, canceled), target, maxBytes)
         return Result(name, size)
@@ -147,7 +130,6 @@ class ModelDownloader(
         fun isModelName(name: String?): Boolean =
             name != null && name.substringAfterLast('.', "").lowercase().let { it == "stl" || it == "3mf" }
 
-        /** The file name in a Content-Disposition header, or null. Handles filename*=UTF-8''… and filename="…". */
         fun fileNameFrom(header: String?): String? {
             if (header == null) return null
             Regex("""filename\*\s*=\s*[^']*'[^']*'([^;]+)""", RegexOption.IGNORE_CASE).find(header)?.let {

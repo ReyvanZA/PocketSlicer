@@ -34,11 +34,6 @@ import java.net.ServerSocket
 import java.util.Collections
 import kotlin.concurrent.thread
 
-/**
- * The Print screen against a fake Moonraker and camera on the phone itself (no real
- * printer): the camera shows when it is switched on and not otherwise, and a started
- * print can be paused, resumed and, after a confirmation, cancelled.
- */
 @RunWith(AndroidJUnit4::class)
 class PrintScreenTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -50,7 +45,6 @@ class PrintScreenTest {
     private val server = ServerSocket(0)
     private val printerFile = File(TestModels.target.filesDir, "printer.json")
     private var saved: ByteArray? = null
-    /** Each request line the fake printer got. */
     private val seen = Collections.synchronizedList(mutableListOf<String>())
     @Volatile private var jobState = "printing"
     private val jpeg: ByteArray = ByteArrayOutputStream().also {
@@ -166,7 +160,6 @@ class PrintScreenTest {
             compose.onNodeWithTag("resumePrint").performScrollTo().performClick()
             waitFor("pausePrint", 15_000)
 
-            // Cancel asks first; keeping the print changes nothing.
             compose.onNodeWithTag("cancelPrint").performScrollTo().performClick()
             waitFor("confirmCancelPrint", 5_000)
             compose.onNode(hasText("Keep printing")).performClick()

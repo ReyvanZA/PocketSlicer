@@ -15,21 +15,12 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/**
- * The picture of the sliced part that Mainsail, Fluidd and similar print
- * screens show (Klipper style: a PNG as base64 comments in the G-code's header).
- * Drawn from the G-code's own extrusions, in the preview's colours, seen from
- * the front right and above, on a transparent background. No Android types:
- * unit-tested on the JVM.
- */
 object GcodeThumbnail {
-    /** The sizes written: a small one for printer screens and a large one for Mainsail. */
     val SIZES = listOf(48, 300)
 
     private const val AZIMUTH_DEG = 45.0
     private const val ELEVATION_DEG = 35.0
 
-    /** A square picture of [preview]'s extrusions as ARGB pixels, row by row; fully transparent when there are none. */
     fun render(preview: GcodePreview, size: Int): IntArray {
         require(size in 8..2048) { "Thumbnail size out of range: $size" }
         val pixels = IntArray(size * size)
@@ -39,7 +30,6 @@ object GcodeThumbnail {
         val el = Math.toRadians(ELEVATION_DEG)
         val ca = cos(az); val sa = sin(az)
         val ce = cos(el); val se = sin(el)
-        // Screen position: u to the right, v up.
         fun u(x: Float, y: Float) = x * ca + y * sa
         fun v(x: Float, y: Float, z: Float) = z * ce + (-x * sa + y * ca) * se
 
@@ -56,7 +46,6 @@ object GcodeThumbnail {
         val scale = (size - 2 * margin) / span
         val offU = (size - (maxU - minU) * scale) / 2
         val offV = (size - (maxV - minV) * scale) / 2
-        // The stroke grows with the picture: about 1 mm of extrusion is a pixel or two at 300.
         val radius = if (size >= 200) 1 else 0
         val zMin = b[2]
         val zSpan = max(b[5] - b[2], 1e-3f)
@@ -66,8 +55,7 @@ object GcodeThumbnail {
             val o = i * 2 * GcodePreview.VERTEX_BYTES
             val x0 = buf.getFloat(o); val y0 = buf.getFloat(o + 4); val z0 = buf.getFloat(o + 8)
             val x1 = buf.getFloat(o + 16); val y1 = buf.getFloat(o + 20); val z1 = buf.getFloat(o + 24)
-            val rgb = buf.getInt(o + 12) // bytes R, G, B, A
-            // Higher layers a little lighter, so the part reads as a solid.
+            val rgb = buf.getInt(o + 12)
             val shade = 0.62 + 0.38 * ((z0 + z1) / 2 - zMin) / zSpan
             val color = shaded(rgb, buf.order(), shade)
             line(
@@ -80,7 +68,6 @@ object GcodeThumbnail {
         return pixels
     }
 
-    /** The vertex's colour word (bytes R, G, B, A in memory) as opaque ARGB, darkened by [shade]. */
     private fun shaded(word: Int, order: ByteOrder, shade: Double): Int {
         val r: Int; val g: Int; val bl: Int
         if (order == ByteOrder.LITTLE_ENDIAN) {
@@ -109,12 +96,11 @@ object GcodeThumbnail {
         }
     }
 
-    /** [pixels] (ARGB, [size] x [size]) as an RGBA PNG file's bytes. */
     fun png(pixels: IntArray, size: Int): ByteArray {
         require(pixels.size == size * size) { "Pixel count does not match the size" }
         val raw = ByteArrayOutputStream(size * (size * 4 + 1))
         for (y in 0 until size) {
-            raw.write(0) // filter: none
+            raw.write(0)
             for (x in 0 until size) {
                 val a = pixels[y * size + x]
                 raw.write(a shr 16); raw.write(a shr 8); raw.write(a); raw.write(a ushr 24)
@@ -140,11 +126,6 @@ object GcodeThumbnail {
         out.write(ByteBuffer.allocate(4).putInt(crc.value.toInt()).array())
     }
 
-    /**
-     * The header comments for the pictures, as Klipper's `thumbnail begin` /
-     * `thumbnail end` blocks (base64 in lines of 78 characters, the same layout
-     * OrcaSlicer writes), ending with a newline.
-     */
     fun block(pngs: List<Pair<Int, ByteArray>>): String {
         val sb = StringBuilder("; THUMBNAIL_BLOCK_START\n")
         for ((size, png) in pngs) {
@@ -159,17 +140,8 @@ object GcodeThumbnail {
 
     private const val LINE = 78
 
-    /** How much of the file's start is searched for the header's end. */
     private const val HEAD = 64 * 1024
 
-    /**
-     * Writes the thumbnails into [gcode]'s header, after OrcaSlicer's
-     * `HEADER_BLOCK_END` line (at the very start when there is none). The file
-     * is replaced only when everything was written; otherwise it is left as it
-     * was. Returns false, and leaves the file alone, when it already has a thumbnail or has nothing to draw. Throws [IOException]
-     * when the file cannot be read or written, [GcodePreview.TooLargeException]
-     * when it has too many moves to draw.
-     */
     fun embed(gcode: File, sizes: List<Int> = SIZES): Boolean {
         val head = ByteArray(HEAD)
         val headLength = gcode.inputStream().use { input ->
@@ -185,14 +157,13 @@ object GcodeThumbnail {
         if (Regex("; ?thumbnail(_\\w+)? begin|; THUMBNAIL_").containsMatchIn(headText)) return false
 
         val preview = GcodePreview.read(gcode)
-        if (preview.segmentCount == 0) return false // nothing to draw
+        if (preview.segmentCount == 0) return false
         val text = block(sizes.map { it to png(render(preview, it), it) })
 
         var insertAt = 0
         val marker = headText.indexOf("; HEADER_BLOCK_END")
         if (marker >= 0) {
             val eol = headText.indexOf('\n', marker)
-            // A header that ends the head's window without a newline is not trusted: insert at the start.
             if (eol >= 0) insertAt = eol + 1
         }
         val temp = File(gcode.path + ".thumb")
@@ -203,7 +174,6 @@ object GcodeThumbnail {
                 out.write(head, insertAt, headLength - insertAt)
                 if (headLength == HEAD) {
                     gcode.inputStream().use { input ->
-                        // skip() may skip less than asked.
                         var left = HEAD.toLong()
                         while (left > 0) {
                             val n = input.skip(left)

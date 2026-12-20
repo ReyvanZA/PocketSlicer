@@ -27,10 +27,6 @@ import androidx.compose.ui.unit.dp
 import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.profile.ProfileLibrary
 
-/**
- * The ready-made printers and materials. Choosing one (or both) and tapping Add makes a new
- * saved profile from the active one with those put on top; "Keep" leaves that part as it is.
- */
 @Composable
 fun LibraryDialog(activeName: String, onAdd: (printerId: String?, materialId: String?) -> Unit, onDismiss: () -> Unit) {
     var printer by rememberSaveable { mutableStateOf<String?>(null) }

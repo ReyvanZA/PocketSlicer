@@ -30,7 +30,6 @@ class ProfileLibraryTest {
         assertEquals("Creality CR-10", out["printer_settings_id"])
         assertEquals("220", out["nozzle_temperature"])
         assertEquals("G28\\nM140 S[bed_temperature_initial_layer_single]", out["machine_start_gcode"])
-        // A key the file lacked is added once.
         assertEquals("0x0", out["bed_exclude_area"])
     }
 
@@ -67,7 +66,6 @@ class ProfileLibraryTest {
         assertFalse(out.endsWith("\n\n"))
         val keys = out.trimEnd('\n').split('\n').filterNot { it.startsWith("#") }.map { it.substringBefore(" = ") }
         assertEquals(keys.size, keys.toSet().size)
-        // Patching again changes nothing.
         assertEquals(out, ProfileIni.patch(out, all))
     }
 

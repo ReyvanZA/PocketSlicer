@@ -55,7 +55,6 @@ class ModelEditTest {
         assertEquals(listOf<ModelEdit>(ModelEdit.Move(0, 0, 10.0, 2.0)), edits)
         edits = edits.withEdit(ModelEdit.Rotate(0, 0, 15.0)).withEdit(ModelEdit.Rotate(0, 0, 15.0))
         assertEquals(listOf(ModelEdit.Move(0, 0, 10.0, 2.0), ModelEdit.Rotate(0, 0, 30.0)), edits)
-        // Another copy, or another kind in between, is a new edit.
         assertEquals(3, edits.withEdit(ModelEdit.Rotate(0, 1, 15.0)).size)
         assertEquals(3, edits.withEdit(lay).size)
     }

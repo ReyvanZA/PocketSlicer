@@ -12,18 +12,10 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Where the camera's pictures come from; faked in unit tests. */
 fun interface WebcamSource {
-    /** JPEG pictures of [url], until the collector stops. A failure ends the flow with a [PrinterException]. */
     fun frames(url: String, config: PrinterConfig): Flow<ByteArray>
 }
 
-/**
- * Reads a printer camera over http(s): a multipart/x-mixed-replace (MJPEG) stream
- * is read frame by frame; a single picture (a snapshot address) is fetched again
- * every [snapshotEveryMs]. No redirects. The printer's API key goes only to the
- * printer's own host.
- */
 class WebcamClient(
     private val connectTimeoutMs: Int = 5_000,
     private val readTimeoutMs: Int = 10_000,

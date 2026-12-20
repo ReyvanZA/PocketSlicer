@@ -33,7 +33,6 @@ import io.github.reyvanza.pocketslicer.BuildConfig
 import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.crash.CrashReports
 
-/** Version, credit, licence and source (AGPL-3.0), third-party notices and the opt-in crash reports. */
 @Composable
 fun AboutScreen(
     reports: CrashReports,
@@ -43,7 +42,7 @@ fun AboutScreen(
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
-    var shown by remember { mutableStateOf<String?>(null) } // legal file being read
+    var shown by remember { mutableStateOf<String?>(null) }
     var keep by remember { mutableStateOf(reports.enabled) }
     var count by remember { mutableIntStateOf(reports.list().size) }
 
@@ -55,7 +54,6 @@ fun AboutScreen(
                 TextButton(onClick = { shown = null }) { Text("‹ " + stringResource(R.string.back)) }
                 val source = remember(legal) { readLegal(legal) }
                 if (!legal.endsWith(".md")) {
-                    // The licence is plain text: shown as it is.
                     Text(
                         source,
                         fontFamily = FontFamily.Monospace,
