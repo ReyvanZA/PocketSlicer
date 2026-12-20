@@ -22,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 interface SliceClient {
     suspend fun slice(job: SliceJob, onProgress: (Progress) -> Unit): JobResult
@@ -159,7 +160,11 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             } catch (e: RemoteException) {
                 onEngineDied()
             }
-            return answer.await()
+            return try {
+                reply(answer, IMPORT_TIMEOUT_MS)
+            } catch (e: EngineTimeoutException) {
+                ProfileOutcome(false, e.message ?: "The engine did not answer")
+            }
         } finally {
             profileRequests.remove(request.id)
             sentAt.remove(request.id)
@@ -192,7 +197,11 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             } catch (e: RemoteException) {
                 onEngineDied()
             }
-            return answer.await()
+            return try {
+                reply(answer, INSPECT_TIMEOUT_MS)
+            } catch (e: EngineTimeoutException) {
+                ModelInspection(false, e.message ?: "The engine did not answer")
+            }
         } finally {
             inspectRequests.remove(request.id)
             sentAt.remove(request.id)
@@ -212,7 +221,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                     data = Bundle().apply { putLong(SliceProtocol.KEY_REQUEST_ID, id) }
                 },
             )
-            return request.await().also { defsCache = it }
+            return reply(request, QUERY_TIMEOUT_MS).also { defsCache = it }
         } catch (e: RemoteException) {
             throw IllegalStateException("The engine process stopped", e)
         } finally {
@@ -224,7 +233,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         val m = ensureConnected()
         val request = CompletableDeferred<Int>().also { pidRequest = it }
         m.send(Message.obtain(null, SliceProtocol.MSG_GET_PID).apply { replyTo = incoming })
-        return request.await()
+        return reply(request, QUERY_TIMEOUT_MS)
     }
 
     override suspend fun profileValues(keys: List<String>, profilePath: String): Map<String, String> {
@@ -243,7 +252,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                     }
                 },
             )
-            return request.await()
+            return reply(request, QUERY_TIMEOUT_MS)
         } catch (e: RemoteException) {
             throw IllegalStateException("The engine process stopped", e)
         } finally {
@@ -273,6 +282,9 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         ensureConnected()
     }
 
+    private suspend fun <T> reply(answer: CompletableDeferred<T>, timeoutMs: Long): T =
+        awaitReply(answer, timeoutMs) { if (pending == null) onEngineDied() }
+
     private suspend fun ensureConnected(): Messenger {
         check(!closed) { "The engine client is closed" }
         service?.let { return it }
@@ -285,7 +297,12 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 throw IllegalStateException("Could not start the slicing engine")
             }
         }
-        return waiting.await()
+        return try {
+            reply(waiting, CONNECT_TIMEOUT_MS)
+        } catch (e: EngineTimeoutException) {
+            if (connected === waiting) connected = null
+            throw e
+        }
     }
 
     private fun unbind() {
@@ -403,7 +420,21 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     private companion object {
         const val TAG = "EngineClient"
         const val EXIT_REASON_DELAY_MS = 300L
+        const val CONNECT_TIMEOUT_MS = 30_000L
+        const val QUERY_TIMEOUT_MS = 60_000L
+        const val IMPORT_TIMEOUT_MS = 120_000L
+        const val INSPECT_TIMEOUT_MS = 300_000L
     }
 }
 
 class EngineDiedException : IllegalStateException("The engine process stopped")
+
+class EngineTimeoutException : IllegalStateException("The slicing engine did not answer in time")
+
+internal suspend fun <T> awaitReply(answer: CompletableDeferred<T>, timeoutMs: Long, onTimeout: () -> Unit): T {
+    val value = withTimeoutOrNull(timeoutMs) { answer.await() }
+    if (value != null) return value
+    if (answer.isCompleted) return answer.await()
+    onTimeout()
+    throw EngineTimeoutException()
+}
