@@ -154,6 +154,23 @@ class SliceControllerTest {
     }
 
     @Test
+    fun aBrokenOutputFolderNeverLeavesTheSliceStuck() = runTest {
+        File(tmp.root, "gcode").writeText("not a folder")
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        c.slice()
+        advanceUntilIdle()
+        val phase = c.state.value.phase
+        assertTrue(phase is Phase.Failed || phase is Phase.Slicing)
+        if (phase is Phase.Slicing) {
+            client.reply.complete(JobResult(client.jobs.last().id, JobResult.Status.FAILED, "no folder"))
+            advanceUntilIdle()
+            assertTrue(c.state.value.phase is Phase.Failed)
+        }
+    }
+
+    @Test
     fun noImportOrSliceWhileTheGcodeIsBeingSent() = runTest {
         val c = controller()
         c.import { model() }
