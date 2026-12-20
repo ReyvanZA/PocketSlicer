@@ -29,11 +29,15 @@ class ReleaseSigningPolicyTests(unittest.TestCase):
         self.assertRegex(GRADLE, r'it\.name == "packageRelease"')
         self.assertRegex(GRADLE, r"check\(hasReleaseKey\)")
 
-    def test_ci_assembles_release_only_with_the_key(self):
-        runs = re.findall(r"\./gradlew[^\n]*", CI)
-        for line in runs:
-            self.assertNotIn(":app:assembleRelease", line)
-        self.assertRegex(CI, r'if \[ -n "\$RELEASE_KEYSTORE_BASE64" \]; then tasks="\$tasks :app:assembleRelease"')
+    def test_ci_assembles_release_only_in_the_tag_step_that_has_the_key(self):
+        steps = re.split(r"\n      - name: ", CI)
+        holders = [step for step in steps if "secrets.RELEASE_" in step]
+        self.assertEqual(1, len(holders))
+        self.assertIn("if: startsWith(github.ref, 'refs/tags/v')", holders[0])
+        self.assertIn(":app:assembleRelease", holders[0])
+        for step in steps:
+            if step is not holders[0]:
+                self.assertNotIn(":app:assembleRelease", step)
 
 
 if __name__ == "__main__":
