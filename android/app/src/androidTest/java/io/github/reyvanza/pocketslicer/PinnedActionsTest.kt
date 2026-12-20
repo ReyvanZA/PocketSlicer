@@ -40,6 +40,7 @@ class PinnedActionsTest {
             compose.onNodeWithTag("slice").assertIsEnabled().performClick()
             compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("pinnedSend")).fetchSemanticsNodes().isNotEmpty() }
             // Progress/result must be on screen on the Slice tab without scrolling.
+            compose.waitForIdle()
             compose.onNodeWithTag("result").assertIsDisplayed()
             compose.onNodeWithTag("pinnedSend").performClick()
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("sendToPrinter")).fetchSemanticsNodes().isNotEmpty() }

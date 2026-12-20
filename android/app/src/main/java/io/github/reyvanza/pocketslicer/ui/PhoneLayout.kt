@@ -34,7 +34,10 @@ object PhoneLayout {
     }
 
     /** Slice progress/result sits at the top of the Slice tab; scroll there when it appears. */
-    fun showsStatus(phase: Phase): Boolean = phase is Phase.Slicing || phase is Phase.Sliced
+    fun statusKey(phase: Phase): String? = when (phase) {
+        Phase.NoModel, Phase.Ready -> null
+        else -> phase::class.simpleName
+    }
 
     fun chipsEnabled(phase: Phase, uploading: Boolean, profilesBusy: Boolean): Boolean =
         !(phase is Phase.Importing || phase is Phase.Slicing) && !uploading && !profilesBusy

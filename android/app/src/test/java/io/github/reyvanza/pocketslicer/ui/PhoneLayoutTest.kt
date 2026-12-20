@@ -90,10 +90,12 @@ class PhoneLayoutTest {
     }
 
     @Test
-    fun sliceStatusIsShownForSlicingAndSlicedOnly() {
-        assertTrue(PhoneLayout.showsStatus(Phase.Slicing(5, "x")))
-        assertTrue(PhoneLayout.showsStatus(sliced))
-        assertFalse(PhoneLayout.showsStatus(Phase.Ready))
-        assertFalse(PhoneLayout.showsStatus(Phase.NoModel))
+    fun statusKeyChangesWhenASliceStartsFinishesOrFails() {
+        assertNull(PhoneLayout.statusKey(Phase.Ready))
+        assertNull(PhoneLayout.statusKey(Phase.NoModel))
+        assertEquals(PhoneLayout.statusKey(Phase.Slicing(5, "a")), PhoneLayout.statusKey(Phase.Slicing(80, "b")))
+        assertTrue(PhoneLayout.statusKey(sliced) != PhoneLayout.statusKey(Phase.Slicing(0, "")))
+        assertTrue(PhoneLayout.statusKey(Phase.Failed("x")) != null)
+        assertTrue(PhoneLayout.statusKey(Phase.Importing) != null)
     }
 }

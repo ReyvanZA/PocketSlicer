@@ -93,8 +93,10 @@ fun SliceScreen(
     LaunchedEffect(slicedGcode) { toolpathCache.keepOnly(slicedGcode) }
     val focusManager = LocalFocusManager.current
     val sliceScroll = rememberScrollState()
-    val showStatus = PhoneLayout.showsStatus(state.phase)
-    LaunchedEffect(showStatus) { if (showStatus) sliceScroll.animateScrollTo(0) }
+    val statusKey = PhoneLayout.statusKey(state.phase)
+    LaunchedEffect(statusKey, destination == Destination.SLICE) {
+        if (statusKey != null && destination == Destination.SLICE) sliceScroll.animateScrollTo(0)
+    }
     var linkDialog by rememberSaveable { mutableStateOf(false) }
     var linkText by rememberSaveable { mutableStateOf("") }
     val shared by sharedLink.collectAsStateWithLifecycle()
