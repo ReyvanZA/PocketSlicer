@@ -15,7 +15,6 @@ class ProfileFilesTest {
         assertEquals(ProfileFiles.Kind.PROJECT_3MF, ProfileFiles.detect("BRACKET.3MF", zip))
         assertEquals(ProfileFiles.Kind.PROJECT_3MF, ProfileFiles.detect(null, zip))
         assertEquals(ProfileFiles.Kind.GCODE, ProfileFiles.detect("bracket.gcode", orcaGcode))
-        // Content wins over a missing or odd name.
         assertEquals(ProfileFiles.Kind.GCODE, ProfileFiles.detect("download", orcaGcode))
         assertEquals(ProfileFiles.Kind.GCODE, ProfileFiles.detect("print.gco", "G28\n".toByteArray()))
     }
@@ -31,7 +30,6 @@ class ProfileFilesTest {
     @Test
     fun headerReadsAcrossShortReads() {
         val data = ByteArray(10_000) { it.toByte() }
-        // A stream that hands out 7 bytes at a time, as pipes and providers may.
         val slow = object : java.io.InputStream() {
             var pos = 0
             override fun read() = if (pos < data.size) data[pos++].toInt() and 0xFF else -1

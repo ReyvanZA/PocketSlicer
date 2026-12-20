@@ -17,8 +17,8 @@ class LargeModelTest {
     @Test
     fun theThresholdFollowsThePhonesMemory() {
         val gb8 = 8L shl 30
-        assertEquals(gb8 / 4096, LargeModel.threshold(gb8)) // about 2.1 million on an S24
-        assertEquals(LargeModel.MIN_TRIANGLES, LargeModel.threshold(0)) // unknown memory
+        assertEquals(gb8 / 4096, LargeModel.threshold(gb8))
+        assertEquals(LargeModel.MIN_TRIANGLES, LargeModel.threshold(0))
         assertEquals(LargeModel.MIN_TRIANGLES, LargeModel.threshold(512L shl 20))
     }
 

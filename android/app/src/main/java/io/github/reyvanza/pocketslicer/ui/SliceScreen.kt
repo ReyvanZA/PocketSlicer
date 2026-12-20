@@ -1,6 +1,8 @@
 package io.github.reyvanza.pocketslicer.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -11,55 +13,52 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import io.github.reyvanza.pocketslicer.printer.WebcamClient
-import io.github.reyvanza.pocketslicer.printer.WebcamSource
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.printer.WebcamClient
+import io.github.reyvanza.pocketslicer.printer.WebcamSource
 import java.io.File
 
-/** The app's three destinations (Prepare, Slice, Print) under one top bar with the overflow menu and a bottom bar. */
 @Composable
 fun SliceScreen(
     controller: SliceController,
@@ -86,7 +85,6 @@ fun SliceScreen(
     val printerState by printer.state.collectAsStateWithLifecycle()
     val profileState by profiles.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    // The sliced G-code's toolpaths, kept while the tabs switch; dropped with the G-code.
     val toolpathCache = remember { ToolpathCache() }
     val slicedGcode = (state.phase as? Phase.Sliced)?.let { SlicedGcode(it.gcode, it.sliceId) }
     LaunchedEffect(slicedGcode) { toolpathCache.keepOnly(slicedGcode) }
@@ -110,10 +108,11 @@ fun SliceScreen(
                     Text(stringResource(R.string.open_link_hint), style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = linkText,
-                        onValueChange = { linkText = it },
+                        onValueChange = { linkText = InputRules.url(it) },
                         label = { Text(stringResource(R.string.open_link_field)) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { if (linkText.isNotBlank()) { linkDialog = false; onOpenLink(linkText); linkText = "" } }),
                     )
                 }
             },
@@ -132,7 +131,6 @@ fun SliceScreen(
             controller.messageShown()
         }
     }
-    // "Use this project's settings" imports from here, so its outcome shows here too.
     LaunchedEffect(profileState.message) {
         profileState.message?.let {
             snackbar.showSnackbar(it)
@@ -148,7 +146,6 @@ fun SliceScreen(
 
     val phase = state.phase
     val busy = phase is Phase.Importing || phase is Phase.Slicing
-    // A new import or slice would delete the G-code being sent.
     val uploading = printerState.send is SendState.Sending
     val pinned = PhoneLayout.pinnedAction(destination, phase, state.model != null, uploading)
 
@@ -212,7 +209,6 @@ fun SliceScreen(
                         }
                         PhoneLayout.Pinned.SLICE -> Button(
                             onClick = {
-                                // A scale still being typed is applied first (on leaving the field).
                                 focusManager.clearFocus()
                                 onSlice()
                             },
@@ -236,7 +232,6 @@ fun SliceScreen(
                     NavigationBarItem(
                         selected = destination == dest,
                         onClick = {
-                            // A scale still being typed is applied first (on leaving the field).
                             focusManager.clearFocus()
                             onDestination(dest)
                         },
@@ -257,7 +252,6 @@ fun SliceScreen(
                     toolpathCache,
                     ModelEditActions(controller::edit, controller::undoEdit, controller::resetEdits, controller::selectCopy),
                 )
-                // An import happens from here, so its progress and failure show here too.
                 when (val ph = state.phase) {
                     Phase.Importing -> LinearProgressIndicator(Modifier.fillMaxWidth().testTag("importProgress"))
                     is Phase.Failed -> Text(
@@ -301,7 +295,6 @@ fun SliceScreen(
                         onControl = printer::control,
                     )
                 }
-                // The camera shows whenever it is on in the printer settings, sliced or not.
                 printerState.config?.let { WebcamView(it, webcam) }
             }
         }
@@ -310,7 +303,6 @@ fun SliceScreen(
 
 private data class NavItem(val destination: Destination, val glyph: String, val label: Int, val tag: String)
 
-/** The model card under the 3D view: name, then (opened) plate, placement, scale and fit, and notices. */
 @Composable
 private fun ModelPanel(
     state: UiState,
@@ -359,7 +351,6 @@ private fun ModelPanel(
     }
 }
 
-/** Slice: profile chips, settings, progress, and the result with save, share and the G-code preview. */
 @Composable
 private fun SliceContent(
     state: UiState,

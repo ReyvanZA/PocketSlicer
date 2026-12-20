@@ -1,4 +1,3 @@
-"""Unit tests for tools/signing_properties.py."""
 import contextlib
 import importlib.util
 import io
@@ -17,7 +16,6 @@ _spec.loader.exec_module(sp)
 
 TRICKY = [" leading space", "back\\slash", "pässwort", "emoji 🔑", "tab\tand\nnewline", "a=b:c#!", "plainPassword123"]
 
-# Reads a .properties file with java.util.Properties and prints each value as hex UTF-8.
 JAVA = """
 import java.io.*; import java.util.*;
 public class ReadProps { public static void main(String[] a) throws Exception {
@@ -26,7 +24,6 @@ public class ReadProps { public static void main(String[] a) throws Exception {
     StringBuilder sb = new StringBuilder(); for (byte b : p.getProperty(k).getBytes("UTF-8")) sb.append(String.format("%02x", b));
     System.out.println(k + " " + sb); } } }
 """
-
 
 class EscapeTest(unittest.TestCase):
     def test_plain_ascii_unchanged(self):
@@ -57,7 +54,6 @@ class EscapeTest(unittest.TestCase):
             for i, value in enumerate(TRICKY):
                 self.assertEqual(bytes.fromhex(read[f"k{i}"]).decode("utf-8"), value)
 
-
 class MainTest(unittest.TestCase):
     def test_appends_the_four_properties(self):
         env = {"RELEASE_STORE_PASSWORD": "pä ss", "RELEASE_KEY_ALIAS": "pocketslicer", "RELEASE_KEY_PASSWORD": "k\\p"}
@@ -81,7 +77,6 @@ class MainTest(unittest.TestCase):
                 self.assertEqual(sp.main([]), 2)
             self.assertIn("RELEASE_STORE_PASSWORD is not set", err.getvalue())
             self.assertFalse((Path(tmp) / "p").exists())
-
 
 if __name__ == "__main__":
     unittest.main()

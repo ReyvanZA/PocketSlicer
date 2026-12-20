@@ -41,7 +41,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.printer.WebcamConfig
 
-/** Printer settings: the Mainsail address, an optional API key, a connection test. */
 @Composable
 fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
     val state by controller.state.collectAsStateWithLifecycle()
@@ -59,7 +58,6 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
     var camOn by rememberSaveable { mutableStateOf(state.config?.webcam?.enabled ?: false) }
     var camUrl by rememberSaveable { mutableStateOf(state.config?.webcam?.url.orEmpty()) }
     var camError by rememberSaveable { mutableStateOf<String?>(null) }
-    // A test result left from a visit before belongs to other values.
     LaunchedEffect(Unit) {
         controller.clearCheck()
         controller.clearCameraLookup()
@@ -76,7 +74,7 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
             OutlinedTextField(
                 value = address,
                 onValueChange = {
-                    address = it
+                    address = InputRules.address(it)
                     error = null
                     controller.clearCheck()
                 },
@@ -91,7 +89,7 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
             OutlinedTextField(
                 value = apiKey,
                 onValueChange = {
-                    apiKey = it
+                    apiKey = InputRules.apiKey(it)
                     controller.clearCheck()
                 },
                 label = { Text(stringResource(R.string.printer_api_key)) },
@@ -111,7 +109,7 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
             if (camOn) {
                 OutlinedTextField(
                     value = camUrl,
-                    onValueChange = { camUrl = it; camError = null; controller.clearCameraLookup() },
+                    onValueChange = { camUrl = InputRules.url(it); camError = null; controller.clearCameraLookup() },
                     label = { Text(stringResource(R.string.webcam_url)) },
                     placeholder = { Text("/webcam/?action=stream") },
                     singleLine = true,
@@ -146,7 +144,6 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
                 Button(
                     onClick = {
                         val problem = controller.save(address, apiKey, camOn, camUrl)
-                        // A camera problem shows under the camera, anything else under the address.
                         camError = problem?.takeIf { it == WebcamConfig.NEEDS_ADDRESS || it == WebcamConfig.NOT_AN_ADDRESS }
                         error = problem.takeIf { camError == null }
                         if (problem == null) onBack()

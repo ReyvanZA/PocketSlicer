@@ -13,7 +13,6 @@ import java.io.IOException
 class EngineAssetsTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    // A fake APK asset tree: folder -> children, file -> content.
     private val tree = mapOf(
         "engine" to listOf("builtin_profile.3mf", "resources"),
         "engine/resources" to listOf("info", "flush"),
@@ -58,7 +57,6 @@ class EngineAssetsTest {
     @Test
     fun interruptedCopyIsRedone() {
         val a = assets("1-100")
-        // A crash mid-copy leaves a partial folder and no finished one.
         File(tmp.root, "engine-1-100.partial/resources").mkdirs()
         a.ensure()
         assertTrue(a.profile.isFile)

@@ -36,7 +36,6 @@ class PhoneLayoutTest {
         assertEquals(listOf("a", "b"), options.map { it.profileId })
         assertEquals(listOf("PLA", "PETG"), options.map { it.title })
         assertEquals(listOf(false, true), options.map { it.selected })
-        // The profile's own name is shown beneath, since the material alone does not say which it is.
         assertEquals(listOf("Ender PLA", "Ender PETG"), options.map { it.subtitle })
     }
 

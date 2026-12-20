@@ -37,9 +37,7 @@ class ModelFilesTest {
         val f = File("../../test-corpus/orca/ender3pro_profile.3mf")
         val header = f.readBytes().copyOf(ModelFiles.HEADER_BYTES)
         assertEquals(ModelType.THREE_MF, ModelFiles.detect(f.name, header, f.length()))
-        // A 3MF shared without a name (or with an unknown extension) is still a zip.
         assertEquals(ModelType.THREE_MF, ModelFiles.detect(null, header, f.length()))
-        // A zip that says it is something else is refused.
         assertNull(ModelFiles.detect("photos.zip", header, f.length()))
     }
 
@@ -47,10 +45,8 @@ class ModelFilesTest {
     fun binaryStlSizeMustMatchTriangleCount() {
         val header = binaryStlHeader(12)
         assertEquals(ModelType.STL, ModelFiles.detect("x.bin", header, 84L + 50 * 12))
-        // Padding after the triangles is fine; a file too short for them is not.
         assertEquals(ModelType.STL, ModelFiles.detect("x.bin", header, 84L + 50 * 12 + 2))
         assertNull(ModelFiles.detect("x.bin", header, 84L + 50 * 12 - 1))
-        // Size unknown or not adding up: the name decides.
         assertEquals(ModelType.STL, ModelFiles.detect("x.STL", header, -1))
         assertEquals(ModelType.STL, ModelFiles.detect("x.stl", header, 84L + 50 * 12 - 1))
         assertNull(ModelFiles.detect("x.bin", header, -1))
@@ -61,7 +57,6 @@ class ModelFilesTest {
         val ascii = "solid cube\n  facet normal 0 0 1\n".toByteArray()
         assertEquals(ModelType.STL, ModelFiles.detect(null, ascii, ascii.size.toLong()))
         assertNull(ModelFiles.detect("notes.txt", "hello world".toByteArray(), 11))
-        // A long solid name pushes the first "facet" past the header bytes.
         val longName = ("solid " + "Part1_assembly_bracket_v3_final_export".repeat(3) + "\r\n   facet").toByteArray()
         assertEquals(ModelType.STL, ModelFiles.detect(null, longName.copyOf(ModelFiles.HEADER_BYTES), longName.size.toLong()))
         assertNull(ModelFiles.detect("empty.stl", ByteArray(0), 0))
@@ -112,7 +107,6 @@ class ModelFilesTest {
 
     @Test
     fun readHeaderCollectsShortReads() {
-        // A stream that returns one byte per read, as some content providers do.
         val data = ByteArray(200) { it.toByte() }
         val trickle = object : java.io.InputStream() {
             var pos = 0
@@ -131,11 +125,9 @@ class ModelFilesTest {
 
     @Test
     fun pickerTypesMatchTheManifest() {
-        // "Open with" and the share sheet (manifest) take the same types the picker shows.
         val manifest = File("src/main/AndroidManifest.xml").readText()
         val allFilters = Regex("<intent-filter>(.*?)</intent-filter>", RegexOption.DOT_MATCHES_ALL).findAll(manifest)
             .map { it.groupValues[1] }.filter { "android:mimeType" in it }.toList()
-        // A third filter takes shared links (text/plain, see ModelUrl); it is not a model type.
         val link = allFilters.filter { "android:mimeType=\"text/plain\"" in it }
         assertEquals(1, link.size)
         assertEquals(1, Regex("android:mimeType").findAll(link[0]).count())
@@ -145,7 +137,6 @@ class ModelFilesTest {
             val types = Regex("android:mimeType=\"([^\"]+)\"").findAll(filter).map { it.groupValues[1] }.toSet()
             assertEquals(ModelFiles.PICKER_MIME_TYPES.toSet(), types)
         }
-        // Images, documents and the like are not offered.
         assertFalse("*/*" in ModelFiles.PICKER_MIME_TYPES)
         assertFalse(ModelFiles.PICKER_MIME_TYPES.any { it.startsWith("image/") || it.startsWith("text/") })
     }
@@ -154,10 +145,9 @@ class ModelFilesTest {
     fun plateThumbnailsComeFromTheProject() {
         val project = File("../../test-corpus/generated/project_two_plates.3mf")
         val second = ModelFiles.plateThumbnail(project, 1)!!
-        // A PNG signature.
         assertArrayEquals(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte()), second.copyOf(4))
-        assertNull(ModelFiles.plateThumbnail(project, 2)) // no third plate
-        assertNull(ModelFiles.plateThumbnail(project, 0, maxBytes = 10)) // too large
+        assertNull(ModelFiles.plateThumbnail(project, 2))
+        assertNull(ModelFiles.plateThumbnail(project, 0, maxBytes = 10))
     }
 
     @Test

@@ -1,17 +1,10 @@
 package io.github.reyvanza.pocketslicer.profile
 
-/** Which OrcaSlicer files a profile can come from. No Android types, so it is unit-tested on the JVM. */
 object ProfileFiles {
     enum class Kind(val extension: String) { PROJECT_3MF("3mf"), GCODE("gcode") }
 
-    /** Bytes [detect] needs from the start of the file. */
     const val HEADER_BYTES = 4096
 
-    /**
-     * The kind of profile source from the file's first bytes, or from its name
-     * when they do not say. G-code from OrcaSlicer starts with its header block;
-     * a project 3MF is a zip. Anything else is not a profile source.
-     */
     fun detect(displayName: String?, header: ByteArray): Kind? {
         val ext = displayName?.substringAfterLast('.', "")?.lowercase().orEmpty()
         val isZip = header.size >= 4 && header[0] == 'P'.code.toByte() && header[1] == 'K'.code.toByte() &&
@@ -23,7 +16,6 @@ object ProfileFiles {
         return null
     }
 
-    /** Up to [HEADER_BYTES] from the start of [input]; fewer only for a shorter file. */
     fun readHeader(input: java.io.InputStream): ByteArray {
         val header = ByteArray(HEADER_BYTES)
         var filled = 0
@@ -35,12 +27,9 @@ object ProfileFiles {
         return header.copyOf(filled)
     }
 
-    /** An OrcaSlicer project or G-code with settings is a few tens of MB at most; more is not one. */
     const val MAX_BYTES = 100L * 1024 * 1024
     private const val MB = 1024L * 1024
 
-    /** Why a file of [size] bytes is refused as a profile source, or null when it is fine (or the size is unknown). */
-    // A size of 0 or less means unknown: the copy has its own limit.
     fun sizeProblem(size: Long?): String? =
         if (size != null && size > MAX_BYTES) {
             "This file is ${(size + MB - 1) / MB} MB. An OrcaSlicer project or G-code to import settings from can be at most ${MAX_BYTES / MB} MB."
@@ -50,6 +39,5 @@ object ProfileFiles {
 
     private val GCODE_EXTENSIONS = setOf("gcode", "gco", "g")
 
-    /** The file picker shows everything: phones label G-code and 3MF files in too many ways. */
     val PICKER_MIME_TYPES = arrayOf("*/*")
 }

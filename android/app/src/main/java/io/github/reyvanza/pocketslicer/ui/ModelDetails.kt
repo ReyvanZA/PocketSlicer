@@ -55,7 +55,6 @@ import io.github.reyvanza.pocketslicer.model.ModelType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Plates to choose from, the chosen plate's objects with size and fit, and placement. */
 @Composable
 fun ModelDetails(
     state: UiState,
@@ -157,7 +156,6 @@ private fun ObjectLine(o: ObjectSummary) {
     }
 }
 
-/** The phone's total memory in bytes, 0 when unknown. */
 @Composable
 private fun totalMemory(): Long {
     val context = LocalContext.current
@@ -167,7 +165,6 @@ private fun totalMemory(): Long {
     }
 }
 
-/** The plate's picture from the project, read off the main thread; null while loading or when there is none. */
 @Composable
 private fun thumbnail(file: java.io.File, plateIndex: Int): ImageBitmap? {
     val bitmap by produceState<ImageBitmap?>(null, file, plateIndex) {
@@ -180,7 +177,6 @@ private fun thumbnail(file: java.io.File, plateIndex: Int): ImageBitmap? {
     return bitmap
 }
 
-/** Scale in percent, with one-tap fixes for models drawn in inches or centimetres and for models too big for the bed. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SizeTools(
@@ -193,14 +189,13 @@ private fun SizeTools(
     val fit = state.inspection?.info?.fitScale ?: 0.0
     var text by remember(state.scale) { mutableStateOf(Format.percent(state.scale)) }
     var editing by remember { mutableStateOf(false) }
-    // Why the last entry was refused; the field itself goes back to the scale in use.
     var rejected by remember(state.scale) { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.scale), modifier = Modifier.weight(1f))
         OutlinedTextField(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = { text = InputRules.scale(it) },
             enabled = enabled,
             singleLine = true,
             suffix = { Text("%") },
@@ -208,8 +203,6 @@ private fun SizeTools(
             supportingText = (Format.scaleProblem(text) ?: rejected)?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-            // Applied when the field is left (Done, another control, Slice), so
-            // what it shows is what is sliced; an invalid entry goes back.
             modifier = Modifier.width(140.dp).testTag("scale").onFocusChanged { f ->
                 if (f.isFocused) {
                     editing = true
@@ -241,7 +234,6 @@ private fun SizeTools(
     }
 }
 
-/** A hint when the model looks drawn in the wrong unit or is too big for the bed. */
 @Composable
 private fun SizeHint(objects: List<ObjectSummary>) {
     val hint = when {
@@ -254,5 +246,4 @@ private fun SizeHint(objects: List<ObjectSummary>) {
         modifier = Modifier.testTag("sizeHint"))
 }
 
-/** Smaller than this in every direction: probably drawn in inches or centimetres. */
 private const val SMALL_MM = 10.0

@@ -1,13 +1,7 @@
 package io.github.reyvanza.pocketslicer.engine
 
-/**
- * The OrcaSlicer engine through JNI (engine/jni/pocketslicer_jni.cpp). Only the
- * engine process (SliceService) creates one: a native crash then ends that
- * process and not the app.
- */
 class NativeEngine private constructor(handle: Long) : SlicingEngine {
 
-    // Read by cancel() and progress() from other threads.
     @Volatile private var handle: Long = handle
 
     override fun loadProfile(path: String) = EngineJson.profileOutcome(nativeLoadProfile(live(), path))
@@ -36,9 +30,6 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
 
     override fun slice(gcodePath: String) = EngineJson.sliceOutcome(nativeSlice(live(), gcodePath))
 
-    // progress(), cancel() and close() share a lock: the first two can come
-    // from other threads, and the native engine must not be freed while one of
-    // them is using it. slice() does not take it, so they still run during a slice.
     private val lock = Any()
 
     override fun progress() = synchronized(lock) { EngineJson.progress(nativeProgress(live())) }
@@ -48,7 +39,6 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
         if (h != 0L) nativeCancel(h)
     }
 
-    /** Frees the native engine. Must not run while load, validate or slice is in progress. */
     override fun close() = synchronized(lock) {
         val h = handle
         handle = 0L
@@ -65,13 +55,8 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
             System.loadLibrary("pocketslicer_jni")
         }
 
-        /** Engine version, e.g. "2.5.3". */
         val version: String get() = nativeEngineVersion()
 
-        /**
-         * Sets the engine's data folder (OrcaSlicer's info/ and flush/) and its
-         * scratch folder for 3MF loading. Call once per process before [create].
-         */
         fun setDirectories(resourcesDir: String, temporaryDir: String) = nativeSetDirs(resourcesDir, temporaryDir)
 
         fun create(): NativeEngine {
@@ -80,7 +65,6 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
             return NativeEngine(h)
         }
 
-        // Only for this class; public because JNI binds them as static methods of NativeEngine.
         @JvmStatic external fun nativeEngineVersion(): String
         @JvmStatic external fun nativeSetDirs(resources: String, temporary: String)
         @JvmStatic external fun nativeCreate(): Long

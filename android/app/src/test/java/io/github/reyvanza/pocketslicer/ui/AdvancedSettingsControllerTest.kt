@@ -17,7 +17,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AdvancedSettingsControllerTest {
     private val defs = listOf(
-        SettingDef("wall_loops", "Wall loops", "Strength", type = "int"), // a quick setting: left out
+        SettingDef("wall_loops", "Wall loops", "Strength", type = "int"),
         SettingDef("sparse_infill_density", "Sparse infill density", "Strength", "How full the inside is", "percent", mode = "simple"),
         SettingDef("ironing_type", "Ironing type", "Quality", type = "enum", mode = "advanced"),
         SettingDef("nozzle_temperature", "Nozzle", "Filament", "Hot end temperature", "int", part = "filament", mode = "simple"),
@@ -65,14 +65,11 @@ class AdvancedSettingsControllerTest {
         val c = AdvancedSettingsController(this, client) { path }
         c.load()
         advanceUntilIdle()
-        // Simple settings only, by category in OrcaSlicer's order.
         assertEquals(listOf("Strength", "Filament"), c.state.value.visible().map { it.first })
-        // A change is listed whatever its level.
         assertEquals(listOf("Strength", "Quality", "Filament"), c.state.value.visible(setOf("ironing_type")).map { it.first })
         c.showAll(true)
         assertEquals(3, c.state.value.visible().sumOf { it.second.size })
         c.showAll(false)
-        // A search looks at labels, keys and help, at every level.
         c.search("TEMPERATURE")
         assertEquals(listOf("nozzle_temperature"), c.state.value.visible().flatMap { it.second }.map { it.key })
         c.search("ironing")

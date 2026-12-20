@@ -40,7 +40,6 @@ class LogReportTest {
         assertTrue(text.contains("[older lines cut]"))
         assertTrue(text.endsWith("line 5000 padding padding padding padding"))
         assertFalse(text.contains("line 1 padding"))
-        // Cut at a line start, not in the middle of one.
         val firstKept = text.substringAfter("[older lines cut]\n").lineSequence().first()
         assertTrue(firstKept.startsWith("line "))
     }
