@@ -236,4 +236,49 @@ class MoonrakerClientTest {
             assertTrue(e.message!!.contains("Moonraker"))
         }
     }
+
+    @Test fun aRedirectIsReportedWithTheNewAddressAndNotFollowed() = runBlocking {
+        answer = { ex ->
+            ex.responseHeaders.add("Location", "https://ender3.local/server/info")
+            301 to ""
+        }
+        val e = try {
+            client.status(config)
+            fail("expected a PrinterException")
+            return@runBlocking
+        } catch (e: PrinterException) {
+            e
+        }
+        assertTrue(e.message.orEmpty(), "https://ender3.local" in e.message.orEmpty())
+        assertTrue(e.message.orEmpty(), "Change the printer address" in e.message.orEmpty())
+        assertEquals(1, requests.size)
+    }
+
+    @Test fun redirectTargetKeepsOnlySchemeHostAndPort() {
+        assertEquals("https://ender3.local", MoonrakerClient.redirectTarget("https://Ender3.local/x?y=1", config))
+        assertEquals("https://printer.example:8443", MoonrakerClient.redirectTarget("https://printer.example:8443/a", config))
+        assertEquals("http://127.0.0.1:${server.address.port}", MoonrakerClient.redirectTarget("/other/path", config))
+        assertNull(MoonrakerClient.redirectTarget(null, config))
+        assertNull(MoonrakerClient.redirectTarget("  ", config))
+        assertNull(MoonrakerClient.redirectTarget("http://bad host/", config))
+    }
+
+    @Test fun aFileThatShrinksOrGrowsDuringTheUploadFailsInsteadOfBeingCut() = runBlocking {
+        answer = { 201 to """{"item":{"path":"c.gcode"}}""" }
+        val real = tmp.newFile("c.gcode").apply { writeBytes(ByteArray(1000)) }
+        val reportsShorter = object : java.io.File(real.path) {
+            override fun length() = 500L
+        }
+        val reportsLonger = object : java.io.File(real.path) {
+            override fun length() = 1500L
+        }
+        for (file in listOf(reportsShorter, reportsLonger)) {
+            try {
+                client.upload(config, file, "c.gcode", print = false, progress = {})
+                fail("expected the upload to fail")
+            } catch (e: PrinterException) {
+                assertTrue(e.message.orEmpty(), "changed while it was being sent" in e.message.orEmpty())
+            }
+        }
+    }
 }

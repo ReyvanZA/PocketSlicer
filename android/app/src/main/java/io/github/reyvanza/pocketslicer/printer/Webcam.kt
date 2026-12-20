@@ -66,7 +66,8 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
 
 data class WebcamSuggestion(val name: String, val url: String)
 
-class MjpegReader(private val input: InputStream, private val maxFrameBytes: Int = MAX_FRAME_BYTES) {
+class MjpegReader(source: InputStream, private val maxFrameBytes: Int = MAX_FRAME_BYTES) {
+    private val input: InputStream = if (source is java.io.BufferedInputStream) source else java.io.BufferedInputStream(source, 16 * 1024)
 
     fun next(): ByteArray? {
         var length = -1
@@ -111,14 +112,51 @@ class MjpegReader(private val input: InputStream, private val maxFrameBytes: Int
 
     private fun readUntilEnd(): ByteArray? {
         val out = ByteArrayOutputStream()
-        var prev = -1
-        while (true) {
+        fun readByte(): Int {
             val b = input.read()
-            if (b < 0) return null
-            out.write(b)
-            if (prev == 0xFF && b == 0xD9) return out.toByteArray()
+            if (b >= 0) out.write(b)
             if (out.size() > maxFrameBytes) throw IOException("The camera's image is too large")
-            prev = b
+            return b
+        }
+        fun markerAfterSegment(): Int {
+            var b = readByte()
+            while (b >= 0 && b != 0xFF) b = readByte()
+            return if (b < 0) -1 else readByte()
+        }
+        fun markerAfterScan(): Int {
+            while (true) {
+                var b = readByte()
+                if (b < 0) return -1
+                if (b != 0xFF) continue
+                b = readByte()
+                while (b == 0xFF) b = readByte()
+                if (b < 0) return -1
+                if (b == 0x00 || b in 0xD0..0xD7) continue
+                return b
+            }
+        }
+        val first = readByte()
+        val second = if (first < 0) -1 else readByte()
+        if (second < 0) return null
+        if (first != 0xFF || second != 0xD8) throw IOException("The camera did not send a JPEG image")
+        var marker = markerAfterSegment()
+        while (true) {
+            while (marker == 0xFF) marker = readByte()
+            if (marker < 0) return null
+            if (marker == 0xD9) return out.toByteArray()
+            if (marker == 0x00 || marker == 0x01 || marker in 0xD0..0xD8) {
+                marker = markerAfterScan()
+                continue
+            }
+            val hi = readByte()
+            val lo = readByte()
+            if (lo < 0) return null
+            var left = (hi shl 8 or lo) - 2
+            while (left > 0) {
+                if (readByte() < 0) return null
+                left--
+            }
+            marker = if (marker == 0xDA) markerAfterScan() else markerAfterSegment()
         }
     }
 
