@@ -20,7 +20,7 @@ data class AdvancedState(
     val showAll: Boolean = false,
 ) {
     fun visible(changed: Set<String> = emptySet()): List<Pair<String, List<SettingDef>>> {
-        val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val words = query.trim().lowercase().split(WHITESPACE).filter { it.isNotEmpty() }
         return defs.asSequence()
             .filter { showAll || words.isNotEmpty() || it.mode == "simple" || it.key in changed }
             .filter { d ->
@@ -31,6 +31,8 @@ data class AdvancedState(
             .toList()
     }
 }
+
+private val WHITESPACE = Regex("\\s+")
 
 class AdvancedSettingsController(
     private val scope: CoroutineScope,

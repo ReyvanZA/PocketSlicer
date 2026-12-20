@@ -61,6 +61,15 @@ class AdvancedSettingsControllerTest {
     }
 
     @Test
+    fun aSearchWithOddSpacingStillMatchesEveryWord() = runTest {
+        val c = AdvancedSettingsController(this, client) { path }
+        c.load()
+        advanceUntilIdle()
+        c.search("  infill \t  density  ")
+        assertEquals(listOf("Strength"), c.state.value.visible().map { it.first })
+    }
+
+    @Test
     fun searchAndLevelsChooseWhatIsListed() = runTest {
         val c = AdvancedSettingsController(this, client) { path }
         c.load()
