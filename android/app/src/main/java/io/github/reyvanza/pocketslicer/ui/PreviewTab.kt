@@ -315,20 +315,28 @@ private fun EditControls(tool: ViewTool, onTool: (ViewTool) -> Unit, state: UiSt
     val scope = rememberCoroutineScope()
     val editCount = state.edits.size
     LaunchedEffect(editCount) { if (note?.afterEdits != editCount) note = null }
+    val currentEdits by rememberUpdatedState(editCount)
+    val currentTarget by rememberUpdatedState(target)
     val onAutoOrient: () -> Unit = {
         orienting = true
+        val startEdits = editCount
+        val startTarget = target
         scope.launch {
-            // Off the main thread: a big model has millions of triangles to look at.
-            val out = withContext(Dispatchers.Default) { AutoOrient.suggest(plate, target.objectIndex, target.copy) }
-            note = when (out) {
-                is AutoOrient.Outcome.Better -> {
-                    val taken = actions.onEdit(AutoOrient.edit(target.objectIndex, target.copy, out.suggestion))
-                    if (taken) AutoOrientNote.Turned(percent(out.suggestion.overhangNow), percent(out.suggestion.overhangAfter), editCount + 1) else AutoOrientNote.Refused(editCount)
+            try {
+                // Off the main thread: a big model has millions of triangles to look at.
+                val out = withContext(Dispatchers.Default) { AutoOrient.suggest(plate, startTarget.objectIndex, startTarget.copy) }
+                // The model was turned, undone or another copy picked meanwhile: the answer is for a pose that is gone.
+                if (currentEdits != startEdits || currentTarget != startTarget) return@launch
+                note = when (out) {
+                    is AutoOrient.Outcome.Better -> {
+                        val taken = actions.onEdit(AutoOrient.edit(startTarget.objectIndex, startTarget.copy, out.suggestion))
+                        if (taken) AutoOrientNote.Turned(percent(out.suggestion.overhangNow), percent(out.suggestion.overhangAfter), startEdits + 1) else AutoOrientNote.Refused(startEdits)
+                    }
+                    AutoOrient.Outcome.AlreadyBest, AutoOrient.Outcome.Empty -> AutoOrientNote.AlreadyBest(startEdits)
                 }
-                AutoOrient.Outcome.AlreadyBest -> AutoOrientNote.AlreadyBest(editCount)
-                AutoOrient.Outcome.Empty -> AutoOrientNote.AlreadyBest(editCount)
+            } finally {
+                orienting = false
             }
-            orienting = false
         }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

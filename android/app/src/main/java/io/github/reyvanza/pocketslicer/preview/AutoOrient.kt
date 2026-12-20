@@ -77,20 +77,23 @@ object AutoOrient {
         var total = 0
         for (m in plate.meshes) if (m.kind == PlatePreview.Kind.PART && m.objectIndex == objectIndex && m.copy == copy) total += m.count / 3
         if (total == 0) return Tris(0, DoubleArray(0), DoubleArray(0), DoubleArray(0), 0.0)
-        val stride = ((total + MAX_SCORED - 1) / MAX_SCORED).coerceAtLeast(1)
-        val kept = (total + stride - 1) / stride
+        // A big copy is sampled by a hash of the triangle's place, not every Nth one: a regular
+        // order in the file cannot line up with a regular step.
+        val sampled = total > MAX_SCORED
+        val threshold = if (sampled) (MAX_SCORED.toLong() * 0x1_0000_0000L / total) else 0x1_0000_0000L
+        val kept = if (sampled) MAX_SCORED + MAX_SCORED / 8 + 64 else total
         val v = DoubleArray(kept * 9)
         val normal = DoubleArray(kept * 3)
         val area = DoubleArray(kept)
         var n = 0
-        var seen = 0
+        var seen = 0L
         var sum = 0.0
         for (m in plate.meshes) {
             if (m.kind != PlatePreview.Kind.PART || m.objectIndex != objectIndex || m.copy != copy) continue
             var i = m.first
             val end = m.first + m.count
             while (i + 2 < end) {
-                val take = seen % stride == 0
+                val take = !sampled || ((seen * 2654435761L) and 0xFFFFFFFFL) < threshold
                 seen++
                 if (take && n < kept) {
                     for (k in 0 until 3) {

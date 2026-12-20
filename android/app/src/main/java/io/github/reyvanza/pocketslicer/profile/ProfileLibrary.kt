@@ -42,8 +42,8 @@ object ProfileLibrary {
             scalar("printer_settings_id", name),
             scalar("printable_area", "0x0,${x}x0,${x}x$y,0x$y"),
             scalar("printable_height", z.toString()),
-            // The old exclusion would point into the new bed.
-            num("bed_exclude_area", "0x0"),
+            // A list of points, not one number per extruder. The old exclusion would point into the new bed.
+            scalar("bed_exclude_area", "0x0"),
         ),
     )
 

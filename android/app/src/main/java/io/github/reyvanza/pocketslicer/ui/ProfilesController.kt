@@ -9,6 +9,7 @@ import io.github.reyvanza.pocketslicer.service.ProfileImporter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -160,8 +161,8 @@ class ProfilesController(
                     )
                 }
             }
-            if (result.isFailure) withContext(io) { target?.delete() }
-            result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            if (result.isFailure) withContext(NonCancellable + io) { target?.delete() }
+            result.exceptionOrNull()?.let { if (it is CancellationException) { _state.update { st -> st.copy(busy = false) }; throw it } }
             refresh(
                 busy = false,
                 message = result.fold(

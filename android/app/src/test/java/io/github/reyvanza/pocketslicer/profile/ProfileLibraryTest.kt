@@ -109,4 +109,11 @@ class ProfileLibraryTest {
         assertEquals("Creality CR-10 · PLA", ProfileLibrary.profileName(cr10, null, base))
         assertEquals("Ender-3 Pro 0.6 nozzle · Generic PETG", ProfileLibrary.profileName(null, petg, base))
     }
+
+    @Test
+    fun aBedExclusionPolygonIsReplacedWholeNotPerPoint() {
+        val text = "bed_exclude_area = 0x0,50x0,50x50,0x50\n"
+        val out = lines(ProfileIni.patch(text, ProfileLibrary.find("cr10", ProfileLibrary.Kind.PRINTER)!!.settings))
+        assertEquals("0x0", out["bed_exclude_area"])
+    }
 }

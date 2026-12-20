@@ -17,6 +17,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,7 +45,7 @@ fun ProfileChipRow(
     enabled: Boolean,
     onSelect: (String) -> Unit,
     onManage: () -> Unit,
-    onAddFromLibrary: (printerId: String?, materialId: String?) -> Unit = { _, _ -> },
+    onAddFromLibrary: (printerId: String?, materialId: String?) -> Unit,
 ) {
     // Saved as a name so it survives rotation; null is closed.
     var openKind by rememberSaveable { mutableStateOf<String?>(null) }
@@ -96,6 +97,8 @@ fun ProfileChipRow(
             }
         }
     }
+    // A slice or upload that starts closes the dialog for good; it does not come back when that ends.
+    LaunchedEffect(enabled) { if (!enabled) libraryOpen = false }
     if (libraryOpen && enabled) {
         LibraryDialog(
             activeName = profileState.active.name,

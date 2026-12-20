@@ -95,4 +95,26 @@ class AutoOrientTest {
         assertTrue(AutoOrient.suggest(p, 0, 1) is AutoOrient.Outcome.Empty)
         assertTrue(AutoOrient.suggest(p, 1, 0) is AutoOrient.Outcome.Empty)
     }
+
+    @Test
+    fun aVeryFineMeshIsSampledAndStillGivesTheRightAnswer() {
+        // A flat 100 x 100 mm slab on the bed with a top cut into 180,000 triangles, over the sampling limit
+        val n = 300
+        val verts = ArrayList<Float>()
+        val tris = ArrayList<Int>()
+        for (j in 0..n) for (i in 0..n) { verts += i * 100f / n; verts += j * 100f / n; verts += 4f }
+        for (j in 0 until n) for (i in 0 until n) {
+            val a = j * (n + 1) + i; val b = a + 1; val c = a + n + 1; val d = c + 1
+            tris += listOf(a, b, d, a, d, c)
+        }
+        val base = verts.size / 3
+        // The bottom and the four sides, as a coarse box under the top.
+        val (bv, bt) = box(0f, 0f, 0f, 100f, 100f, 4f)
+        // Only the box's faces other than the top are kept.
+        val keep = bt.toList().chunked(3).filterIndexed { k, _ -> k != 2 && k != 3 }.flatten()
+        verts += bv.toList(); tris += keep.map { it + base }
+        val p = plate(Triple(verts.toFloatArray() to tris.toIntArray(), 0, 0))
+        assertTrue(tris.size / 3 > 150_000)
+        assertTrue(AutoOrient.suggest(p, 0, 0) is AutoOrient.Outcome.AlreadyBest)
+    }
 }
