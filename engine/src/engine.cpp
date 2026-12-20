@@ -1443,17 +1443,14 @@ try {
         return result;
     }
 
-    std::atomic<int> reported{-1};
-    auto             report = [&progress, &reported](int percent, const std::string &stage) {
+    std::mutex report_mutex;
+    int        reported = -1;
+    auto       report   = [&progress, &reported, &report_mutex](int percent, const std::string &stage) {
         percent = std::min(percent, 99);
-        if (!progress)
-            return;
-        int seen = reported.load();
-        while (percent > seen) {
-            if (reported.compare_exchange_weak(seen, percent)) {
-                progress(percent, stage);
-                break;
-            }
+        std::lock_guard<std::mutex> lock(report_mutex);
+        if (progress && percent > reported) {
+            reported = percent;
+            progress(percent, stage);
         }
     };
     print.set_status_callback([&report](const PrintBase::SlicingStatus &status) {
