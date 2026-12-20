@@ -489,6 +489,28 @@ int count_layers(const Print &print)
 
 } // namespace
 
+namespace {
+
+// Settings that make OrcaSlicer run a program or load a plug-in. A shared project or
+// profile can carry them, so they are cleared after every merge and cannot be set.
+bool is_blocked_setting(const std::string &key)
+{
+    return key == "post_process" || key == "slicing_pipeline_plugin" || key == "print_plugin_config_overrides" ||
+           key == "filament_plugin_config_overrides";
+}
+
+void clear_blocked_settings(DynamicPrintConfig &config)
+{
+    for (const char *key : {"post_process", "slicing_pipeline_plugin", "print_plugin_config_overrides",
+                            "filament_plugin_config_overrides"}) {
+        const ConfigOptionDef *def = print_config_def.get(key);
+        if (def != nullptr && def->default_value && config.has(key))
+            config.set_key_value(key, def->default_value->clone());
+    }
+}
+
+} // namespace
+
 struct Engine::Impl
 {
     Model                             model;
@@ -525,6 +547,7 @@ struct Engine::Impl
         if (selected < int(plate_configs.size()))
             config.apply(plate_configs[selected], true);
         config.apply(overrides, true);
+        clear_blocked_settings(config);
         config.normalize_fdm();
 
         const int filament_count = int(config.option<ConfigOptionStrings>("filament_settings_id", true)->values.size());
@@ -1414,6 +1437,11 @@ bool Engine::set_option(const std::string &key, const std::string &value, std::s
     if (def == nullptr) {
         if (error)
             *error = "Unknown setting: " + key;
+        return false;
+    }
+    if (is_blocked_setting(key)) {
+        if (error)
+            *error = "This setting can run programs and is not allowed: " + key;
         return false;
     }
     try {
