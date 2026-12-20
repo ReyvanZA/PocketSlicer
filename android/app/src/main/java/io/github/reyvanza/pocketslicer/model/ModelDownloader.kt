@@ -4,8 +4,10 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URI
 import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 
 class HttpReply(
     val status: Int,
@@ -23,7 +25,7 @@ fun interface HttpFetch {
 
 class UrlConnectionFetch(
     private val timeoutMs: Int = 20_000,
-    private val hostCheck: (String) -> String? = { HostPolicy.refusal(it) },
+    private val resolve: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
 ) : HttpFetch {
     override fun get(url: String): HttpReply {
         val target = try {
@@ -32,8 +34,12 @@ class UrlConnectionFetch(
             throw IOException("This link is not a valid address", e)
         }
         if (target.userInfo != null || target.host.isNullOrEmpty()) throw IOException("This link is not a valid address")
-        hostCheck(target.host)?.let { throw IOException(it) }
+        val addresses = resolve(target.host)
+        HostPolicy.refusal(target.host) { addresses }?.let { throw IOException(it) }
         val conn = target.openConnection() as HttpURLConnection
+        if (conn is HttpsURLConnection) {
+            conn.sslSocketFactory = PinnedSslSocketFactory(HttpsURLConnection.getDefaultSSLSocketFactory(), addresses, timeoutMs)
+        }
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
         conn.instanceFollowRedirects = false

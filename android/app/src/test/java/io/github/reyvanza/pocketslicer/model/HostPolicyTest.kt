@@ -59,7 +59,7 @@ class HostPolicyTest {
     }
 
     @Test fun aNameThatResolvesToAPrivateAddressIsRefused() {
-        val fetch = UrlConnectionFetch(hostCheck = { HostPolicy.refusal(it) { listOf(ip("10.0.0.7")) } })
+        val fetch = UrlConnectionFetch(resolve = { listOf(ip("10.0.0.7")) })
         try {
             fetch.get("https://printables-cdn.example/a.stl")
             fail("expected a refusal")
@@ -69,7 +69,7 @@ class HostPolicyTest {
     }
 
     @Test fun aMalformedOrTrickyLinkIsAnIoErrorNotACrash() {
-        val fetch = UrlConnectionFetch(hostCheck = { null })
+        val fetch = UrlConnectionFetch(resolve = { listOf(ip("8.8.8.8")) })
         for (url in listOf("https://user@192.168.0.1/a.stl", "https:///a.stl", "nonsense")) {
             try {
                 fetch.get(url)
@@ -82,7 +82,7 @@ class HostPolicyTest {
 
     @Test fun theDownloaderStopsAtARedirectToAPrivateHost() {
         val seen = mutableListOf<String>()
-        val fetch = UrlConnectionFetch(hostCheck = { host -> if (host == "evil.example") null else "$host points to this phone or a private network, so the link was not opened" })
+        val fetch = UrlConnectionFetch(resolve = { host -> listOf(ip(if (host == "evil.example") "8.8.8.8" else "192.168.0.1")) })
         val downloader = ModelDownloader({ url ->
             seen += url
             if (url.startsWith("https://evil.example")) {
