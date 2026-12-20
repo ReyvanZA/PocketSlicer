@@ -437,8 +437,6 @@ int count_layers(const Print &print)
 
 namespace {
 
-// Settings that make OrcaSlicer run a program or load a plug-in. A shared project or
-// profile can carry them, so they are cleared after every merge and cannot be set.
 constexpr const char *kBlockedSettings[] = {"post_process", "slicing_pipeline_plugin", "print_plugin_config_overrides",
                                             "filament_plugin_config_overrides"};
 
@@ -459,7 +457,7 @@ void clear_blocked_settings(DynamicPrintConfig &config)
     }
 }
 
-} // namespace
+}
 
 struct Engine::Impl
 {
