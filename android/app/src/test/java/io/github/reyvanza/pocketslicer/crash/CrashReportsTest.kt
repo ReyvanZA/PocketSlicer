@@ -140,4 +140,23 @@ class CrashReportsTest {
         assertEquals(1, r.list().size)
         assertEquals("500", tmp.root.resolve("crash/last-exit").readText())
     }
+
+    @Test
+    fun theNewestReportOfOneMillisecondStaysNewestAndIsNotPruned() {
+        val r = reports()
+        r.setEnabled(true)
+        repeat(12) { r.recordCrash("app", "main", RuntimeException("n$it"), nowMs = 9) }
+        assertEquals(CrashReports.MAX_REPORTS, r.list().size)
+        assertTrue(r.list().first().readText().contains("n11"))
+    }
+
+    @Test
+    fun turningOffRemovesHalfWrittenFilesToo() {
+        val r = reports()
+        r.setEnabled(true)
+        val dir = tmp.root.resolve("crash")
+        dir.resolve("crash-2026-01-01T00-00-00.000-000.txt.tmp").writeText("half")
+        r.setEnabled(false)
+        assertEquals(emptyList<String>(), dir.listFiles { f -> f.name.startsWith("crash-") }!!.map { it.name })
+    }
 }

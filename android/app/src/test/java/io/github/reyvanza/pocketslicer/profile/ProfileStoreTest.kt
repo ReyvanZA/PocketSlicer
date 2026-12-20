@@ -134,7 +134,7 @@ class ProfileStoreTest {
         assertEquals(ProfileStore.BUILT_IN, reopened.active())
 
         File(dir, "profiles.json").writeText("{not json")
-        assertEquals(listOf(ProfileStore.BUILT_IN), ProfileStore(dir).profiles())
+        assertEquals(ProfileStore.BUILT_IN, ProfileStore(dir).profiles().first())
 
         // Bad entries are dropped one by one; good ones stay.
         File(dir, "profiles.json").writeText(
@@ -171,17 +171,26 @@ class ProfileStoreTest {
     }
 
     @Test
-    fun aDamagedListIsKeptAsideAndTheLastGoodOneIsBackedUp() {
+    fun aDamagedListIsKeptAsideAndTheLastGoodCopyIsUsed() {
         val store = ProfileStore(dir)
         store.import("One")
         store.import("Two")
-        val index = File(dir, "profiles.json")
-        assertTrue(File(dir, "profiles.json.bak").isFile)
-        index.writeText("{ not json")
+        File(dir, "profiles.json").writeText("{ not json")
         val reopened = ProfileStore(dir)
-        assertEquals(listOf(ProfileStore.BUILT_IN_ID), reopened.profiles().map { it.id })
-        assertEquals("{ not json", File(dir, "profiles.json.corrupt").readText())
-        reopened.import("Three")
-        assertEquals("{ not json", File(dir, "profiles.json.corrupt").readText())
+        // The backup is the list before the last save: it has the first profile.
+        assertEquals(listOf(ProfileStore.BUILT_IN_ID, "One"), reopened.profiles().map { if (it.id == ProfileStore.BUILT_IN_ID) it.id else it.name })
+        val aside = dir.listFiles { f -> f.name.startsWith("profiles.json.corrupt-") }!!
+        assertEquals(1, aside.size)
+        assertEquals("{ not json", aside.single().readText())
+    }
+
+    @Test
+    fun aDamagedListWithoutABackupStartsWithTheBuiltInProfileAndKeepsTheDamagedFile() {
+        dir.mkdirs()
+        File(dir, "profiles.json").writeText("{ not json")
+        val store = ProfileStore(dir)
+        assertEquals(listOf(ProfileStore.BUILT_IN_ID), store.profiles().map { it.id })
+        store.import("Three")
+        assertEquals(1, dir.listFiles { f -> f.name.startsWith("profiles.json.corrupt-") }!!.size)
     }
 }

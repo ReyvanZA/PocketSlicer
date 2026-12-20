@@ -14,7 +14,7 @@ object ModelFiles {
      * progress (download.tmp, its .part) or another file there is left alone.
      */
     fun clearOldModels(dir: java.io.File, keep: java.io.File) {
-        dir.listFiles()?.forEach { if (it != keep && it.isFile && it.name.startsWith("model.")) it.delete() }
+        dir.listFiles()?.forEach { if (it != keep && it.isFile && it.name.startsWith("model.") && !it.name.endsWith(".part")) it.delete() }
     }
 
     /**

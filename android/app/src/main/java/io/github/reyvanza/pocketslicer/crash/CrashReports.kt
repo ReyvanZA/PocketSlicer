@@ -56,7 +56,9 @@ class CrashReports(private val dir: File, private val about: String = "") {
             writeWhole(flag, "1")
         } else {
             flag.delete()
-            deleteAll()
+            locked { deleteAll() }
+            File(dir, ENABLED_FILE + ".tmp").delete()
+            File(dir, LAST_EXIT_FILE + ".tmp").delete()
         }
     }
 
@@ -67,14 +69,15 @@ class CrashReports(private val dir: File, private val about: String = "") {
             .orEmpty()
 
     fun deleteAll() {
-        list().forEach { it.delete() }
+        // Also a half-written report (.tmp) that a kill left behind.
+        dir.listFiles { f -> f.isFile && f.name.startsWith(PREFIX) }?.forEach { it.delete() }
     }
 
     /** A Java/Kotlin crash in [process]; kept only when reports are on. */
     fun recordCrash(process: String, thread: String, error: Throwable, nowMs: Long = System.currentTimeMillis()) {
         if (!enabled) return
         val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
-        locked { write(nowMs, "Crash in $process (thread $thread)", trace) }
+        locked { if (enabled) write(nowMs, "Crash in $process (thread $thread)", trace) }
     }
 
     /**
@@ -84,6 +87,7 @@ class CrashReports(private val dir: File, private val about: String = "") {
     fun recordExit(process: String, reason: String, description: String, timestampMs: Long) {
         if (!enabled) return
         locked {
+            if (!enabled) return@locked
             val last = seen.takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull() ?: 0L
             if (timestampMs <= last) return@locked
             write(timestampMs, "$process ended: $reason", description.ifBlank { "(no details)" })
@@ -100,10 +104,14 @@ class CrashReports(private val dir: File, private val about: String = "") {
     private fun write(timeMs: Long, title: String, body: String) {
         dir.mkdirs()
         val stamp = format(timeMs)
-        var file = File(dir, "$PREFIX$stamp$SUFFIX")
-        var n = 1
-        // createNewFile is atomic: the name is ours once it returns true.
-        while (!file.createNewFile()) file = File(dir, "$PREFIX$stamp-${n++}$SUFFIX")
+        // The lock makes the name ours. The counter is zero-padded so that, sorted by
+        // name, a later report of the same millisecond sorts after the earlier one.
+        // Past the highest one in use, not the first free one: a pruned name must not be reused.
+        val used = dir.listFiles { f -> f.name.startsWith("$PREFIX$stamp-") }.orEmpty()
+            .mapNotNull { it.name.removePrefix("$PREFIX$stamp-").substringBefore('.').toIntOrNull() }
+        var n = (used.maxOrNull() ?: -1) + 1
+        var file = File(dir, "$PREFIX$stamp-%03d$SUFFIX".format(n))
+        while (file.exists()) file = File(dir, "$PREFIX$stamp-%03d$SUFFIX".format(++n))
         val text = buildString {
             appendLine(title)
             appendLine("Time (UTC): $stamp")
@@ -115,7 +123,6 @@ class CrashReports(private val dir: File, private val about: String = "") {
         tmp.writeText(text)
         if (!tmp.renameTo(file)) {
             tmp.delete()
-            file.delete()
             throw java.io.IOException("Could not write the report")
         }
         list().drop(MAX_REPORTS).forEach { it.delete() }

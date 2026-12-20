@@ -128,14 +128,13 @@ class ProfileStore(private val dir: File) {
 
     private fun load() {
         if (!index.isFile) return
-        val o = try {
-            JSONObject(index.readText())
-        } catch (e: Exception) {
-            // A damaged list is not worth crashing over: start again with the
-            // built-in profile; the .ini files stay on disk. The damaged list is
-            // kept aside, so the next save does not overwrite the only copy.
-            index.renameTo(File(dir, "$INDEX.corrupt"))
-            return
+        val bak = File(dir, "$INDEX.bak")
+        val o = readIndex(index) ?: run {
+            // A damaged list is not worth crashing over. It is kept aside, with a name of its
+            // own, so no later save overwrites it, and the last good copy is tried instead;
+            // without one the app starts with the built-in profile (the .ini files stay on disk).
+            index.renameTo(File(dir, "$INDEX.corrupt-${System.currentTimeMillis()}"))
+            readIndex(bak) ?: return
         }
         val list = o.optJSONArray("profiles") ?: JSONArray()
         // An entry that does not read (from a newer app, or damaged) is dropped
@@ -147,6 +146,13 @@ class ProfileStore(private val dir: File) {
         activeId = o.optString("active", BUILT_IN_ID).takeIf { id -> id == BUILT_IN_ID || profiles.any { it.id == id } } ?: BUILT_IN_ID
     }
 
+    private fun readIndex(file: File): JSONObject? =
+        if (!file.isFile) null else try {
+            JSONObject(file.readText())
+        } catch (e: Exception) {
+            null
+        }
+
     private fun save() {
         dir.mkdirs()
         val o = JSONObject()
@@ -157,8 +163,8 @@ class ProfileStore(private val dir: File) {
             out.write(o.toString(2).toByteArray())
             out.fd.sync()
         }
-        // The last good list stays as a backup.
-        if (index.isFile) index.copyTo(File(dir, "$INDEX.bak"), overwrite = true)
+        // The last good list stays as a backup; a backup that cannot be made does not block the save.
+        if (readIndex(index) != null) runCatching { index.copyTo(File(dir, "$INDEX.bak"), overwrite = true) }
         if (!tmp.renameTo(index)) {
             tmp.delete()
             throw IOException("Could not save the profile list")
