@@ -95,10 +95,10 @@ class PresetStoreTest {
     }
 
     @Test
-    fun builtInsCannotBeChangedRenamedOrDeleted() {
+    fun builtInsCannotBeChangedOrDeleted() {
         val s = PresetStore(root)
         val id = PresetStore.builtInId(PresetKind.PRINTER)
-        for (action in listOf<() -> Unit>({ s.update(id, "") }, { s.rename(id, "x") }, { s.delete(id) })) {
+        for (action in listOf<() -> Unit>({ s.update(id, "") }, { s.delete(id) })) {
             try {
                 action()
                 error("expected a refusal")
@@ -226,5 +226,46 @@ class PresetStoreTest {
         s.rename(p.id, "Finer")
         assertEquals(path, s.activePath())
         assertTrue(File(path).readText().contains("print_settings_id = Finer"))
+    }
+
+    @Test
+    fun aBuiltInCanBeRenamedAndKeepsItsNameAfterARestart() {
+        val s = PresetStore(root)
+        s.installBuiltIns(builtIn)
+        val id = PresetStore.builtInId(PresetKind.MATERIAL)
+        assertEquals("My PLA", s.rename(id, " My PLA "))
+        val p = s.find(id)!!
+        assertTrue(p.builtIn)
+        assertEquals("My PLA", p.name)
+        assertEquals("My PLA", s.active(PresetKind.MATERIAL).name)
+        assertEquals("", s.activePath())
+        val again = PresetStore(root)
+        assertEquals("My PLA", again.presets(PresetKind.MATERIAL).first().name)
+        assertEquals(PresetStore.BUILT_IN.getValue(PresetKind.PRINTER).name, again.active(PresetKind.PRINTER).name)
+    }
+
+    @Test
+    fun aRenamedBuiltInGoesIntoTheComposedFileUnderItsNewName() {
+        val s = PresetStore(root)
+        s.installBuiltIns(builtIn)
+        s.add(PresetKind.PROCESS, "Fine", "layer_height = 0.1\n")
+        val path = s.activePath()
+        s.rename(PresetStore.builtInId(PresetKind.MATERIAL), "My PLA")
+        assertEquals(path, s.activePath())
+        val text = File(path).readText()
+        assertTrue(text.contains("filament_settings_id = \"My PLA\""))
+        assertTrue(text.contains("nozzle_temperature = 215"))
+        assertTrue(s.text(PresetStore.builtInId(PresetKind.MATERIAL)).contains("filament_settings_id = \"PLA\""))
+    }
+
+    @Test
+    fun aBuiltInNameStaysUniqueAndCanGoBackToTheOriginal() {
+        val s = PresetStore(root)
+        s.add(PresetKind.MATERIAL, "PETG", "nozzle_temperature = 240\n")
+        val id = PresetStore.builtInId(PresetKind.MATERIAL)
+        assertEquals("PETG (2)", s.rename(id, "PETG"))
+        assertEquals("PLA", s.rename(id, "PLA"))
+        assertEquals("PLA", PresetStore(root).find(id)!!.name)
+        assertEquals("PLA", s.rename(id, "PLA"))
     }
 }
