@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.profile.PresetKind
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.printer.WebcamClient
 import io.github.reyvanza.pocketslicer.printer.WebcamSource
@@ -71,6 +72,8 @@ fun SliceScreen(
     profiles: ProfilesController,
     onProfiles: () -> Unit,
     onUseProjectSettings: () -> Unit,
+    onEditProfile: (String) -> Unit = {},
+    onSaveToProfile: (Map<PresetKind, String>?) -> Unit = {},
     onAdvanced: () -> Unit = {},
     onAbout: () -> Unit = {},
     onLog: () -> Unit = {},
@@ -187,7 +190,7 @@ fun SliceScreen(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.manage_profiles)) },
                             enabled = !busy && !uploading,
-                            onClick = { menuOpen = false; onProfiles() },
+                            onClick = { menuOpen = false; profiles.showKind(PresetKind.PRINTER); onProfiles() },
                             modifier = Modifier.testTag("manageProfiles"),
                         )
                     }
@@ -272,6 +275,7 @@ fun SliceScreen(
                 SliceContent(
                     state, profileState, profiles, controller, busy, uploading, onProfiles, onAdvanced,
                     onSave, onShare, onPreviewGcode = { onDestination(Destination.PREPARE) },
+                    onEditProfile = onEditProfile, onSaveToProfile = onSaveToProfile,
                 )
             }
             Destination.PRINT -> Column(
@@ -364,15 +368,20 @@ private fun SliceContent(
     onSave: (suggestedName: String) -> Unit,
     onShare: (File) -> Unit,
     onPreviewGcode: () -> Unit,
+    onEditProfile: (String) -> Unit,
+    onSaveToProfile: (Map<PresetKind, String>?) -> Unit,
 ) {
     val phase = state.phase
     ProfileChipRow(
         profileState = profileState,
         enabled = PhoneLayout.chipsEnabled(phase, uploading, profileState.busy),
         onSelect = profiles::select,
-        onManage = onProfiles,
+        onManage = { kind -> profiles.showKind(kind); onProfiles() },
+        onEdit = onEditProfile,
         onAddFromLibrary = profiles::addFromLibrary,
     )
+    var saveOpen by rememberSaveable { mutableStateOf(false) }
+    val pending = controller.pendingChanges(state)
     if (state.model == null) {
         Text(stringResource(R.string.slice_needs_model), style = MaterialTheme.typography.bodySmall)
     } else {
@@ -393,6 +402,21 @@ private fun SliceContent(
                     pluralStringResource(R.plurals.advanced_changed_count, state.advanced.size, state.advanced.size),
             )
         }
+        if (pending.isNotEmpty()) {
+            OutlinedButton(
+                onClick = { saveOpen = true },
+                enabled = !busy && !profileState.busy,
+                modifier = Modifier.testTag("saveToProfile"),
+            ) { Text(stringResource(R.string.save_to_profile)) }
+        }
+    }
+    if (saveOpen && pending.isNotEmpty()) {
+        SaveSettingsDialog(
+            changes = pending,
+            active = profileState.active,
+            onSave = { names -> saveOpen = false; onSaveToProfile(names) },
+            onDismiss = { saveOpen = false },
+        )
     }
 
     when (phase) {

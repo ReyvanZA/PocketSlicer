@@ -83,6 +83,8 @@ class MainActivity : ComponentActivity() {
                         onShare = ::share,
                         onProfiles = { open(Route.PROFILES) },
                         onUseProjectSettings = viewModel::useProjectSettings,
+                        onEditProfile = { id -> viewModel.editor.open(id); open(Route.PRESET_EDIT) },
+                        onSaveToProfile = viewModel::saveToProfile,
                         onAdvanced = { open(Route.ADVANCED) },
                         onAbout = { open(Route.ABOUT) },
                         onLog = { open(Route.LOG) },
@@ -99,6 +101,12 @@ class MainActivity : ComponentActivity() {
                     Route.PROFILES -> ProfilesScreen(
                         controller = viewModel.profiles,
                         onImport = { pickProfile.launch(ProfileFiles.PICKER_MIME_TYPES) },
+                        onEdit = { id -> viewModel.editor.open(id); open(Route.PRESET_EDIT) },
+                        onBack = goBack,
+                    )
+                    Route.PRESET_EDIT -> PresetEditScreen(
+                        editor = viewModel.editor,
+                        profiles = viewModel.profiles,
                         onBack = goBack,
                     )
                     Route.ADVANCED -> AdvancedScreen(

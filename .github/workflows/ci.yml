@@ -72,6 +72,8 @@ jobs:
             clang-18 libclang-rt-18-dev libc++-18-dev libc++abi-18-dev
       - name: Fetch pinned OrcaSlicer source
         run: engine/fetch_orca.sh
+      - name: App's printer, material and process key lists match the pinned source
+        run: python3 tools/gen_preset_keys.py --check engine/third_party/OrcaSlicer/src/libslic3r/Preset.cpp
       - name: Restore dependencies
         id: deps-cache
         uses: actions/cache@v4

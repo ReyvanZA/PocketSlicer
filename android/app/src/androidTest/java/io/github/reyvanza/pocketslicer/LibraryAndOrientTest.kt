@@ -41,34 +41,45 @@ class LibraryAndOrientTest {
     }
 
     @Test
-    fun theNewProfileIsActiveAndSlices() {
-        open("cube_20mm.stl").use {
-            waitFor("modelName")
-            compose.onNodeWithTag("navSlice").performClick()
-            compose.onNodeWithTag("chip:PRINTER").performClick()
-            waitFor("sheetLibrary", 10_000)
-            compose.onNodeWithTag("sheetLibrary").performClick()
-            waitFor("library:printer:cr10", 10_000)
-            compose.onNodeWithTag("library:printer:cr10").performClick()
-            compose.onNodeWithTag("library:material:petg").performClick()
-            compose.onNodeWithTag("libraryAdd").performClick()
-            compose.waitUntil(30_000) {
-                compose.onAllNodes(hasContentDescription("Printer: Creality CR-10")).fetchSemanticsNodes().isNotEmpty() &&
-                    compose.onAllNodes(hasContentDescription("Material: Generic PETG")).fetchSemanticsNodes().isNotEmpty()
+    fun aLibraryPrinterAndMaterialAreAddedSeparatelyAndSlice() {
+        val before = TestModels.profiles()
+        try {
+            open("cube_20mm.stl").use {
+                waitFor("modelName")
+                compose.onNodeWithTag("navSlice").performClick()
+                compose.onNodeWithTag("chip:PRINTER").performClick()
+                waitFor("sheetLibrary", 10_000)
+                compose.onNodeWithTag("sheetLibrary").performClick()
+                waitFor("library:printer:cr10", 10_000)
+                compose.onNodeWithTag("library:printer:cr10").performClick()
+                compose.onNodeWithTag("libraryAdd").performClick()
+                compose.waitUntil(30_000) {
+                    compose.onAllNodes(hasContentDescription("Printer: Creality CR-10")).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("chip:MATERIAL").performClick()
+                waitFor("sheetLibrary", 10_000)
+                compose.onNodeWithTag("sheetLibrary").performClick()
+                waitFor("library:material:petg", 10_000)
+                compose.onNodeWithTag("library:material:petg").performClick()
+                compose.onNodeWithTag("libraryAdd").performClick()
+                compose.waitUntil(30_000) {
+                    compose.onAllNodes(hasContentDescription("Material: Generic PETG")).fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodes(hasContentDescription("Printer: Creality CR-10")).fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodes(hasContentDescription("Process: PLA 0.20mm 0.6")).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("slice").assertIsEnabled().performClick()
+                waitFor("pinnedSend", 120_000)
+                compose.onNodeWithTag("chip:PRINTER").performClick()
+                waitFor("sheetOption:builtin-printer", 10_000)
+                compose.onNodeWithTag("sheetOption:builtin-printer").performClick()
+                compose.waitUntil(10_000) {
+                    compose.onAllNodes(hasContentDescription("Printer: Ender-3 Pro 0.6 nozzle")).fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodes(hasContentDescription("Material: Generic PETG")).fetchSemanticsNodes().isNotEmpty()
+                }
             }
-            compose.onNodeWithTag("slice").assertIsEnabled().performClick()
-            waitFor("pinnedSend", 120_000)
-            compose.onNodeWithTag("chip:PRINTER").performClick()
-            waitFor("sheetOption:builtin", 10_000)
-            compose.onNodeWithTag("sheetOption:builtin").performClick()
-            compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Printer: Ender-3 Pro 0.6 nozzle")).fetchSemanticsNodes().isNotEmpty() }
+        } finally {
+            TestModels.restoreProfiles(before)
         }
-        deleteLibraryProfiles()
-    }
-
-    private fun deleteLibraryProfiles() {
-        val store = io.github.reyvanza.pocketslicer.profile.ProfileStore(java.io.File(TestModels.target.filesDir, "profiles"))
-        store.profiles().filter { it.importedFrom == "Library" }.forEach { store.delete(it.id) }
     }
 
     @Test

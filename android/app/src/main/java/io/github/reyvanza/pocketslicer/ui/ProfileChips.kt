@@ -32,19 +32,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.profile.PresetKind
+import io.github.reyvanza.pocketslicer.profile.ProfileLibrary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileChipRow(
     profileState: ProfilesState,
     enabled: Boolean,
-    onSelect: (String) -> Unit,
-    onManage: () -> Unit,
-    onAddFromLibrary: (printerId: String?, materialId: String?) -> Unit,
+    onSelect: (PresetKind, String) -> Unit,
+    onManage: (PresetKind) -> Unit,
+    onEdit: (String) -> Unit,
+    onAddFromLibrary: (PresetKind, String) -> Unit,
 ) {
     var openKind by rememberSaveable { mutableStateOf<String?>(null) }
-    var libraryOpen by rememberSaveable { mutableStateOf(false) }
-    val kind = openKind?.let { name -> ChipKind.entries.firstOrNull { it.name == name } }
+    var libraryKind by rememberSaveable { mutableStateOf<String?>(null) }
+    val kind = openKind?.let { name -> PresetKind.entries.firstOrNull { it.name == name } }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (chip in PhoneLayout.chips(profileState.active)) {
             val kindName = stringResource(chipTitle(chip.kind))
@@ -57,16 +60,17 @@ fun ProfileChipRow(
         }
     }
     if (kind != null && enabled) {
+        val active = profileState.active(kind)
         ModalBottomSheet(onDismissRequest = { openKind = null }) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(chipTitle(kind)), style = MaterialTheme.typography.titleLarge)
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    for (o in PhoneLayout.sheetOptions(kind, profileState.profiles, profileState.active.id)) {
+                    for (o in PhoneLayout.sheetOptions(profileState.presets(kind), active.id)) {
                         Row(
                             Modifier.fillMaxWidth()
                                 .clickable(role = Role.RadioButton) {
                                     openKind = null
-                                    if (!o.selected) onSelect(o.profileId)
+                                    if (!o.selected) onSelect(kind, o.profileId)
                                 }
                                 .testTag("sheetOption:${o.profileId}")
                                 .padding(vertical = 4.dp),
@@ -82,27 +86,40 @@ fun ProfileChipRow(
                         }
                     }
                 }
-                TextButton(onClick = { openKind = null; libraryOpen = true }, modifier = Modifier.testTag("sheetLibrary")) {
-                    Text(stringResource(R.string.sheet_library))
+                TextButton(onClick = { openKind = null; onEdit(active.id) }, modifier = Modifier.testTag("sheetEdit")) {
+                    Text(stringResource(R.string.sheet_edit, active.name), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                TextButton(onClick = { openKind = null; onManage() }, modifier = Modifier.testTag("sheetManage")) {
-                    Text(stringResource(R.string.sheet_manage))
+                if (ProfileLibrary.items(kind).isNotEmpty()) {
+                    TextButton(onClick = { openKind = null; libraryKind = kind.name }, modifier = Modifier.testTag("sheetLibrary")) {
+                        Text(stringResource(R.string.sheet_library))
+                    }
+                }
+                TextButton(onClick = { openKind = null; onManage(kind) }, modifier = Modifier.testTag("sheetManage")) {
+                    Text(stringResource(manageTitle(kind)))
                 }
             }
         }
     }
-    LaunchedEffect(enabled) { if (!enabled) libraryOpen = false }
-    if (libraryOpen && enabled) {
+    LaunchedEffect(enabled) { if (!enabled) libraryKind = null }
+    val library = libraryKind?.let { name -> PresetKind.entries.firstOrNull { it.name == name } }
+    if (library != null && enabled) {
         LibraryDialog(
-            activeName = profileState.active.name,
-            onAdd = { printer, material -> libraryOpen = false; onAddFromLibrary(printer, material) },
-            onDismiss = { libraryOpen = false },
+            kind = library,
+            baseName = profileState.active(library).name,
+            onAdd = { item -> libraryKind = null; onAddFromLibrary(library, item) },
+            onDismiss = { libraryKind = null },
         )
     }
 }
 
-private fun chipTitle(kind: ChipKind): Int = when (kind) {
-    ChipKind.PRINTER -> R.string.chip_printer
-    ChipKind.MATERIAL -> R.string.chip_material
-    ChipKind.PROCESS -> R.string.chip_process
+fun chipTitle(kind: PresetKind): Int = when (kind) {
+    PresetKind.PRINTER -> R.string.chip_printer
+    PresetKind.MATERIAL -> R.string.chip_material
+    PresetKind.PROCESS -> R.string.chip_process
+}
+
+fun manageTitle(kind: PresetKind): Int = when (kind) {
+    PresetKind.PRINTER -> R.string.manage_printers
+    PresetKind.MATERIAL -> R.string.manage_materials
+    PresetKind.PROCESS -> R.string.manage_processes
 }

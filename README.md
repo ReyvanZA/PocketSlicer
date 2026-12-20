@@ -51,7 +51,7 @@ your desktop would make with the same settings.
 | 🧩 **3MF projects** | Pick a plate (with the project's own plate pictures), keep the desktop placement or centre it on the bed |
 | 🧊 **3D view** | See the plate exactly as it will be sliced: the bed, every part, and anything that does not fit in orange. After slicing, step through the G-code layer by layer. Drag to turn, pinch to zoom |
 | 📐 **Model tools** | Lay flat, tap a face in the 3D view to lay it on the bed, move and turn objects, scale, fix models drawn in inches or centimetres, scale to fit the bed, with a fit check after every change |
-| ⚙️ **Profiles** | Import from an OrcaSlicer project (.3mf) or OrcaSlicer G-code, with OrcaSlicer's own checks. Keep several, switch from the main screen, rename, duplicate, delete |
+| ⚙️ **Profiles** | Separate printer, material and process profiles, like OrcaSlicer. Import them from an OrcaSlicer project (.3mf) or OrcaSlicer G-code, with OrcaSlicer's own checks. Switch each one from the Slice screen, edit its settings (simple, or all with Advanced), save or save as, rename, duplicate, delete |
 | 🎚️ **Quick settings** | Layer height, walls and supports right on the main screen, plus a searchable list of every setting |
 | 🖨️ **Send to Mainsail** | Set up a Klipper printer by its Mainsail address (and API key, if it has one), test the connection, then **Send to printer** (upload, and open it in Mainsail's viewer) or **Print** (upload and start, after a confirmation); after a print starts, the app shows its progress, nozzle and bed temperatures and state, refreshed every 3 seconds |
 | 🖼️ **G-code thumbnail** | A picture of the sliced part is written into the G-code (a switch under Settings, on by default), so Mainsail and Fluidd show it in the file list. Marlin printers ignore it |
@@ -173,6 +173,7 @@ we learn from your feedback.
 | 20 | Printer camera: switch it on in the printer setup with its stream or snapshot address (the printer can suggest it), and the Print screen shows the live view | Done |
 | 21 | Privacy clean-up: every build checks the whole git history and the APK for secrets and private data, and the release is blocked if anything is found. Also fixes from a code review: no commands from shared projects, no private hosts in downloads, release builds only with the private key, plain http only on the home network, encrypted printer key, engine reply time limits, and smaller robustness fixes | Done |
 | 22 | Follow-ups from the second code review ([docs/code-assessment.md](docs/code-assessment.md)): a new beta built from the fixed code, protected release tags, and the remaining engine and download hardening | Planned |
+| 23 | Separate printer, material and process profiles: each chip lists and manages only its own kind; edit any profile's settings (simple ones, or all of them with Advanced), Save or Save as new; save changed slice settings back into the profile; existing profiles are split automatically | In progress |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, tablet layout and landscape, sending to OctoPrint or PrusaLink,

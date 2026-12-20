@@ -7,6 +7,7 @@ enum class Route(val destination: Destination? = null) {
     SLICE(Destination.SLICE),
     PRINT(Destination.PRINT),
     PROFILES,
+    PRESET_EDIT,
     ADVANCED,
     ABOUT,
     PRINTER,

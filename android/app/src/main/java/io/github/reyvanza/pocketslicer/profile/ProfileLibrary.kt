@@ -1,10 +1,11 @@
 package io.github.reyvanza.pocketslicer.profile
 
 object ProfileLibrary {
-    enum class Kind { PRINTER, MATERIAL }
+    enum class Kind(val preset: PresetKind) { PRINTER(PresetKind.PRINTER), MATERIAL(PresetKind.MATERIAL) }
 
     enum class Shape {
         SCALAR,
+        TEXT,
         NUMBERS,
         STRINGS,
     }
@@ -90,13 +91,11 @@ object ProfileLibrary {
 
     fun find(id: String, kind: Kind): Item? = (if (kind == Kind.PRINTER) printers else materials).firstOrNull { it.id == id }
 
-    fun profileName(printer: Item?, material: Item?, base: StoredProfile): String {
-        val printerPart = printer?.name ?: base.info.printerName.ifBlank { "Printer" }
-        val materialPart = material?.name ?: base.info.filamentName.ifBlank { "Filament" }
-        return "$printerPart · $materialPart"
+    fun items(kind: PresetKind): List<Item> = when (kind) {
+        PresetKind.PRINTER -> printers
+        PresetKind.MATERIAL -> materials
+        PresetKind.PROCESS -> emptyList()
     }
-
-    fun settings(printer: Item?, material: Item?): List<Setting> = printer?.settings.orEmpty() + material?.settings.orEmpty()
 }
 
 object ProfileIni {
@@ -127,22 +126,5 @@ object ProfileIni {
         return line.substring(0, eq).trim().takeIf { it.isNotEmpty() }
     }
 
-    private fun render(s: ProfileLibrary.Setting, old: String): String = when (s.shape) {
-        ProfileLibrary.Shape.SCALAR -> s.value
-        ProfileLibrary.Shape.NUMBERS -> List(count(old, ',')) { s.value }.joinToString(",")
-        ProfileLibrary.Shape.STRINGS -> List(count(old, ';')) { "\"${s.value}\"" }.joinToString(";")
-    }
-
-    private fun count(old: String, separator: Char): Int {
-        if (old.isEmpty()) return 1
-        if (separator == ';') {
-            var n = 1
-            var quoted = false
-            for (c in old) {
-                if (c == '"') quoted = !quoted else if (c == separator && !quoted) n++
-            }
-            return n
-        }
-        return old.count { it == separator } + 1
-    }
+    private fun render(s: ProfileLibrary.Setting, old: String): String = PresetIni.encode(s.value, s.shape, old)
 }

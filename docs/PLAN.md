@@ -42,6 +42,17 @@ decisions the code depends on.
   The settings file is patched, then read back by the engine, so OrcaSlicer's checks run on it. The
   values are generic and uncalibrated; no vendor presets.
 
+- Separate printer, material and process profiles (Rey, 2026-12-20): like OrcaSlicer, a profile is
+  one of three kinds, kept in its own file with only that kind's settings (OrcaSlicer's own key lists,
+  generated from the pinned source by `tools/gen_preset_keys.py` and checked in CI). The app joins the
+  active three into one file for the engine. Each chip's sheet lists only its kind, with Edit, Add from
+  library (printer and material) and Manage; Manage profiles has a tab per kind with Edit, Rename,
+  Duplicate and Delete. Edit shows the kind's settings, simple ones by default and all of them with the
+  Advanced switch (printer: bed size, height, nozzle, retraction, limits, start and end G-code); Save
+  writes the profile, Save as new makes a copy; built-in profiles can only be saved as new. Changed
+  slice settings can be saved into the active process and material, or as new ones. Every save is read
+  back by the engine first. Old combined profiles are split once on update.
+
 - Auto-orient (Rey, 2026-12-20): one tap in the 3D view lays the face that leaves the least overhang
   (faces steeper than 45 degrees from the vertical, base at least 1% of the surface) on the bed for the
   selected copy, as a lay-on-face edit, so Undo takes it back. It says when the model is already the
