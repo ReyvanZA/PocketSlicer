@@ -138,7 +138,13 @@ class ToolpathCache {
     }
 }
 
-enum class ViewTool { LOOK, LAY_FACE, MOVE }
+enum class ViewTool {
+    LOOK, LAY_FACE, MOVE;
+
+    companion object {
+        val DEFAULT = LOOK
+    }
+}
 
 class ModelEditActions(
     val onEdit: (ModelEdit) -> Boolean,
@@ -179,7 +185,7 @@ fun PreviewTab(
     var chosenLayer by remember(gcode) { mutableStateOf<Float?>(null) }
     var onlyThisLayer by remember(gcode) { mutableStateOf(false) }
     val layerCount = toolpaths?.layerCount ?: 1
-    var tool by remember { mutableStateOf(ViewTool.LAY_FACE) }
+    var tool by remember(state.model) { mutableStateOf(ViewTool.DEFAULT) }
     val editable = !state.inspecting && state.phase !is Phase.Slicing && state.phase !is Phase.Importing
     val lastLayer = LayerChoice.position(chosenLayer, layerCount)
     val shownLayer = LayerChoice.shown(chosenLayer, layerCount)
@@ -447,6 +453,7 @@ private fun SceneView(
     var camera by remember(resetKey) { mutableStateOf<OrbitCamera?>(null) }
     var drag by remember(plate) { mutableStateOf<CopySelection?>(null) }
     val scope = rememberCoroutineScope()
+    val tapPick = remember { AtomicReference<kotlinx.coroutines.Job?>(null) }
     val slop = LocalViewConfiguration.current.touchSlop
     val currentActions by rememberUpdatedState(actions)
     val shown = camera ?: OrbitCamera.framing(frameBox, aspect)
@@ -562,11 +569,13 @@ private fun SceneView(
                         } else if (!moved && !multi && canEdit && plate != null) {
                             val cam = camera ?: OrbitCamera.framing(frameBox, aspect)
                             val ray = cam.ray(startPosition.x, startPosition.y, width, height)
-                            scope.launch {
-                                val hit = withContext(Dispatchers.Default) { FacePicker.pick(plate, ray) }
-                                currentActions.onSelect(hit?.let { CopyRef(it.mesh.objectIndex, it.mesh.copy) })
-                                if (hit != null && tool == ViewTool.LAY_FACE) currentActions.onEdit(ViewEdits.layOnFace(hit))
-                            }
+                            tapPick.getAndSet(
+                                scope.launch {
+                                    val hit = withContext(Dispatchers.Default) { FacePicker.pick(plate, ray) }
+                                    currentActions.onSelect(hit?.let { CopyRef(it.mesh.objectIndex, it.mesh.copy) })
+                                    if (hit != null && tool == ViewTool.LAY_FACE) currentActions.onEdit(ViewEdits.layOnFace(hit))
+                                },
+                            )?.cancel()
                         }
                     }
                 },
