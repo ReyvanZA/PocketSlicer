@@ -19,6 +19,7 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
 
     companion object {
         const val NEEDS_ADDRESS = "Enter the camera's stream or snapshot address"
+        const val NEEDS_HTTPS = "http is only for cameras on your own network. Use https:// for other addresses"
         const val NOT_AN_ADDRESS = "That is not a camera address. Try /webcam/?action=stream"
 
         /**
@@ -34,7 +35,7 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
                 "://" in t -> t
                 else -> {
                     val first = t.substringBefore('/').substringBefore('?')
-                    if ('.' in first || ':' in first) "${if (PrinterAddress.isLocalHost(first.substringBefore(':'))) "http" else "https"}://$t" else address.base + "/" + t
+                    if ('.' in first || ':' in first) "${PrinterAddress.defaultScheme(t)}://$t" else address.base + "/" + t
                 }
             }
             val uri = try {
@@ -53,7 +54,7 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
         fun problem(enabled: Boolean, url: String, address: PrinterAddress): String? = when {
             !enabled -> null
             url.isBlank() -> NEEDS_ADDRESS
-            resolveUrl(url, address) == null -> NOT_AN_ADDRESS
+            resolveUrl(url, address) == null -> if (url.trim().startsWith("http://", ignoreCase = true)) NEEDS_HTTPS else NOT_AN_ADDRESS
             else -> null
         }
 

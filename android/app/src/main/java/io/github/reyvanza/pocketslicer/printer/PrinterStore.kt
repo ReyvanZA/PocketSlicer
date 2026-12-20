@@ -16,7 +16,7 @@ class PrinterStore(private val file: File) {
         if (!file.isFile) return null
         return try {
             val json = JSONObject(file.readText())
-            val address = PrinterAddress.parse(json.optString(ADDRESS)) ?: return null
+            val address = PrinterAddress.parseStored(json.optString(ADDRESS)) ?: return null
             val cam = json.optJSONObject(WEBCAM)
             PrinterConfig(
                 address,

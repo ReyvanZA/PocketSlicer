@@ -31,7 +31,12 @@ data class PrinterAddress private constructor(val base: String) {
          * Reads what the user typed: a host or IP, with or without `http://`, a
          * port, or a pasted Mainsail page URL. Returns null when it is not one.
          */
-        fun parse(text: String): PrinterAddress? {
+        fun parse(text: String): PrinterAddress? = parse(text, allowPublicHttp = false)
+
+        /** Reads an address saved by an earlier version, which accepted plain http to any host. */
+        fun parseStored(text: String): PrinterAddress? = parse(text, allowPublicHttp = true)
+
+        private fun parse(text: String, allowPublicHttp: Boolean): PrinterAddress? {
             val trimmed = text.trim()
             if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
             // No scheme typed: plain http on the home network, https for anything else.
@@ -46,7 +51,7 @@ data class PrinterAddress private constructor(val base: String) {
             // A host with characters URI does not accept (e.g. "_") leaves host null.
             val host = uri.host?.takeIf { it.isNotEmpty() } ?: return null
             if (uri.userInfo != null) return null
-            if (scheme == "http" && !isLocalHost(host)) return null
+            if (scheme == "http" && !allowPublicHttp && !isLocalHost(host)) return null
             if (uri.port != -1 && uri.port !in MIN_PORT..MAX_PORT) return null
             val port = if (uri.port == -1) "" else ":${uri.port}"
             return PrinterAddress("$scheme://${host.lowercase()}$port")
@@ -71,17 +76,18 @@ data class PrinterAddress private constructor(val base: String) {
                     (address.address.size == 4 && (address.address[0].toInt() and 0xFF) == 100 && (address.address[1].toInt() and 0xC0) == 64) ||
                     (address.address.size == 16 && (address.address[0].toInt() and 0xFE) == 0xFC)
             }
-            return '.' !in name || name.endsWith(".local")
+            return '.' !in name || LOCAL_SUFFIXES.any { name.endsWith(it) } || name == "fritz.box"
         }
 
         /** http for a host typed without a scheme that is on the home network, else https. */
-        private fun defaultScheme(typed: String): String {
+        internal fun defaultScheme(typed: String): String {
             val host = typed.substringBefore('/').substringBefore('?').substringBefore('#').let { authority ->
                 if (authority.startsWith("[")) authority.substringBefore(']') + "]" else authority.substringBefore(':')
             }
             return if (isLocalHost(host)) "http" else "https"
         }
 
+        private val LOCAL_SUFFIXES = listOf(".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".localhost", ".intranet")
         private val IPV4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
         private const val MIN_PORT = 1
         private const val MAX_PORT = 65535
@@ -115,7 +121,7 @@ data class PrinterAddress private constructor(val base: String) {
             } catch (_: URISyntaxException) {
                 null
             } ?: return null
-            return if (isLocalHost(host)) null else "http is only for printers on your own network (192.168.x.x, 10.x.x.x, .local). Use https:// for $host"
+            return if (isLocalHost(host)) null else "http is only for printers on your own network (192.168.x.x, 10.x.x.x, .local, .lan). Use https:// for $host"
         }
 
         /** Query value encoding with %20 for spaces: Mainsail's router does not read "+" as a space. */

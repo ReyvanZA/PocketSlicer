@@ -31,6 +31,16 @@ class WebcamTest {
         assertEquals("http://ender3:8080/s", resolve("ender3:8080/s"))
     }
 
+    @Test fun bracketedIpv6CamerasGetTheRightScheme() {
+        assertEquals("https://[2606:4700::1111]:8443/stream", resolve("[2606:4700::1111]:8443/stream"))
+        assertEquals("http://[fd12::1]:8080/s", resolve("[fd12::1]:8080/s"))
+    }
+
+    @Test fun aRefusedPlainHttpCameraSaysWhy() {
+        assertEquals(WebcamConfig.NEEDS_HTTPS, WebcamConfig.problem(true, "http://cam.example.com/s", address))
+        assertEquals(WebcamConfig.NOT_AN_ADDRESS, WebcamConfig.problem(true, "two words", address))
+    }
+
     @Test fun otherThingsAreNotCameraAddresses() {
         assertNull(resolve(""))
         assertNull(resolve("ftp://cam/x"))

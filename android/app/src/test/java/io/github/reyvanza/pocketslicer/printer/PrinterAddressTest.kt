@@ -91,4 +91,20 @@ class PrinterAddressTest {
         assertNull(PrinterAddress.cleartextProblem("https://printer.example"))
         assertNull(PrinterAddress.cleartextProblem("printer.example"))
     }
+
+    @Test fun homeNetworkNamesAndEdgeAddresses() {
+        for (ok in listOf("http://ender3.lan", "http://printer.home.arpa", "http://fritz.box", "http://ender3.localdomain", "http://[::ffff:192.168.1.5]", "http://172.31.0.1", "http://ENDER3.LOCAL")) {
+            assertNotNull(ok, parsed(ok))
+        }
+        for (bad in listOf("http://[::ffff:8.8.8.8]", "http://999.1.1.1", "http://172.32.0.1", "HTTP://Printer.Example", "http://100.128.0.1")) {
+            assertNull(bad, parsed(bad))
+        }
+        assertEquals("http://ender3.lan", parsed("ender3.lan"))
+    }
+
+    @Test fun anAddressSavedByAnEarlierVersionStillLoads() {
+        assertNull(PrinterAddress.parse("http://printer.mydomain.net"))
+        assertEquals("http://printer.mydomain.net", PrinterAddress.parseStored("http://printer.mydomain.net")?.toString())
+        assertNull(PrinterAddress.parseStored("ftp://printer.mydomain.net"))
+    }
 }
