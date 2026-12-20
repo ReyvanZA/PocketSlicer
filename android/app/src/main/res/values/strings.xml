@@ -14,8 +14,6 @@
     <string name="save_gcode">Save G-code</string>
     <string name="share_gcode">Share G-code</string>
     <string name="no_model">Open an STL or 3MF file to start.</string>
-    <string name="profile_label">Profile: %1$s</string>
-    <string name="change">Change</string>
     <string name="back">Back</string>
     <string name="ok">OK</string>
     <string name="rename">Rename</string>
@@ -209,6 +207,11 @@
     <string name="role_prime_tower">Prime tower</string>
     <string name="role_custom">Start and end G-code</string>
     <string name="role_other">Other</string>
+    <string name="chip_printer">Printer</string>
+    <string name="chip_material">Material</string>
+    <string name="chip_process">Process</string>
+    <string name="sheet_manage">Manage profiles…</string>
+    <string name="send_to_printer_pinned">Send to printer</string>
     <string name="nav_prepare">Prepare</string>
     <string name="nav_slice">Slice</string>
     <string name="nav_print">Print</string>

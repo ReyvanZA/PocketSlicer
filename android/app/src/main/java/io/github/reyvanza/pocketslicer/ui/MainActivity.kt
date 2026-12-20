@@ -66,7 +66,6 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 var navState by rememberSaveable { mutableStateOf(BackStack.START.encode()) }
                 val nav = BackStack.decode(navState)
-                var tab by rememberSaveable { mutableStateOf(MainTab.MODEL) }
                 // Real back stack: Back closes a screen opened on top, then leaves Slice or Print for Prepare.
                 BackHandler(enabled = nav.canGoBack) { nav.back()?.let { navState = it.encode() } }
                 val goBack = { nav.back()?.let { navState = it.encode() }; Unit }
@@ -94,8 +93,6 @@ class MainActivity : ComponentActivity() {
                         onOpenUrl = ::openUrl,
                         destination = nav.destination,
                         onDestination = { navState = nav.goTo(it).encode() },
-                        tab = tab,
-                        onTab = { tab = it },
                     )
                     Route.PRINTER -> PrinterScreen(
                         controller = viewModel.printer,
