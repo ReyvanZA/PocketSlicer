@@ -149,10 +149,10 @@ class MoonrakerClient(
                     val buf = ByteArray(64 * 1024)
                     var sent = 0L
                     var shown = 0
-                    while (true) {
+                    while (sent < size) {
                         if (canceled()) throw UploadCanceledException()
-                        val n = input.read(buf)
-                        if (n < 0) break
+                        val n = input.read(buf, 0, minOf(buf.size.toLong(), size - sent).toInt())
+                        if (n < 0) throw PrinterException(FILE_CHANGED)
                         out.write(buf, 0, n)
                         sent += n
                         val pct = if (size == 0L) 100 else (sent * 100 / size).toInt()
@@ -161,6 +161,7 @@ class MoonrakerClient(
                             progress(pct)
                         }
                     }
+                    if (input.read() >= 0) throw PrinterException(FILE_CHANGED)
                 }
                 out.write(tail)
             }
@@ -187,7 +188,7 @@ class MoonrakerClient(
         val code = conn.responseCode
         if (code in 200..299) return conn.inputStream.use { it.readLimited() }
         val body = conn.errorStream?.use { runCatching { it.readLimited() }.getOrNull() }.orEmpty()
-        throw PrinterException(httpError(code, errorMessage(body), config))
+        throw PrinterException(httpError(code, errorMessage(body), config, conn.getHeaderField("Location")))
     }
 
     private fun explain(e: IOException, config: PrinterConfig): IOException = when (e) {
@@ -277,7 +278,32 @@ class MoonrakerClient(
             JSONObject(body).optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
         }.getOrNull()
 
-        fun httpError(code: Int, message: String?, config: PrinterConfig): String = when (code) {
+        private const val FILE_CHANGED = "The G-code changed while it was being sent. Slice again and send it once more."
+
+        fun redirectTarget(location: String?, from: PrinterConfig): String? {
+            val text = location?.trim().orEmpty()
+            if (text.isEmpty()) return null
+            val absolute = try {
+                java.net.URI(from.address.base + "/").resolve(text)
+            } catch (_: java.net.URISyntaxException) {
+                return null
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
+            val host = absolute.host ?: return null
+            val port = if (absolute.port == -1) "" else ":${absolute.port}"
+            return "${absolute.scheme?.lowercase()}://${host.lowercase()}$port"
+        }
+
+        fun httpError(code: Int, message: String?, config: PrinterConfig, location: String? = null): String = when (code) {
+            301, 302, 303, 307, 308 -> {
+                val target = redirectTarget(location, config)
+                if (target == null) {
+                    "The printer sent the app to another address. Use the address you open Mainsail with."
+                } else {
+                    "The printer answered from another address, $target. Change the printer address (keep any path you use) and try again. The app does not follow it, so the API key is not sent anywhere else."
+                }
+            }
             401, 403 -> if (code == 403 && message != null && !message.contains("unauthorized", ignoreCase = true)) {
                 "The printer refused: $message"
             } else if (config.apiKey.isBlank()) {

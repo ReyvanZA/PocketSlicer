@@ -52,9 +52,10 @@ artifact).
 
 ### Signing
 
-Debug and release APKs are signed with the committed `app/debug.keystore`, so every build, from CI
-or a computer, installs over the copy on the phone. To sign releases with a private key instead,
-keep the keystore out of the repository and pass:
+Debug APKs (and the on-phone test APK) are signed with the committed `app/debug.keystore`, so every
+build, from CI or a computer, installs over the copy on the phone. A release APK is never signed
+with that public key: `assembleRelease` fails unless you pass a private key. Keep the keystore out
+of the repository and pass:
 
 ```sh
 ./gradlew :app:assembleRelease \
@@ -64,8 +65,11 @@ keep the keystore out of the repository and pass:
     -Ppocketslicer.releaseKeyPassword=...
 ```
 
-Android refuses an update signed with a different key, so the first install with the new key needs
-the app uninstalled first (imported profiles are lost; export them as G-code from the desktop again).
+Android refuses an update signed with a different key, so a phone that has a debug-signed build
+needs the app uninstalled first before the release APK goes on (imported profiles are lost; export
+them as G-code from the desktop again).
+
+Debug and release APKs use different keys, so one cannot be installed over the other.
 
 ### Publishing a beta
 

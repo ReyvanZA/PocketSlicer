@@ -105,7 +105,7 @@ decisions the code depends on.
 6. Model tools
 7. Settings, results and output
 8. Hardening and install
-9. Privacy clean-up: audit of history, releases and test files (2026-12-20: clean), CI privacy scan of history and APKs (`tools/privacy_scan.py`), GitHub secret scanning and push protection, machine names kept out of public PR text
+9. Privacy clean-up: audit of history, releases and test files (2026-12-20: clean), CI privacy scan of history and APKs (`tools/privacy_scan.py`), GitHub secret scanning and push protection, machine names kept out of public PR text; then the 2026-12-20 code assessment findings, High first and one themed pull request each: no shell command from `post_process` or plug-in settings, no private, local or link-local hosts in model downloads, release builds only with the private key (the debug key never signs a release), plain http only for printers and cameras on the home network, "Open with" only for `content://` addresses and no API key in saved state, then the Medium findings (Moonraker redirects and upload size, crash report writes, JNI and engine robustness, crash and hang guards in the app)
 
 ## Quality gates (every phase)
 

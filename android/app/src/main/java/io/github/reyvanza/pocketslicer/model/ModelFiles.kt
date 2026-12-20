@@ -8,6 +8,10 @@ import java.io.OutputStream
 enum class ModelType(val extension: String) { STL("stl"), THREE_MF("3mf") }
 
 object ModelFiles {
+    fun clearOldModels(dir: java.io.File, keep: java.io.File) {
+        dir.listFiles()?.forEach { if (it != keep && it.isFile && it.name.startsWith("model.") && !it.name.endsWith(".part")) it.delete() }
+    }
+
     val PICKER_MIME_TYPES = arrayOf(
         "model/stl",
         "model/x.stl-binary",

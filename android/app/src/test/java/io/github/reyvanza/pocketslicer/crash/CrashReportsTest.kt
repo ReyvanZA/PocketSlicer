@@ -113,4 +113,48 @@ class CrashReportsTest {
         assertNull(PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_USER_REQUESTED, engine = false))
         assertNull(PocketSlicerApp.reasonName(ApplicationExitInfo.REASON_EXIT_SELF, engine = true))
     }
+
+    @Test
+    fun parallelWritersNeverShareAFileName() {
+        val r = reports()
+        r.setEnabled(true)
+        val threads = (1..8).map { t ->
+            Thread { repeat(5) { r.recordCrash("app", "t$t", RuntimeException("x"), nowMs = 7) } }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertEquals(CrashReports.MAX_REPORTS, r.list().size)
+        assertTrue(r.list().none { it.name.endsWith(".tmp") })
+        assertTrue(r.list().all { it.readText().startsWith("Crash in app") })
+    }
+
+    @Test
+    fun theLastExitMarkIsNeverMovedBack() {
+        val r = reports()
+        r.setEnabled(true, nowMs = 100)
+        r.recordExit("engine", "CRASH_NATIVE", "a", timestampMs = 500)
+        r.recordExit("engine", "CRASH_NATIVE", "older", timestampMs = 300)
+        r.recordExit("engine", "CRASH_NATIVE", "dup", timestampMs = 500)
+        assertEquals(1, r.list().size)
+        assertEquals("500", tmp.root.resolve("crash/last-exit").readText())
+    }
+
+    @Test
+    fun theNewestReportOfOneMillisecondStaysNewestAndIsNotPruned() {
+        val r = reports()
+        r.setEnabled(true)
+        repeat(12) { r.recordCrash("app", "main", RuntimeException("n$it"), nowMs = 9) }
+        assertEquals(CrashReports.MAX_REPORTS, r.list().size)
+        assertTrue(r.list().first().readText().contains("n11"))
+    }
+
+    @Test
+    fun turningOffRemovesHalfWrittenFilesToo() {
+        val r = reports()
+        r.setEnabled(true)
+        val dir = tmp.root.resolve("crash")
+        dir.resolve("crash-2026-01-01T00-00-00.000-000.txt.tmp").writeText("half")
+        r.setEnabled(false)
+        assertEquals(emptyList<String>(), dir.listFiles { f -> f.name.startsWith("crash-") }!!.map { it.name })
+    }
 }
