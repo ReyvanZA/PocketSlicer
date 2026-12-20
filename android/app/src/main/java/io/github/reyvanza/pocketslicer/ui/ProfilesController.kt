@@ -1,6 +1,8 @@
 package io.github.reyvanza.pocketslicer.ui
 
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.profile.ProfileIni
+import io.github.reyvanza.pocketslicer.profile.ProfileLibrary
 import io.github.reyvanza.pocketslicer.profile.ProfileStore
 import io.github.reyvanza.pocketslicer.profile.StoredProfile
 import io.github.reyvanza.pocketslicer.service.ProfileImporter
@@ -115,6 +117,68 @@ class ProfilesController(
             if (result.isFailure) withContext(io) { file.delete() }
             result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             refresh(busy = false, message = result.fold({ "Copied as ${it.name}" }, { e -> "Could not copy the profile: ${e.message}" }))
+        }
+    }
+
+    /**
+     * Adds a profile made from the active one with a library printer and/or material put on top
+     * (see [ProfileLibrary]) and makes it active. The settings file is patched, then read back by
+     * the engine, so what is stored is what OrcaSlicer checked.
+     */
+    fun addFromLibrary(printerId: String?, materialId: String?) {
+        if (_state.value.busy) return
+        val printer = printerId?.let { ProfileLibrary.find(it, ProfileLibrary.Kind.PRINTER) }
+        val material = materialId?.let { ProfileLibrary.find(it, ProfileLibrary.Kind.MATERIAL) }
+        if (printer == null && material == null) return
+        val base = store.active()
+        _state.update { it.copy(busy = true, message = null, justImported = null) }
+        scope.launch {
+            var target: File? = null
+            val result = runCatching {
+                val (id, file) = withContext(io) { store.newFile() }
+                target = file
+                if (base.builtIn) {
+                    val copied = importer.importProfile("", file.path)
+                    if (!copied.ok) error(copied.error.ifEmpty { "Could not copy the built-in profile" })
+                } else {
+                    withContext(io) { File(store.pathOf(base)).copyTo(file, overwrite = true) }
+                }
+                withContext(io) { patchFile(file, ProfileLibrary.settings(printer, material)) }
+                // Read back in place: nothing is left at the file unless the engine accepts it.
+                val outcome = importer.importProfile(file.path, file.path)
+                if (!outcome.ok) error(outcome.error.ifEmpty { "The engine did not accept the settings" })
+                withContext(io) {
+                    store.add(
+                        StoredProfile(
+                            id = id,
+                            name = ProfileLibrary.profileName(printer, material, base),
+                            info = outcome.info,
+                            unknownKeys = outcome.unknownKeys,
+                            problems = outcome.problems.filter { it.severity == EngineMessage.Severity.ERROR }.map { it.text },
+                            importedFrom = "Library",
+                        ),
+                    )
+                }
+            }
+            if (result.isFailure) withContext(io) { target?.delete() }
+            result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            refresh(
+                busy = false,
+                message = result.fold(
+                    { "Added ${it.name}" },
+                    { e -> "Could not add from the library: ${ErrorText.clean(e.message ?: e.javaClass.simpleName)}" },
+                ),
+            )
+        }
+    }
+
+    private fun patchFile(file: File, settings: List<ProfileLibrary.Setting>) {
+        val patched = ProfileIni.patch(file.readText(), settings)
+        val tmp = File(file.path + ".patch")
+        tmp.writeText(patched)
+        if (!tmp.renameTo(file)) {
+            tmp.delete()
+            throw java.io.IOException("Could not write the profile")
         }
     }
 

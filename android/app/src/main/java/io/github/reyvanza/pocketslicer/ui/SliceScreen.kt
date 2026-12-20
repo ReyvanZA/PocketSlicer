@@ -380,6 +380,7 @@ private fun SliceContent(
         enabled = PhoneLayout.chipsEnabled(phase, uploading, profileState.busy),
         onSelect = profiles::select,
         onManage = onProfiles,
+        onAddFromLibrary = profiles::addFromLibrary,
     )
     if (state.model == null) {
         Text(stringResource(R.string.slice_needs_model), style = MaterialTheme.typography.bodySmall)

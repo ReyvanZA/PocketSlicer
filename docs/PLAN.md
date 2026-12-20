@@ -32,7 +32,20 @@ decisions the code depends on.
   process chips on Slice with bottom sheets (`ui/ProfileChips.kt`, `ui/PhoneLayout.kt`), the settings
   moved to Slice, and the model card under the 3D view on Prepare. Step 3: the Print screen is the one
   place after slicing: send to printer, live progress and temperatures, pause, resume and cancel
-  (cancel asks first), and the printer camera.
+  (cancel asks first), and the printer camera. Step 4: a small profile library behind the chips
+  (`profile/ProfileLibrary.kt`: a few printers, and generic PLA, PETG, ABS, ASA and TPU) and Auto-orient
+  in the 3D view (`preview/AutoOrient.kt`).
+
+- Profile library (Rey, 2026-12-20): "Add from library..." in a chip's sheet makes a new saved profile
+  from the active one with a library printer (bed size and height) and/or material (temperatures,
+  fan, flow, density) put on top; the rest, including start and end G-code, nozzle and process, stays.
+  The settings file is patched, then read back by the engine, so OrcaSlicer's checks run on it. The
+  values are generic and uncalibrated; no vendor presets.
+
+- Auto-orient (Rey, 2026-12-20): one tap in the 3D view lays the face that leaves the least overhang
+  (faces steeper than 45 degrees from the vertical, base at least 1% of the surface) on the bed for the
+  selected copy, as a lay-on-face edit, so Undo takes it back. It says when the model is already the
+  best way up. No engine change.
 
 - Printer camera (Rey, 2026-12-20): in the printer setup a switch turns the camera on and takes its
   stream or snapshot address, as a path on the printer's own address (`/webcam/?action=stream`) or a
