@@ -1,6 +1,3 @@
-// Replacements for the libslic3r sources that SLIC3R_MINIMAL_ENGINE leaves out
-// (they need OCCT, OpenCV, Assimp or Draco). PocketSlicer v1 reads STL and 3MF
-// only, so every importer here reports failure and nothing else is reachable.
 #include "libslic3r/Format/AssimpImport.hpp"
 #include "libslic3r/Format/DRC.hpp"
 #include "libslic3r/Format/STEP.hpp"
@@ -17,9 +14,8 @@ bool unsupported(const char *what)
     BOOST_LOG_TRIVIAL(error) << what << " is not supported in this build";
     return false;
 }
-} // namespace
+}
 
-// STEP (OCCT). load_step() is declared upstream but never defined, so it has no stub.
 bool StepPreProcessor::preprocess(const char *, std::string &) { return unsupported("STEP import"); }
 bool StepPreProcessor::isUtf8File(const char *) { return false; }
 bool StepPreProcessor::isUtf8(const std::string) { return false; }
@@ -44,21 +40,18 @@ void         Step::clean_mesh_data() {}
 Step::Step_Status Step::mesh(Model *, bool &, bool, double, double) { return Step_Status::MESH_ERROR; }
 void         Step::update_process(int, int, int, bool &) {}
 
-// SVG (OCCT)
 bool load_svg(const char *, Model *, std::string &message)
 {
     message = "SVG import is not supported in this build";
     return unsupported("SVG import");
 }
 
-// Draco
 bool load_drc(const char *, TriangleMesh *) { return unsupported("DRC import"); }
 bool load_drc(const char *, Model *, const char *) { return unsupported("DRC import"); }
 bool store_drc(const char *, TriangleMesh *, int, int) { return unsupported("DRC export"); }
 bool store_drc(const char *, ModelObject *, int, int) { return unsupported("DRC export"); }
 bool store_drc(const char *, Model *, int, int) { return unsupported("DRC export"); }
 
-// Assimp
 bool load_assimp_textured_model(const std::string &, TexturedMesh &, std::string *error_message)
 {
     if (error_message)
@@ -66,7 +59,6 @@ bool load_assimp_textured_model(const std::string &, TexturedMesh &, std::string
     return unsupported("Textured model import");
 }
 
-// Texture painting (OpenCV)
 bool texture_to_painting(const TexturedMesh &, PaintedMesh &, const TexturePaintingSettings &,
                          PaintProgressCallback, PaintCancelCallback)
 {
@@ -97,4 +89,4 @@ bool sample_original_face_colors(const TexturedMesh &, std::vector<std::array<st
     return unsupported("Texture sampling");
 }
 
-} // namespace Slic3r
+}

@@ -1,4 +1,3 @@
-"""Unit tests for tools/app_gate.py (adb is replaced by a fake)."""
 import contextlib
 import importlib.util
 import io
@@ -14,7 +13,6 @@ _spec = importlib.util.spec_from_file_location("app_gate", ROOT / "tools" / "app
 gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)
 
-
 def status_block(cls, test, code, stack=None):
     lines = [f"INSTRUMENTATION_STATUS: class={cls}", f"INSTRUMENTATION_STATUS: test={test}",
              "INSTRUMENTATION_STATUS_CODE: 1"]
@@ -24,10 +22,8 @@ def status_block(cls, test, code, stack=None):
     end.append(f"INSTRUMENTATION_STATUS_CODE: {code}")
     return lines + end
 
-
 FINISHED = ["INSTRUMENTATION_RESULT: stream=", "OK (2 tests)", "INSTRUMENTATION_CODE: -1"]
 CLS = "io.github.reyvanza.pocketslicer.RepeatedSliceTest"
-
 
 class ParseTests(unittest.TestCase):
     def test_all_pass(self):
@@ -73,7 +69,6 @@ class ParseTests(unittest.TestCase):
                   "12-18 16:00:01.000  123  456 I OtherTag: noise\n")
         self.assertEqual(gate.memory_lines(logcat), ["cycle 1: engine pid 9 rss 100 KiB"])
 
-
 class FakeAdb:
     def __init__(self, installed=False, instrument=None):
         self.calls = []
@@ -91,7 +86,6 @@ class FakeAdb:
         elif args[0] == "shell" and args[1].startswith("am instrument"):
             out = self.instrument
         return subprocess.CompletedProcess(cmd, 0, out, "")
-
 
 class MainTests(unittest.TestCase):
     def setUp(self):
@@ -140,7 +134,6 @@ class MainTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             rc, _ = self.main(FakeAdb())
         self.assertEqual(rc, 2)
-
 
 if __name__ == "__main__":
     unittest.main()

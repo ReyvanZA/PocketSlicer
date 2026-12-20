@@ -33,8 +33,7 @@ class ProfileStoreTest {
         assertTrue(store.copyName(long).length <= ProfileStore.MAX_NAME)
         assertTrue(store.copyName(long).endsWith("(copy)"))
         assertEquals("short", ProfileStore.capName("  short "))
-        // two of the same long name stay within the limit, and a cut never splits an emoji
-        val second = store.import("B".repeat(300)) // the first one was renamed to this
+        val second = store.import("B".repeat(300))
         assertTrue(second.name.length <= ProfileStore.MAX_NAME)
         assertTrue(second.name.endsWith("(2)"))
         val emoji = ProfileStore.capName("x".repeat(58) + "😀😀😀")
@@ -82,7 +81,7 @@ class ProfileStoreTest {
         val b = store.import("B")
         assertEquals("Fine", store.rename(a.id, "  Fine "))
         assertEquals("Fine (2)", store.rename(b.id, "Fine"))
-        assertEquals("Fine", store.rename(a.id, "Fine")) // its own name is not a clash
+        assertEquals("Fine", store.rename(a.id, "Fine"))
         assertThrows(IllegalArgumentException::class.java) { store.rename(a.id, " ") }
         assertThrows(IllegalArgumentException::class.java) { store.rename(ProfileStore.BUILT_IN_ID, "Mine") }
         assertEquals("Fine", ProfileStore(dir).find(a.id)!!.name)
@@ -128,7 +127,6 @@ class ProfileStoreTest {
         val a = store.import("A")
         val b = store.import("B")
         File(store.pathOf(b)).delete()
-        // b's file is gone, and b was active: the reopened list drops it and falls back.
         val reopened = ProfileStore(dir)
         assertEquals(listOf(ProfileStore.BUILT_IN, a), reopened.profiles())
         assertEquals(ProfileStore.BUILT_IN, reopened.active())
@@ -136,7 +134,6 @@ class ProfileStoreTest {
         File(dir, "profiles.json").writeText("{not json")
         assertEquals(listOf(ProfileStore.BUILT_IN), ProfileStore(dir).profiles())
 
-        // Bad entries are dropped one by one; good ones stay.
         File(dir, "profiles.json").writeText(
             """{"active":"${a.id}","profiles":[{"name":"no id"},42,{"id":"${a.id}","name":"A"},{"id":"${a.id}","name":"dup"}]}""",
         )
@@ -159,7 +156,6 @@ class ProfileStoreTest {
         val store = ProfileStore(dir)
         val a = store.import("A")
         val b = store.import("B")
-        // A directory where the index file goes makes the write fail.
         File(dir, "profiles.json").delete()
         File(dir, "profiles.json").mkdirs()
         assertThrows(java.io.IOException::class.java) { store.setActive(a.id) }

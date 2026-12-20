@@ -13,7 +13,6 @@ class GcodePreviewTest {
     private fun parse(text: String, max: Int = GcodePreview.MAX_SEGMENTS) =
         GcodePreview.parse(text.trimIndent().byteInputStream(), max)
 
-    /** Segment [i]'s two ends: x0, y0, z0, x1, y1, z1. */
     private fun GcodePreview.segment(i: Int): FloatArray {
         val b = vertices.duplicate().order(ByteOrder.nativeOrder())
         val base = i * 2 * GcodePreview.VERTEX_BYTES
@@ -23,7 +22,6 @@ class GcodePreviewTest {
         )
     }
 
-    /** Segment [i]'s colour as 0xRRGGBB. */
     private fun GcodePreview.color(i: Int): Int {
         val b = vertices.duplicate()
         val base = i * 2 * GcodePreview.VERTEX_BYTES + 12
@@ -134,7 +132,6 @@ class GcodePreviewTest {
         assertEquals(250f, g.height, 0f)
         assertEquals(0, g.segmentCount)
         assertEquals(0, g.layerCount)
-        // Nothing printed: the bed alone is framed.
         assertArrayEquals(floatArrayOf(0f, 0f, 0f, 220f, 220f, 0f), g.frameBox, 0f)
     }
 
@@ -147,7 +144,6 @@ class GcodePreviewTest {
 
     @Test
     fun arcsBecomeShortSegmentsOnTheCircle() {
-        // A half circle of radius 10 around (10, 0), counter-clockwise from (0, 0) to (20, 0).
         val g = parse(
             """
             M83
@@ -162,7 +158,6 @@ class GcodePreviewTest {
                 val dx = s[k * 3] - 10f
                 val dy = s[k * 3 + 1]
                 assertEquals(10f, kotlin.math.sqrt(dx * dx + dy * dy), 1e-3f)
-                // Counter-clockwise from (0, 0) to (20, 0) passes below the centre.
                 assertTrue(dy <= 1e-4f)
             }
         }
@@ -222,34 +217,29 @@ class GcodePreviewTest {
 
     @Test
     fun readsADesktopSlicedFileLayerForLayer() {
-        // Desktop OrcaSlicer 2.5.3's G-code for the supports test model (test-corpus/golden).
         val file = File("../../test-corpus/golden/m_test_supports.gcode")
         val g = GcodePreview.read(file)
         val text = file.readLines()
         assertEquals(text.count { it == ";LAYER_CHANGE" }, g.layerCount)
         assertArrayEquals(floatArrayOf(0f, 0f, 220f, 0f, 220f, 220f, 0f, 220f), g.bed, 0f)
         assertEquals(250f, g.height, 0f)
-        // Layers go up, and every one prints something.
         for (k in 1 until g.layerCount) {
             assertTrue("layer $k", g.layerZ[k] > g.layerZ[k - 1])
             assertTrue("layer $k", g.layerEnd[k] > g.layerEnd[k - 1])
         }
         assertEquals(text.last { it.startsWith(";Z:") }.removePrefix(";Z:").toFloat(), g.layerZ.last(), 1e-4f)
-        // Every feature shown is one the file names, and the main ones are there.
         val types = text.filter { it.startsWith(";TYPE:") }.map { it.removePrefix(";TYPE:") }.toSet()
         assertTrue(g.roles.toString(), g.roles.all { it.orcaName in types })
         assertTrue(g.roles.containsAll(listOf(Role.OUTER_WALL, Role.INNER_WALL, Role.SPARSE_INFILL, Role.BRIM, Role.OVERHANG_WALL)))
-        // Everything printed is on the bed and under the top layer.
         val b = g.bounds
         assertTrue(b[0] >= 0f && b[1] >= 0f && b[3] <= 220f && b[4] <= 220f)
-        assertEquals(g.layerZ.last(), b[5], 1e-3f) // moves are rounded to 0.001 mm
+        assertEquals(g.layerZ.last(), b[5], 1e-3f)
         assertEquals(g.segmentCount, g.layerEnd.last())
         assertEquals(g.segmentCount * 2 * GcodePreview.VERTEX_BYTES, g.vertices.limit())
     }
 
     @Test
     fun showsTheSupportsOfADesktopSlicedFile() {
-        // The tilted cylinder (test-corpus/golden) is printed on supports.
         val g = GcodePreview.read(File("../../test-corpus/golden/tilted_cylinder.gcode"))
         assertTrue(g.roles.toString(), g.roles.containsAll(listOf(Role.SUPPORT, Role.OUTER_WALL)))
         assertEquals(318, g.layerCount)

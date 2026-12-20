@@ -18,11 +18,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/**
- * The All settings screen's data through the real engine process: the whole
- * list and every profile value cross Binder, and a changed setting reaches the
- * G-code. Also the result's cost and file name.
- */
 @RunWith(AndroidJUnit4::class)
 class AdvancedSettingsTest {
     private val context get() = TestModels.target
@@ -38,7 +33,6 @@ class AdvancedSettingsTest {
             assertEquals("filament", temp!!.part)
             assertFalse(defs.any { it.key == "machine_start_gcode" })
 
-            // Every value at once, as the screen loads them.
             val values = withTimeout(60_000) { client.profileValues(defs.map { it.key }) }
             assertTrue("${values.size} values", values.size > 200)
             assertEquals("0.2", values["layer_height"])

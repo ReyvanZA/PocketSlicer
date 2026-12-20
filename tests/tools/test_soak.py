@@ -1,4 +1,3 @@
-"""Unit tests for tools/soak.py."""
 import importlib.util
 import unittest
 from pathlib import Path
@@ -8,7 +7,6 @@ _spec = importlib.util.spec_from_file_location("soak", ROOT / "tools" / "soak.py
 soak = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(soak)
 
-
 class ParseTests(unittest.TestCase):
     def test_reads_runs_in_order_and_ignores_other_lines(self):
         out = "run 2 rss_kib 200\nwarning: something\nrun 1 rss_kib 100\n  run 3 rss_kib 300  \n"
@@ -16,7 +14,6 @@ class ParseTests(unittest.TestCase):
 
     def test_empty_output(self):
         self.assertEqual(soak.parse_rss(""), [])
-
 
 class EvaluateTests(unittest.TestCase):
     def test_flat_memory_after_warmup_passes(self):
@@ -49,14 +46,12 @@ class EvaluateTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("warm-up", message)
 
-
 class MainTests(unittest.TestCase):
     def test_bad_run_count_is_a_usage_error(self):
         self.assertEqual(soak.main(["--pslice", "x", "--runs", "1", "model.stl"]), 2)
 
     def test_missing_pslice_is_a_usage_error(self):
         self.assertEqual(soak.main(["--pslice", "/nonexistent/pslice", "model.stl"]), 2)
-
 
 if __name__ == "__main__":
     unittest.main()

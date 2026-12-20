@@ -21,12 +21,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/**
- * The Phase 3 leak gate on the phone (docs/PLAN.md): 20 import, slice and save
- * cycles in a row through the real engine process. Resident memory of the
- * engine process must stay flat after the first few cycles, and LeakCanary
- * must find no retained objects in the app process.
- */
 @RunWith(AndroidJUnit4::class)
 class RepeatedSliceTest {
     @get:Rule val leaks = DetectLeaksAfterTestSuccess()
@@ -39,7 +33,6 @@ class RepeatedSliceTest {
     @After fun tearDown(): Unit = runBlocking(Dispatchers.Main) { client.close() }
 
     @Test
-    // JUnit only runs methods that return void, hence the explicit Unit.
     fun twentyCyclesKeepMemoryFlat(): Unit = runBlocking(Dispatchers.Main) {
         val importer = ModelImporter(context.contentResolver, File(context.cacheDir, "import"))
         val outDir = File(context.cacheDir, "gcode-test").apply { mkdirs() }
@@ -53,7 +46,6 @@ class RepeatedSliceTest {
             val result = withTimeout(120_000) { client.slice(job) {} }
             assertEquals("cycle $cycle: ${result.error}", JobResult.Status.OK, result.status)
 
-            // Save as the app does: copy to a destination stream.
             val saved = File(outDir, "cycle$cycle.gcode")
             withContext(Dispatchers.IO) {
                 File(job.gcodePath).inputStream().use { input -> saved.outputStream().use { input.copyTo(it) } }
@@ -77,8 +69,6 @@ class RepeatedSliceTest {
         const val TAG = "RepeatedSliceTest"
         const val CYCLES = 20
         const val WARMUP = 5
-        // tools/soak.py allows 8 MiB for the bare engine; the engine process
-        // here also has an Android runtime whose heap moves a little.
         const val MAX_GROWTH_KIB = 16L * 1024
     }
 }

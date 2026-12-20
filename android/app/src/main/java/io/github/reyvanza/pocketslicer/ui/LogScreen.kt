@@ -32,11 +32,6 @@ import io.github.reyvanza.pocketslicer.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * What is happening in the app: its log and local crash reports, with the
- * printer address and API key hidden. Nothing is sent anywhere; Share and Save
- * are the user's own actions.
- */
 @Composable
 fun LogScreen(
     load: () -> String,
@@ -45,7 +40,6 @@ fun LogScreen(
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
-    // Not saved across rotation: up to 300 kB is too much for the saved-state bundle.
     var text by remember { mutableStateOf<String?>(null) }
     var reload by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(reload) {
@@ -67,9 +61,7 @@ fun LogScreen(
                     Text(stringResource(R.string.log_save))
                 }
             }
-            // One Text per line in a lazy list: a few thousand lines are never laid out at once.
             val lines = remember(shown) { shown?.lines().orEmpty() }
-            // Newest lines are at the end, so open scrolled there.
             val listState = rememberLazyListState()
             LaunchedEffect(lines) { if (lines.isNotEmpty()) listState.scrollToItem(lines.size - 1) }
             SelectionContainer(Modifier.weight(1f)) {

@@ -19,11 +19,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/**
- * Phases 5 and 6 on the phone: model tools (lay flat, scale, scale to fit), and projects with several plates, with parts and
- * modifiers, and with an object at the bed's edge, through the real engine
- * process (tools/make_corpus.py writes the projects).
- */
 @RunWith(AndroidJUnit4::class)
 class PlatesTest {
     private lateinit var client: EngineClient
@@ -94,18 +89,15 @@ class PlatesTest {
 
     @Test
     fun theModelToolsFixUnitsTiltAndSize(): Unit = runBlocking(Dispatchers.Main) {
-        // An inch-drawn cube is 20 mm after one ×25.4.
         val inches = asset("cube_20mm_in_inches.stl")
         val fixed = withTimeout(60_000) { client.inspect(inches.path, "", Placement(scale = 25.4)) }
         assertTrue(fixed.error, fixed.ok)
         assertEquals(20.0, fixed.info.objects.single().sizeX, 0.01)
 
-        // A tilted cylinder lies on its round face: 30 × 30 × 40.
         val tilted = asset("tilted_cylinder.stl")
         val flat = withTimeout(60_000) { client.inspect(tilted.path, "", Placement(layFlat = true)) }
         assertEquals(40.0, flat.info.objects.single().sizeZ, 0.01)
 
-        // The 300 mm model does not fit; scaled to fit and centred, it slices.
         val big = asset("oversized_300mm.stl")
         val before = withTimeout(60_000) { client.inspect(big.path, "", Placement()) }
         assertFalse(before.info.objects.single().fits)

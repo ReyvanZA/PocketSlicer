@@ -15,7 +15,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Layout step 4: the profile library behind the chips, and Auto-orient in the 3D view. */
 @RunWith(AndroidJUnit4::class)
 class LibraryAndOrientTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -37,7 +36,7 @@ class LibraryAndOrientTest {
             waitFor("sheetLibrary", 10_000)
             compose.onNodeWithTag("sheetLibrary").performClick()
             waitFor("library:printer:cr10", 10_000)
-            compose.onNodeWithTag("libraryAdd").assertIsNotEnabled() // nothing chosen yet
+            compose.onNodeWithTag("libraryAdd").assertIsNotEnabled()
         }
     }
 
@@ -53,15 +52,12 @@ class LibraryAndOrientTest {
             compose.onNodeWithTag("library:printer:cr10").performClick()
             compose.onNodeWithTag("library:material:petg").performClick()
             compose.onNodeWithTag("libraryAdd").performClick()
-            // The chips name the new profile's printer and material.
             compose.waitUntil(30_000) {
                 compose.onAllNodes(hasContentDescription("Printer: Creality CR-10")).fetchSemanticsNodes().isNotEmpty() &&
                     compose.onAllNodes(hasContentDescription("Material: Generic PETG")).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("slice").assertIsEnabled().performClick()
             waitFor("pinnedSend", 120_000)
-            // The new profile stays saved and active on the phone, which would rename every later test's
-            // G-code: put the built-in profile back, and delete the added one.
             compose.onNodeWithTag("chip:PRINTER").performClick()
             waitFor("sheetOption:builtin", 10_000)
             compose.onNodeWithTag("sheetOption:builtin").performClick()
@@ -70,7 +66,6 @@ class LibraryAndOrientTest {
         deleteLibraryProfiles()
     }
 
-    /** Removes the profiles this test added (their file name starts with the library's printer name). */
     private fun deleteLibraryProfiles() {
         val store = io.github.reyvanza.pocketslicer.profile.ProfileStore(java.io.File(TestModels.target.filesDir, "profiles"))
         store.profiles().filter { it.importedFrom == "Library" }.forEach { store.delete(it.id) }
@@ -85,7 +80,6 @@ class LibraryAndOrientTest {
             compose.onNodeWithTag("undoEdit").assertIsNotEnabled()
             compose.onNodeWithTag("autoOrient").performClick()
             waitFor("autoOrientNote", 30_000)
-            // One tap made one change, which Undo takes back.
             compose.onNodeWithTag("undoEdit").assertIsEnabled().performClick()
         }
     }

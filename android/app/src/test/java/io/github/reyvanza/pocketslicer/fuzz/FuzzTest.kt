@@ -21,16 +21,8 @@ import java.nio.ByteOrder
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/**
- * Fuzz tests for the app's parsers: everything that reads a file or a reply it
- * does not control. The contract each one checks is "bad input is refused the
- * documented way, never with some other exception, a hang or a bad result".
- * See Fuzz.kt for the seed and the iteration count.
- */
 class FuzzTest {
     @get:Rule val tmp = TemporaryFolder()
-
-    // ---- G-code preview -------------------------------------------------------------------
 
     private val gcodeSeed = """
         ; printable_area = 0x0,220x0,220x220,0x220
@@ -79,7 +71,7 @@ class FuzzTest {
     private fun parseGcode(bytes: ByteArray, max: Int): GcodePreview? = try {
         GcodePreview.parse(bytes.inputStream(), max).also { checkPreview(it, max) }
     } catch (e: GcodePreview.TooLargeException) {
-        null // the documented refusal
+        null
     }
 
     @Test
@@ -107,11 +99,8 @@ class FuzzTest {
     @Test
     fun gcodePreviewStopsAtTheSegmentLimit() {
         val arcs = "G90\nG1 X0 Y0\n" + "G2 X10 Y0 I5 J0 E1\n".repeat(200) + "G2 X1e9 Y0 I5e8 J0 E1\n"
-        // Either it draws no more than the limit or it refuses; it never runs on or throws anything else.
         parseGcode(arcs.toByteArray(), 100)
     }
-
-    // ---- Plate preview (the engine's binary file) -----------------------------------------
 
     private fun plateSeed(): ByteArray {
         val bed = floatArrayOf(0f, 0f, 220f, 0f, 220f, 220f, 0f, 220f)
@@ -134,13 +123,11 @@ class FuzzTest {
         try {
             val p = PlatePreview.parse(ByteBuffer.wrap(bytes), 1000)
             assertTrue(p.triangleCount <= 1000)
-            // Every index must point at a vertex: the renderer does not check.
             val vertexCount = p.vertices.limit() / 3
             for (i in 0 until p.indices.limit()) assertTrue("index out of range", p.indices.get(i) in 0 until vertexCount)
             for (m in p.meshes) assertTrue("mesh outside the index buffer", m.first >= 0 && m.count >= 0 && m.first + m.count <= p.indices.limit())
             assertEquals(6, p.bounds.size)
         } catch (e: IOException) {
-            // "Not a plate preview", cut short, too large: all IOException.
         }
     }
 
@@ -163,8 +150,6 @@ class FuzzTest {
         for (n in seed.indices) parsePlate(seed.copyOf(n))
     }
 
-    // ---- Printer address and Moonraker replies --------------------------------------------
-
     @Test
     fun printerAddressIsNullOrUsable() = Fuzz.repeat(
         "printer-address",
@@ -182,7 +167,6 @@ class FuzzTest {
         assertTrue("userinfo kept", '@' !in a.base)
         assertTrue("whitespace kept", a.base.none { it.isWhitespace() })
         assertEquals("not stable when parsed again", a.base, PrinterAddress.parse(a.base)?.base)
-        // The links built from it must be well formed URLs.
         java.net.URI(a.viewerUrl("dir/we ird name+#?.gcode"))
         java.net.URI(a.api("/server/info"))
     }
@@ -199,13 +183,11 @@ class FuzzTest {
         "moonraker-replies",
         { rnd -> if (rnd.nextInt(5) == 0) Fuzz.text(rnd, "{}[]\":,01nul tre", 60) else Fuzz.mutate(rnd, moonrakerSeeds[rnd.nextInt(moonrakerSeeds.size)]) },
     ) { body ->
-        MoonrakerClient.errorMessage(body) // never throws
+        MoonrakerClient.errorMessage(body)
         try { MoonrakerClient.parseStatus(body) } catch (_: PrinterException) { }
         try { MoonrakerClient.parseUpload(body, "sent.gcode").also { assertTrue(it.remoteName.isNotEmpty()) } } catch (_: PrinterException) { }
         MoonrakerClient.httpError(listOf(200, 400, 401, 403, 404, 413, 500, 0, -1)[body.length % 9], MoonrakerClient.errorMessage(body), PrinterConfig(PrinterAddress.parse("printer")!!, body))
     }
-
-    // ---- The engine's JSON replies --------------------------------------------------------
 
     private val engineSeeds = listOf(
         """{"ok":true,"error":"","hasEmbeddedProfile":true,"notices":[{"severity":"warning","text":"Modifier ignored","optionKey":"brim_width"}]}""",
@@ -231,9 +213,7 @@ class FuzzTest {
             try {
                 call(json)
             } catch (_: JSONException) {
-                // not JSON, or not the expected shape
             } catch (_: IllegalStateException) {
-                // a failed engine call that has no value to stand in
             }
         }
     }
@@ -248,14 +228,11 @@ class FuzzTest {
         } catch (_: IllegalArgumentException) {
             return@repeat
         }
-        // One line, split on the first "=", gives the pair back.
         val line = encoded.removeSuffix("\n")
         assertTrue('\n' !in line && '\r' !in line)
         assertEquals(key, line.substringBefore('='))
         assertEquals(value, line.substringAfter('='))
     }
-
-    // ---- Model files and names ------------------------------------------------------------
 
     @Test
     fun modelDetectionNeverThrowsAndNamesAreSafe() = Fuzz.repeat(
@@ -282,8 +259,6 @@ class FuzzTest {
             }
         }
     }
-
-    // ---- 3MF plate picture (a zip from anywhere) -------------------------------------------
 
     private fun zipSeed(): ByteArray {
         val out = java.io.ByteArrayOutputStream()

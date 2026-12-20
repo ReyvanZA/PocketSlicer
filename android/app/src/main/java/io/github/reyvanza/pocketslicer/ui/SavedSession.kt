@@ -6,12 +6,6 @@ import io.github.reyvanza.pocketslicer.model.ModelType
 import org.json.JSONObject
 import java.io.File
 
-/**
- * What the user had set up: the loaded model (the app's own copy of it) and
- * the choices made for it. Kept in the saved instance state, so that Android
- * ending the app in the background does not lose it. A G-code result is not
- * kept: slicing again is quick. No Android types: unit-tested on the JVM.
- */
 data class SavedSession(
     val modelName: String,
     val modelType: ModelType,
@@ -49,7 +43,6 @@ data class SavedSession(
         .toString()
 
     companion object {
-        /** Reads what [toJson] wrote; null for anything damaged or from an unknown version. */
         fun fromJson(text: String?): SavedSession? = runCatching {
             val o = JSONObject(text ?: return null)
             val type = ModelType.entries.first { it.extension == o.getString("type") }

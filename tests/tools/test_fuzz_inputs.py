@@ -13,14 +13,11 @@ from tools import fuzz_inputs
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "test-corpus"
 
-
 def fake_pslice(directory, body):
-    """A stand-in pslice: a script whose behaviour is [body] (Python source using sys.argv)."""
     path = Path(directory, "pslice")
     path.write_text(f"#!{sys.executable}\nimport sys, os, signal\n{body}\n")
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
     return path
-
 
 class MutatorTests(unittest.TestCase):
     def test_bytes_mutation_is_deterministic_and_changes_the_data(self):
@@ -53,7 +50,7 @@ class MutatorTests(unittest.TestCase):
             self.assertNotEqual(mutated, data)
             if zipfile.is_zipfile(io.BytesIO(mutated)):
                 still_zip += 1
-        # Most mutations edit an entry and rewrite a valid zip; the rest damage the container.
+
         self.assertGreater(still_zip, 30)
 
     def test_zip_mutation_of_a_non_zip_falls_back_to_bytes(self):
@@ -63,7 +60,6 @@ class MutatorTests(unittest.TestCase):
         suffixes = {p.suffix for p in fuzz_inputs.find_seeds(CORPUS)}
         self.assertEqual(suffixes, {".stl", ".3mf", ".gcode"})
 
-
 class AsciiStlTests(unittest.TestCase):
     def test_ascii_binary_and_binary_with_a_solid_header(self):
         self.assertTrue(fuzz_inputs.is_ascii_stl(b"solid cube\nfacet normal 0 0 1\n"))
@@ -71,14 +67,13 @@ class AsciiStlTests(unittest.TestCase):
         binary = bytes(80) + (2).to_bytes(4, "little") + bytes(100)
         self.assertFalse(fuzz_inputs.is_ascii_stl(binary))
         self.assertFalse(fuzz_inputs.is_ascii_stl(b"solid exported by cad".ljust(80, b" ") + (2).to_bytes(4, "little") + bytes(100)))
-        # "solid" followed by a size that does not add up is read as text (the damaged file stays text).
+
         self.assertTrue(fuzz_inputs.is_ascii_stl(b"solid x".ljust(80, b" ") + (3).to_bytes(4, "little") + bytes(100)))
 
     def test_every_corpus_stl_is_classified_consistently(self):
         for path in CORPUS.glob("generated/*.stl"):
             data = path.read_bytes()
             self.assertEqual(fuzz_inputs.is_ascii_stl(data), data[:5].lower() == b"solid" and len(data) != 84 + 50 * int.from_bytes(data[80:84], "little"), path.name)
-
 
 class JudgeTests(unittest.TestCase):
     def test_clean_refusals_and_successes_pass(self):
@@ -91,7 +86,6 @@ class JudgeTests(unittest.TestCase):
         self.assertIn("sanitizer", fuzz_inputs.judge(1, "==1==ERROR: AddressSanitizer: heap-buffer-overflow"))
         self.assertIn("sanitizer", fuzz_inputs.judge(0, "SUMMARY: LeakSanitizer: 12 byte(s) leaked"))
         self.assertIn("sanitizer", fuzz_inputs.judge(0, "x.cpp:1:2: runtime error: signed integer overflow"))
-
 
 class DriverTests(unittest.TestCase):
     def setUp(self):
@@ -149,7 +143,7 @@ class DriverTests(unittest.TestCase):
     def test_start_replays_one_iteration_with_the_same_file(self):
         record = self.dir / "seen.txt"
         pslice = fake_pslice(self.dir, f"open({str(record)!r}, 'ab').write(repr(sys.argv[1:-1]).encode() + b'\\n')")
-        # Argument lists contain temp paths; compare which command ran instead.
+
         for start in (0, 3):
             fuzz_inputs.main(["--pslice", str(pslice), "--out", str(self.dir / "o"), "--seed", "z", "--iterations", "1", "--start", str(start)])
         self.assertEqual(len(record.read_text().splitlines()), 2)
@@ -167,7 +161,6 @@ class DriverTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as cm:
             fuzz_inputs.main(["--pslice", sys.executable, "--iterations", "0"])
         self.assertEqual(cm.exception.code, 2)
-
 
 if __name__ == "__main__":
     unittest.main()

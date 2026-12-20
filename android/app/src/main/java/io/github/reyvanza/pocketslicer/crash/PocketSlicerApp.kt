@@ -9,7 +9,6 @@ import io.github.reyvanza.pocketslicer.BuildConfig
 import io.github.reyvanza.pocketslicer.service.EngineExit
 import java.io.File
 
-/** Installs the opt-in crash reports (CrashReports) in the app and engine processes. */
 class PocketSlicerApp : Application() {
     override fun onCreate() {
         super.onCreate()
@@ -20,8 +19,6 @@ class PocketSlicerApp : Application() {
             runCatching { reports.recordCrash(process, thread.name, error) }
             previous?.uncaughtException(thread, error)
         }
-        // The app process reads what Android recorded about earlier process ends,
-        // which covers native engine crashes that no Java handler sees.
         if (!process.contains(':') && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && reports.enabled) {
             runCatching { recordExits(reports) }
         }
@@ -44,12 +41,6 @@ class PocketSlicerApp : Application() {
 
         fun reports(app: Application): CrashReports = CrashReports(File(app.filesDir, "crash-reports"), about = about())
 
-        /**
-         * The process ends worth a report; null for the rest. Java crashes are
-         * left out (the handler above already kept them), and so are low-memory
-         * kills of the app process, which are Android tidying up in the background;
-         * the engine only runs while slicing, so its low-memory end is a failed slice.
-         */
         fun reasonName(reason: Int, engine: Boolean): String? = when (reason) {
             ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
             ApplicationExitInfo.REASON_ANR -> "not responding"
