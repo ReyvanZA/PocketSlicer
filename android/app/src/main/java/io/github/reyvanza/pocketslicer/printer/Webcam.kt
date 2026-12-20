@@ -34,7 +34,7 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
                 "://" in t -> t
                 else -> {
                     val first = t.substringBefore('/').substringBefore('?')
-                    if ('.' in first || ':' in first) "http://$t" else address.base + "/" + t
+                    if ('.' in first || ':' in first) "${if (PrinterAddress.isLocalHost(first.substringBefore(':'))) "http" else "https"}://$t" else address.base + "/" + t
                 }
             }
             val uri = try {
@@ -45,6 +45,7 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
             val scheme = uri.scheme?.lowercase()
             if (scheme != "http" && scheme != "https") return null
             if (uri.host.isNullOrEmpty() || uri.userInfo != null) return null
+            if (scheme == "http" && !PrinterAddress.isLocalHost(uri.host)) return null
             return full
         }
 

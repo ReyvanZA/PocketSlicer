@@ -1,7 +1,9 @@
 package io.github.reyvanza.pocketslicer.printer
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PrinterAddressTest {
@@ -61,5 +63,32 @@ class PrinterAddressTest {
         assertEquals("http://192.168.1.50/", a.dashboardUrl)
         assertEquals("http://192.168.1.50/server/info", a.api("/server/info"))
         assertEquals("192.168.1.50", a.host)
+    }
+
+    @Test fun plainHttpIsOnlyForTheHomeNetwork() {
+        for (ok in listOf("http://192.168.1.50", "http://10.0.0.2:7125", "http://172.16.5.1", "http://169.254.1.1", "http://127.0.0.1",
+            "http://100.101.102.103", "http://ender3", "http://ender3.local:80", "http://[fd12::1]", "http://[::1]")) {
+            assertNotNull(ok, parsed(ok))
+        }
+        for (bad in listOf("http://printer.example", "http://8.8.8.8", "http://1.2.3.4:7125", "http://[2606:4700::1111]", "http://192.168.1.50.example.com")) {
+            assertNull(bad, parsed(bad))
+        }
+        assertEquals("https://printer.example", parsed("https://printer.example"))
+    }
+
+    @Test fun anAddressTypedWithoutASchemeGetsHttpsUnlessItIsLocal() {
+        assertEquals("https://printer.example", parsed("printer.example"))
+        assertEquals("https://printer.example:8443", parsed("printer.example:8443"))
+        assertEquals("http://192.168.1.50", parsed("192.168.1.50"))
+        assertEquals("http://ender3", parsed("ender3"))
+        assertEquals("http://ender3.local:7125", parsed("ender3.local:7125"))
+    }
+
+    @Test fun refusedHttpToAPublicHostSaysWhy() {
+        assertNotNull(PrinterAddress.cleartextProblem("http://printer.example"))
+        assertTrue(PrinterAddress.cleartextProblem("http://printer.example")!!.contains("https://"))
+        assertNull(PrinterAddress.cleartextProblem("http://192.168.1.50"))
+        assertNull(PrinterAddress.cleartextProblem("https://printer.example"))
+        assertNull(PrinterAddress.cleartextProblem("printer.example"))
     }
 }

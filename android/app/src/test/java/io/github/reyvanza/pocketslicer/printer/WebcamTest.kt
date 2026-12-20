@@ -24,6 +24,13 @@ class WebcamTest {
         assertEquals("http://cam.local/stream", resolve("cam.local/stream"))
     }
 
+    @Test fun plainHttpCamerasMustBeOnTheHomeNetwork() {
+        assertNull(resolve("http://cam.example.com/s"))
+        assertNull(resolve("http://8.8.8.8:8080/s"))
+        assertEquals("https://cam.example.com/s", resolve("cam.example.com/s"))
+        assertEquals("http://ender3:8080/s", resolve("ender3:8080/s"))
+    }
+
     @Test fun otherThingsAreNotCameraAddresses() {
         assertNull(resolve(""))
         assertNull(resolve("ftp://cam/x"))
