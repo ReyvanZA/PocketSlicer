@@ -29,6 +29,9 @@ instrumentation tests in android/app/src/androidTest:
   and a move shifts the model through the engine.
 - SendToPrinterTest: a sliced G-code goes to a fake Moonraker on the phone
   over plain http, as an upload only and then with print=true.
+- PrintScreenTest: the Print screen against a fake Moonraker and camera on the
+  phone: the camera shows only when switched on; pause, resume and cancel
+  (with its confirmation) reach the printer.
 
 Prints each test's result and the memory readings the cycle test logs. Both
 APKs are uninstalled afterwards unless --keep-installed (the app itself is

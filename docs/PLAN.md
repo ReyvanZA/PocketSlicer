@@ -30,7 +30,16 @@ decisions the code depends on.
   with a real back stack (`ui/AppNav.kt`); screens moved under their destination without redesign.
   Step 2: one pinned button per screen (Open model; Slice, then Send to printer), printer, material and
   process chips on Slice with bottom sheets (`ui/ProfileChips.kt`, `ui/PhoneLayout.kt`), the settings
-  moved to Slice, and the model card under the 3D view on Prepare.
+  moved to Slice, and the model card under the 3D view on Prepare. Step 3: the Print screen is the one
+  place after slicing: send to printer, live progress and temperatures, pause, resume and cancel
+  (cancel asks first), and the printer camera.
+
+- Printer camera (Rey, 2026-12-20): in the printer setup a switch turns the camera on and takes its
+  stream or snapshot address, as a path on the printer's own address (`/webcam/?action=stream`) or a
+  full http(s) address; "Find the printer's camera" fills it from Moonraker's `/server/webcams/list`.
+  When on, the Print screen shows the live view (MJPEG stream or a snapshot every second); when off,
+  nothing shows and nothing is read. MJPEG and JPEG snapshots only (no WebRTC), no redirects, and the
+  API key goes only to the printer's own host.
 
 - Send to printer (Rey, 2026-12-19): set up a Klipper printer by its Mainsail address
   (optional Moonraker API key), test the connection, then "Send to printer" (upload only, with

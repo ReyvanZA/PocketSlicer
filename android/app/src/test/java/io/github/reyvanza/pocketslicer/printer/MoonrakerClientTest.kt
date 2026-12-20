@@ -56,6 +56,29 @@ class MoonrakerClientTest {
         assertNull(requests.single().headers["x-api-key"])
     }
 
+    @Test fun controlPostsToThePrintEndpoint() = runBlocking {
+        answer = { 200 to """{"result":"ok"}""" }
+        client.control(config.copy(apiKey = "k"), PrintAction.PAUSE)
+        client.control(config, PrintAction.RESUME)
+        client.control(config, PrintAction.CANCEL)
+        assertEquals(
+            listOf("POST /printer/print/pause", "POST /printer/print/resume", "POST /printer/print/cancel"),
+            requests.map { "${it.method} ${it.path}" },
+        )
+        assertEquals("k", requests[0].headers["x-api-key"])
+    }
+
+    @Test fun aRefusedControlIsExplained() = runBlocking {
+        answer = { 400 to """{"error":{"code":400,"message":"Klippy Disconnected"}}""" }
+        assertFails("Klippy Disconnected") { client.control(config, PrintAction.PAUSE) }
+    }
+
+    @Test fun webcamsReadsMoonrakersList() = runBlocking {
+        answer = { 200 to """{"result":{"webcams":[{"name":"c","service":"mjpegstreamer","enabled":true,"stream_url":"/webcam/?action=stream","snapshot_url":"/webcam/?action=snapshot"}]}}""" }
+        assertEquals(listOf(WebcamSuggestion("c", "/webcam/?action=stream")), client.webcams(config))
+        assertEquals("/server/webcams/list", requests.single().path)
+    }
+
     @Test fun sendsTheApiKey() = runBlocking {
         answer = { 200 to """{"result":{"klippy_state":"shutdown"}}""" }
         val s = client.status(config.copy(apiKey = " key123 "))

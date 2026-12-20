@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.printer.PrintAction
 import java.io.File
 
 /**
@@ -39,6 +40,7 @@ fun SendToPrinter(
     onOpenUrl: (String) -> Unit,
     onStartMonitor: () -> Unit = {},
     onStopMonitor: () -> Unit = {},
+    onControl: (PrintAction) -> Unit = {},
 ) {
     val config = state.config
     if (config == null) {
@@ -104,7 +106,7 @@ fun SendToPrinter(
                         modifier = Modifier.testTag("sendResult"),
                     )
                     if (send.print && send.printStarted) {
-                        PrintMonitor(state.monitor, onStartMonitor, onStopMonitor)
+                        PrintMonitor(state.monitor, onStartMonitor, onStopMonitor, state.controlling, onControl)
                     }
                     if (send.print) {
                         OutlinedButton(onClick = { onOpenUrl(send.address.dashboardUrl) }, modifier = Modifier.testTag("openPrinter")) {
@@ -147,7 +149,17 @@ fun SendToPrinter(
 
 /** Live progress and temperatures of the print just started; polls only while on screen. */
 @Composable
-fun PrintMonitor(monitor: MonitorState, onStart: () -> Unit, onStop: () -> Unit) {
+fun PrintMonitor(
+    monitor: MonitorState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    controlling: PrintAction? = null,
+    onControl: (PrintAction) -> Unit = {},
+) {
+    var confirmCancel by rememberSaveable { mutableStateOf(false) }
+    // The print being asked about is over: a confirmation now would stop whatever starts next.
+    val runningNow = (monitor as? MonitorState.Live)?.snapshot?.state.let { it == "printing" || it == "paused" }
+    if (!runningNow && confirmCancel && monitor is MonitorState.Live) confirmCancel = false
     DisposableEffect(Unit) {
         onStart()
         onDispose(onStop)
@@ -155,7 +167,10 @@ fun PrintMonitor(monitor: MonitorState, onStart: () -> Unit, onStop: () -> Unit)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.testTag("printMonitor")) {
         when (monitor) {
             MonitorState.Idle, MonitorState.Connecting -> Text(stringResource(R.string.monitor_connecting))
-            is MonitorState.Live -> MonitorBody(monitor.snapshot)
+            is MonitorState.Live -> {
+                MonitorBody(monitor.snapshot)
+                PrintControls(monitor.snapshot.state, controlling, onControl) { confirmCancel = true }
+            }
             is MonitorState.Lost -> {
                 Text(
                     stringResource(R.string.monitor_lost, monitor.error),
@@ -164,6 +179,43 @@ fun PrintMonitor(monitor: MonitorState, onStart: () -> Unit, onStop: () -> Unit)
                 )
                 monitor.last?.let { MonitorBody(it) }
             }
+        }
+    }
+    if (confirmCancel) {
+        AlertDialog(
+            onDismissRequest = { confirmCancel = false },
+            title = { Text(stringResource(R.string.cancel_print_title)) },
+            text = { Text(stringResource(R.string.cancel_print_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmCancel = false
+                        onControl(PrintAction.CANCEL)
+                    },
+                    modifier = Modifier.testTag("confirmCancelPrint"),
+                ) { Text(stringResource(R.string.cancel_print_yes)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmCancel = false }) { Text(stringResource(R.string.cancel_print_no)) } },
+        )
+    }
+}
+
+/** Pause or resume, and cancel (which asks first), while the printer's job is printing or paused. */
+@Composable
+private fun PrintControls(state: String, controlling: PrintAction?, onControl: (PrintAction) -> Unit, onCancel: () -> Unit) {
+    if (state != "printing" && state != "paused") return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state == "printing") {
+            OutlinedButton(onClick = { onControl(PrintAction.PAUSE) }, enabled = controlling == null, modifier = Modifier.testTag("pausePrint")) {
+                Text(stringResource(R.string.print_pause))
+            }
+        } else {
+            OutlinedButton(onClick = { onControl(PrintAction.RESUME) }, enabled = controlling == null, modifier = Modifier.testTag("resumePrint")) {
+                Text(stringResource(R.string.print_resume))
+            }
+        }
+        OutlinedButton(onClick = onCancel, enabled = controlling == null, modifier = Modifier.testTag("cancelPrint")) {
+            Text(stringResource(R.string.cancel_print))
         }
     }
 }

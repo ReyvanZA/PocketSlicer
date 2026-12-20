@@ -155,6 +155,20 @@
     <string name="monitor_standby">Nothing is printing.</string>
     <string name="monitor_temps">Nozzle %1$d / %2$d °C · Bed %3$d / %4$d °C</string>
     <string name="monitor_elapsed">Printing for %1$s</string>
+    <string name="print_pause">Pause</string>
+    <string name="print_resume">Resume</string>
+    <string name="cancel_print">Cancel print</string>
+    <string name="cancel_print_title">Cancel the print?</string>
+    <string name="cancel_print_text">The printer stops and the print cannot be continued. Cancel it only if you mean to.</string>
+    <string name="cancel_print_yes">Cancel print</string>
+    <string name="cancel_print_no">Keep printing</string>
+    <string name="webcam_title">Printer camera</string>
+    <string name="webcam_retry">Try again</string>
+    <string name="webcam_switch">Show the printer camera</string>
+    <string name="webcam_switch_help">Live view on the Print screen</string>
+    <string name="webcam_url">Camera address</string>
+    <string name="webcam_url_help">Its stream or snapshot, e.g. /webcam/?action=stream (on the printer\'s own address) or a full http address</string>
+    <string name="webcam_find">Find the printer\'s camera</string>
     <string name="printer_view">View in printer</string>
     <string name="printer_open">Open printer</string>
     <string name="printer_confirm_title">Start printing?</string>

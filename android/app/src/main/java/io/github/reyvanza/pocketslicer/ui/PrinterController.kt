@@ -3,7 +3,10 @@ package io.github.reyvanza.pocketslicer.ui
 import android.util.Log
 import io.github.reyvanza.pocketslicer.printer.PrinterAddress
 import io.github.reyvanza.pocketslicer.printer.PrinterConfig
+import io.github.reyvanza.pocketslicer.printer.PrintAction
 import io.github.reyvanza.pocketslicer.printer.PrinterLink
+import io.github.reyvanza.pocketslicer.printer.WebcamConfig
+import io.github.reyvanza.pocketslicer.printer.WebcamSuggestion
 import io.github.reyvanza.pocketslicer.printer.PrintSnapshot
 import io.github.reyvanza.pocketslicer.printer.PrinterStatus
 import io.github.reyvanza.pocketslicer.printer.PrinterStore
@@ -55,7 +58,18 @@ sealed interface MonitorState {
     data class Lost(val error: String, val last: PrintSnapshot?) : MonitorState
 }
 
+/** Looking up the cameras the printer knows. */
+sealed interface CameraLookup {
+    data object Idle : CameraLookup
+    data object Looking : CameraLookup
+    data class Found(val cameras: List<WebcamSuggestion>) : CameraLookup
+    data class Failed(val error: String) : CameraLookup
+}
+
 data class PrinterUiState(
+    /** A pause, resume or cancel is on its way to the printer. */
+    val controlling: PrintAction? = null,
+    val cameraLookup: CameraLookup = CameraLookup.Idle,
     val monitor: MonitorState = MonitorState.Idle,
     /** The saved connection; null until one is set up. */
     val config: PrinterConfig? = null,
@@ -101,8 +115,10 @@ class PrinterController(
     }
 
     /** Saves the connection. Returns an error for the screen, or null when saved. */
-    fun save(addressText: String, apiKey: String): String? {
-        val config = configFrom(addressText, apiKey).getOrElse { return it.message }
+    fun save(addressText: String, apiKey: String, webcamEnabled: Boolean = false, webcamUrl: String = ""): String? {
+        val parsed = configFrom(addressText, apiKey).getOrElse { return it.message }
+        WebcamConfig.problem(webcamEnabled, webcamUrl, parsed.address)?.let { return it }
+        val config = parsed.copy(webcam = WebcamConfig(webcamEnabled, webcamUrl.trim()))
         if (config == _state.value.config) return null
         stopMonitoring()
         val saved = runCatching { store.save(config) }
@@ -242,6 +258,64 @@ class PrinterController(
                 delay(pollMs)
             }
         }
+    }
+
+    /**
+     * Pauses, resumes or cancels the running print, then reads the printer once
+     * so the screen shows the new state. One at a time.
+     */
+    fun control(action: PrintAction) {
+        val config = _state.value.config ?: return
+        if (_state.value.controlling != null) return
+        _state.update { it.copy(controlling = action) }
+        Log.i(TAG, "Print control: $action")
+        scope.launch {
+            var message: String? = null
+            try {
+                withContext(io) { link.control(config, action) }
+                try {
+                    val snap = withContext(io) { link.printSnapshot(config) }
+                    _state.update { it.copy(monitor = MonitorState.Live(snap)) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // The next poll shows the state; the control itself went through.
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Could not ${action.name.lowercase()} the print: ${e.message ?: e.javaClass.simpleName}"
+            }
+            _state.update { it.copy(controlling = null, message = message ?: it.message) }
+        }
+    }
+
+    private var looking: Job? = null
+
+    /** Asks the printer at the address and key being typed (saved or not) which cameras it knows, to fill in the camera address. */
+    fun findCameras(addressText: String, apiKey: String) {
+        val config = configFrom(addressText, apiKey).getOrElse { e ->
+            _state.update { it.copy(cameraLookup = CameraLookup.Failed(e.message.orEmpty())) }
+            return
+        }
+        looking?.cancel()
+        _state.update { it.copy(cameraLookup = CameraLookup.Looking) }
+        looking = scope.launch {
+            val result = try {
+                val found = withContext(io) { link.webcams(config) }
+                if (found.isEmpty()) CameraLookup.Failed("The printer lists no camera. Enter the address yourself.") else CameraLookup.Found(found)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                CameraLookup.Failed(e.message ?: e.javaClass.simpleName)
+            }
+            _state.update { it.copy(cameraLookup = result) }
+        }
+    }
+
+    fun clearCameraLookup() {
+        looking?.cancel()
+        _state.update { it.copy(cameraLookup = CameraLookup.Idle) }
     }
 
     fun stopMonitoring() {

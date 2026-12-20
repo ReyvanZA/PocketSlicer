@@ -43,6 +43,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import io.github.reyvanza.pocketslicer.printer.WebcamClient
+import io.github.reyvanza.pocketslicer.printer.WebcamSource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -74,6 +76,7 @@ fun SliceScreen(
     onAbout: () -> Unit = {},
     onLog: () -> Unit = {},
     printer: PrinterController,
+    webcam: WebcamSource = remember { WebcamClient() },
     onPrinterSettings: () -> Unit,
     onOpenUrl: (String) -> Unit,
     destination: Destination = Destination.PREPARE,
@@ -295,8 +298,11 @@ fun SliceScreen(
                         onOpenUrl = onOpenUrl,
                         onStartMonitor = printer::startMonitoring,
                         onStopMonitor = printer::stopMonitoring,
+                        onControl = printer::control,
                     )
                 }
+                // The camera shows whenever it is on in the printer settings, sliced or not.
+                printerState.config?.let { WebcamView(it, webcam) }
             }
         }
     }

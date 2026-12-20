@@ -1,6 +1,9 @@
 package io.github.reyvanza.pocketslicer.ui
 
+import io.github.reyvanza.pocketslicer.printer.PrintAction
 import io.github.reyvanza.pocketslicer.printer.PrinterConfig
+import io.github.reyvanza.pocketslicer.printer.WebcamConfig
+import io.github.reyvanza.pocketslicer.printer.WebcamSuggestion
 import io.github.reyvanza.pocketslicer.printer.PrinterException
 import io.github.reyvanza.pocketslicer.printer.PrintSnapshot
 import io.github.reyvanza.pocketslicer.printer.PrinterLink
@@ -41,6 +44,16 @@ class PrinterControllerTest {
             snapshotCalls++
             return (if (snapshots.size > 1) snapshots.removeFirst() else snapshots.first()).getOrThrow()
         }
+
+        val controls = mutableListOf<PrintAction>()
+        var controlFailure: Exception? = null
+        override suspend fun control(config: PrinterConfig, action: PrintAction) {
+            controls += action
+            controlFailure?.let { throw it }
+        }
+
+        var cameras: Result<List<WebcamSuggestion>> = Result.success(emptyList())
+        override suspend fun webcams(config: PrinterConfig) = cameras.getOrThrow()
 
         var statusCalls = 0
         override suspend fun status(config: PrinterConfig): PrinterStatus { statusCalls++; return status.getOrThrow() }
@@ -339,5 +352,71 @@ class PrinterControllerTest {
         runCurrent()
         c.save("192.168.1.51", "")
         assertEquals(MonitorState.Idle, c.state.value.monitor)
+    }
+
+    @Test fun controlsTheRunningPrintAndReadsItAgain() = runTest {
+        val c = controller()
+        c.save("192.168.1.50", "")
+        link.snapshots += Result.success(snap("paused"))
+        c.control(PrintAction.PAUSE)
+        runCurrent()
+        assertEquals(listOf(PrintAction.PAUSE), link.controls)
+        assertNull(c.state.value.controlling)
+        assertEquals("paused", (c.state.value.monitor as MonitorState.Live).snapshot.state)
+    }
+
+    @Test fun aRefusedControlShowsAMessage() = runTest {
+        val c = controller()
+        c.save("192.168.1.50", "")
+        link.snapshots += Result.success(snap("printing"))
+        link.controlFailure = PrinterException("The printer refused")
+        c.control(PrintAction.CANCEL)
+        runCurrent()
+        assertNull(c.state.value.controlling)
+        assertEquals("Could not cancel the print: The printer refused", c.state.value.message)
+    }
+
+    @Test fun controlWithoutAPrinterDoesNothing() = runTest {
+        val c = controller()
+        c.control(PrintAction.PAUSE)
+        runCurrent()
+        assertTrue(link.controls.isEmpty())
+    }
+
+    @Test fun theCameraSettingIsSavedWithThePrinter() = runTest {
+        val c = controller()
+        assertNull(c.save("192.168.1.50", "", true, "/webcam/?action=stream"))
+        assertEquals(WebcamConfig(true, "/webcam/?action=stream"), c.state.value.config?.webcam)
+        assertEquals(WebcamConfig(true, "/webcam/?action=stream"), PrinterStore(storeFile).load()?.webcam)
+    }
+
+    @Test fun anEnabledCameraNeedsAnAddress() = runTest {
+        val c = controller()
+        assertEquals(WebcamConfig.NEEDS_ADDRESS, c.save("192.168.1.50", "", true, " "))
+        assertNull(c.state.value.config)
+        assertEquals(WebcamConfig.NOT_AN_ADDRESS, c.save("192.168.1.50", "", true, "ftp://cam/x"))
+        // A switched-off camera keeps its address and is not checked.
+        assertNull(c.save("192.168.1.50", "", false, "nonsense address"))
+    }
+
+    @Test fun findsTheCamerasThePrinterKnows() = runTest {
+        val c = controller()
+        link.cameras = Result.success(listOf(WebcamSuggestion("Front", "/webcam/?action=stream")))
+        c.findCameras("192.168.1.50", "")
+        runCurrent()
+        assertEquals(CameraLookup.Found(listOf(WebcamSuggestion("Front", "/webcam/?action=stream"))), c.state.value.cameraLookup)
+    }
+
+    @Test fun noCamerasListedOrNoAnswerIsAnError() = runTest {
+        val c = controller()
+        c.findCameras("192.168.1.50", "")
+        runCurrent()
+        assertTrue(c.state.value.cameraLookup is CameraLookup.Failed)
+        link.cameras = Result.failure(PrinterException("Could not reach the printer"))
+        c.findCameras("192.168.1.50", "")
+        runCurrent()
+        assertEquals(CameraLookup.Failed("Could not reach the printer"), c.state.value.cameraLookup)
+        c.findCameras("not an address", "")
+        assertTrue(c.state.value.cameraLookup is CameraLookup.Failed)
     }
 }
