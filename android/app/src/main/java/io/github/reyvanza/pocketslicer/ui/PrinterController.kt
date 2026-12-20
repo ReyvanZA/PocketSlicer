@@ -90,6 +90,7 @@ class PrinterController(
             ?: return Result.failure(
                 IllegalArgumentException(
                     PrinterAddress.portProblem(addressText)
+                        ?: PrinterAddress.cleartextProblem(addressText)
                         ?: "Enter the address you open Mainsail with, e.g. 192.168.1.50 or ender3.local",
                 ),
             )
