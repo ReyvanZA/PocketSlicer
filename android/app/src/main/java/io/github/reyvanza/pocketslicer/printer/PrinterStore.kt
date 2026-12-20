@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
-class PrinterStore(private val file: File) {
+class PrinterStore(private val file: File, private val box: SecretBox? = null) {
 
     @Synchronized fun load(): PrinterConfig? {
         if (!file.isFile) return null
@@ -13,11 +13,19 @@ class PrinterStore(private val file: File) {
             val json = JSONObject(file.readText())
             val address = PrinterAddress.parseStored(json.optString(ADDRESS)) ?: return null
             val cam = json.optJSONObject(WEBCAM)
-            PrinterConfig(
+            val legacy = json.optString(API_KEY)
+            val sealed = json.optString(SEALED_KEY)
+            val key = when {
+                sealed.isNotEmpty() -> box?.open(sealed).orEmpty()
+                else -> legacy
+            }
+            val config = PrinterConfig(
                 address,
-                json.optString(API_KEY),
+                key,
                 WebcamConfig(cam?.optBoolean(ENABLED) ?: false, cam?.optString(URL).orEmpty()),
             )
+            if (box != null && legacy.isNotEmpty() && sealed.isEmpty()) runCatching { save(config) }
+            config
         } catch (_: JSONException) {
             null
         } catch (_: IOException) {
@@ -27,8 +35,18 @@ class PrinterStore(private val file: File) {
 
     @Synchronized fun save(config: PrinterConfig) {
         file.parentFile?.mkdirs()
-        val json = JSONObject().put(ADDRESS, config.address.toString()).put(API_KEY, config.apiKey)
-            .put(WEBCAM, JSONObject().put(ENABLED, config.webcam.enabled).put(URL, config.webcam.url))
+        val json = JSONObject().put(ADDRESS, config.address.toString())
+        if (box == null) {
+            json.put(API_KEY, config.apiKey)
+        } else if (config.apiKey.isNotEmpty()) {
+            val sealed = try {
+                box.seal(config.apiKey)
+            } catch (e: Exception) {
+                throw IOException("Could not protect the printer key", e)
+            }
+            json.put(SEALED_KEY, sealed)
+        }
+        json.put(WEBCAM, JSONObject().put(ENABLED, config.webcam.enabled).put(URL, config.webcam.url))
         val tmp = File(file.path + ".tmp")
         tmp.writeText(json.toString())
         if (!tmp.renameTo(file)) {
@@ -44,6 +62,7 @@ class PrinterStore(private val file: File) {
     private companion object {
         const val ADDRESS = "address"
         const val API_KEY = "apiKey"
+        const val SEALED_KEY = "apiKeySealed"
         const val WEBCAM = "webcam"
         const val ENABLED = "enabled"
         const val URL = "url"

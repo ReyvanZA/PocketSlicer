@@ -3,6 +3,7 @@ package io.github.reyvanza.pocketslicer.printer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -47,5 +48,50 @@ class PrinterStoreTest {
         file.parentFile.mkdirs()
         file.writeText("""{"address":"http://192.168.1.50","apiKey":"k"}""")
         assertEquals(WebcamConfig(), PrinterStore(file).load()?.webcam)
+    }
+
+    private class ReverseBox(var fail: Boolean = false) : SecretBox {
+        override fun seal(plain: String): String {
+            if (fail) error("no keystore")
+            return "v1:" + plain.reversed()
+        }
+        override fun open(sealed: String): String? = if (sealed.startsWith("v1:")) sealed.removePrefix("v1:").reversed() else null
+    }
+
+    @Test fun aSealedKeyIsNeverWrittenInTheClear() {
+        val config = PrinterConfig(PrinterAddress.parse("192.168.1.50")!!, "secret-key")
+        PrinterStore(file, ReverseBox()).save(config)
+        assertFalse(file.readText().contains("secret-key"))
+        assertEquals(config, PrinterStore(file, ReverseBox()).load())
+    }
+
+    @Test fun anOldPlainKeyIsSealedWhenItIsLoaded() {
+        file.parentFile.mkdirs()
+        file.writeText("""{"address":"http://192.168.1.50","apiKey":"secret-key"}""")
+        assertEquals("secret-key", PrinterStore(file, ReverseBox()).load()?.apiKey)
+        assertFalse(file.readText().contains("secret-key"))
+        assertEquals("secret-key", PrinterStore(file, ReverseBox()).load()?.apiKey)
+    }
+
+    @Test fun anOldPlainKeyStaysIfSealingFails() {
+        file.parentFile.mkdirs()
+        file.writeText("""{"address":"http://192.168.1.50","apiKey":"secret-key"}""")
+        assertEquals("secret-key", PrinterStore(file, ReverseBox(fail = true)).load()?.apiKey)
+        assertEquals("secret-key", PrinterStore(file).load()?.apiKey)
+    }
+
+    @Test fun savingFailsInsteadOfFallingBackToPlainText() {
+        val config = PrinterConfig(PrinterAddress.parse("192.168.1.50")!!, "secret-key")
+        assertThrows(java.io.IOException::class.java) { PrinterStore(file, ReverseBox(fail = true)).save(config) }
+        assertFalse(file.exists())
+    }
+
+    @Test fun aKeyThatCannotBeOpenedLoadsAsNoKey() {
+        PrinterStore(file, ReverseBox()).save(PrinterConfig(PrinterAddress.parse("192.168.1.50")!!, "secret-key"))
+        val none = object : SecretBox {
+            override fun seal(plain: String) = plain
+            override fun open(sealed: String): String? = null
+        }
+        assertEquals("", PrinterStore(file, none).load()?.apiKey)
     }
 }
