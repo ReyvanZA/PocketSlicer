@@ -69,6 +69,8 @@ Android refuses an update signed with a different key, so a phone that has a deb
 needs the app uninstalled first before the release APK goes on (imported profiles are lost; export
 them as G-code from the desktop again).
 
+Debug and release APKs use different keys, so one cannot be installed over the other.
+
 ### Publishing a beta
 
 Set `versionName` (for example `0.9.0-beta.3`) and raise `versionCode` in `app/build.gradle.kts`,

@@ -27,7 +27,7 @@ class ReleaseSigningPolicyTests(unittest.TestCase):
 
     def test_packaging_a_release_fails_without_the_key(self):
         self.assertRegex(GRADLE, r'it\.name == "packageRelease"')
-        self.assertRegex(GRADLE, r"check\(releaseStore != null\)")
+        self.assertRegex(GRADLE, r"check\(hasReleaseKey\)")
 
     def test_ci_assembles_release_only_with_the_key(self):
         runs = re.findall(r"\./gradlew[^\n]*", CI)

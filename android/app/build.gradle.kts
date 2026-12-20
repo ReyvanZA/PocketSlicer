@@ -200,9 +200,10 @@ dependencies {
 // A release APK needs the private release key (android/README.md, "Publishing a beta").
 // Failing here, instead of falling back to the committed debug key, keeps anyone
 // from building an APK that installs over a real release.
-tasks.matching { it.name == "packageRelease" }.configureEach {
+val hasReleaseKey = releaseStore != null
+tasks.matching { it.name == "packageRelease" || it.name == "bundleRelease" }.configureEach {
     doFirst {
-        check(releaseStore != null) {
+        check(hasReleaseKey) {
             "A release build needs the release key: set pocketslicer.releaseStoreFile, releaseStorePassword, " +
                 "releaseKeyAlias and releaseKeyPassword (android/README.md). Debug builds use the debug key."
         }

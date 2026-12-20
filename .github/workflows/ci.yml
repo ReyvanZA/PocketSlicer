@@ -332,6 +332,10 @@ jobs:
             # Escaped for the .properties format; passwords come from the environment.
             python3 "$GITHUB_WORKSPACE/tools/signing_properties.py" "$props" "$RUNNER_TEMP/release.jks"
           fi
+          if [ "${GITHUB_REF#refs/tags/v}" != "$GITHUB_REF" ] && [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "::error::The release key secrets are missing, so a tag build cannot be signed"
+            exit 1
+          fi
           tasks=":app:assembleDebug :app:assembleDebugAndroidTest"
           if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then tasks="$tasks :app:assembleRelease"; fi
           ./gradlew --console=plain $tasks
