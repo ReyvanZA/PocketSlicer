@@ -173,11 +173,10 @@ dependencies {
     androidTestImplementation(libs.kotlinx.coroutines.test)
 }
 
-val hasReleaseKey = releaseStore != null
 tasks.matching { it.name == "packageRelease" || it.name == "bundleRelease" }.configureEach {
-    val keyPresent = hasReleaseKey
+    val hasReleaseKey = releaseStore != null
     doFirst {
-        check(keyPresent) {
+        check(hasReleaseKey) {
             "A release build needs the release key: set pocketslicer.releaseStoreFile, releaseStorePassword, " +
                 "releaseKeyAlias and releaseKeyPassword (android/README.md). Debug builds use the debug key."
         }

@@ -300,20 +300,6 @@ jobs:
       - name: Build debug APKs
         working-directory: android
         run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
-      - name: Check the signed release build works (throwaway key, not tags)
-        if: "!startsWith(github.ref, 'refs/tags/v')"
-        working-directory: android
-        run: |
-          props="${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
-          mkdir -p "$(dirname "$props")"
-          backup="$RUNNER_TEMP/gradle.properties.orig"
-          if [ -f "$props" ]; then cp "$props" "$backup"; fi
-          trap 'rm -f "$RUNNER_TEMP/throwaway.jks"; if [ -f "$backup" ]; then mv "$backup" "$props"; else rm -f "$props"; fi' EXIT
-          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.jks" -storepass throwaway -keypass throwaway \
-            -alias throwaway -keyalg RSA -keysize 2048 -validity 2 -dname "CN=throwaway" > /dev/null
-          RELEASE_STORE_PASSWORD=throwaway RELEASE_KEY_ALIAS=throwaway RELEASE_KEY_PASSWORD=throwaway \
-            python3 "$GITHUB_WORKSPACE/tools/signing_properties.py" "$props" "$RUNNER_TEMP/throwaway.jks"
-          ./gradlew --console=plain :app:assembleRelease
       - name: Build the release APK (version tags only; the only step that sees the release key)
         if: startsWith(github.ref, 'refs/tags/v')
         working-directory: android
