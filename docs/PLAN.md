@@ -28,6 +28,9 @@ decisions the code depends on.
   destinations, Prepare, Slice and Print; the profile library behind profile chips; the model card
   merged into the 3D view. Built in four sequential pull requests. Step 1: the bottom bar and ⋮ menu
   with a real back stack (`ui/AppNav.kt`); screens moved under their destination without redesign.
+  Step 2: one pinned button per screen (Open model; Slice, then Send to printer), printer, material and
+  process chips on Slice with bottom sheets (`ui/ProfileChips.kt`, `ui/PhoneLayout.kt`), the settings
+  moved to Slice, and the model card under the 3D view on Prepare.
 
 - Send to printer (Rey, 2026-12-19): set up a Klipper printer by its Mainsail address
   (optional Moonraker API key), test the connection, then "Send to printer" (upload only, with

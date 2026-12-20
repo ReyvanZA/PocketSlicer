@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,8 +29,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -79,8 +78,6 @@ fun SliceScreen(
     onOpenUrl: (String) -> Unit,
     destination: Destination = Destination.PREPARE,
     onDestination: (Destination) -> Unit = {},
-    tab: MainTab = MainTab.MODEL,
-    onTab: (MainTab) -> Unit = {},
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val printerState by printer.state.collectAsStateWithLifecycle()
@@ -150,6 +147,7 @@ fun SliceScreen(
     val busy = phase is Phase.Importing || phase is Phase.Slicing
     // A new import or slice would delete the G-code being sent.
     val uploading = printerState.send is SendState.Sending
+    val pinned = PhoneLayout.pinnedAction(destination, phase, state.model != null, uploading)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -197,6 +195,35 @@ fun SliceScreen(
             }
         },
         bottomBar = {
+          Column {
+            if (pinned != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.inner), horizontalArrangement = Arrangement.spacedBy(Spacing.inner)) {
+                    when (pinned.kind) {
+                        PhoneLayout.Pinned.OPEN_MODEL -> {
+                            Button(onClick = onOpen, enabled = pinned.enabled, modifier = Modifier.weight(1f).testTag("openModel")) {
+                                Text(stringResource(R.string.open_model))
+                            }
+                            OutlinedButton(onClick = { linkDialog = true }, enabled = pinned.enabled, modifier = Modifier.testTag("openLink")) {
+                                Text(stringResource(R.string.open_link))
+                            }
+                        }
+                        PhoneLayout.Pinned.SLICE -> Button(
+                            onClick = {
+                                // A scale still being typed is applied first (on leaving the field).
+                                focusManager.clearFocus()
+                                onSlice()
+                            },
+                            enabled = pinned.enabled,
+                            modifier = Modifier.weight(1f).testTag("slice"),
+                        ) { Text(stringResource(R.string.slice)) }
+                        PhoneLayout.Pinned.SEND_TO_PRINTER -> Button(
+                            onClick = { onDestination(Destination.PRINT) },
+                            enabled = pinned.enabled,
+                            modifier = Modifier.weight(1f).testTag("pinnedSend"),
+                        ) { Text(stringResource(R.string.send_to_printer_pinned)) }
+                    }
+                }
+            }
             NavigationBar {
                 for ((dest, glyph, label, tag) in listOf(
                     NavItem(Destination.PREPARE, "✎", R.string.nav_prepare, "navPrepare"),
@@ -216,45 +243,19 @@ fun SliceScreen(
                     )
                 }
             }
+          }
         },
     ) { padding ->
         when (destination) {
             Destination.PREPARE -> Column(Modifier.fillMaxSize().padding(padding)) {
-                PrimaryTabRow(selectedTabIndex = tab.ordinal) {
-                    Tab(
-                        selected = tab == MainTab.MODEL,
-                        onClick = { onTab(MainTab.MODEL) },
-                        text = { Text(stringResource(R.string.tab_model)) },
-                        modifier = Modifier.testTag("tabModel"),
-                    )
-                    Tab(
-                        selected = tab == MainTab.VIEW,
-                        onClick = {
-                            // A scale still being typed is applied first (on leaving the field).
-                            focusManager.clearFocus()
-                            onTab(MainTab.VIEW)
-                        },
-                        text = { Text(stringResource(R.string.tab_preview)) },
-                        modifier = Modifier.testTag("tabView"),
-                    )
-                }
-                if (tab == MainTab.VIEW) {
-                    PreviewTab(
-                        state,
-                        Modifier.fillMaxWidth().weight(1f),
-                        toolpathCache,
-                        ModelEditActions(controller::edit, controller::undoEdit, controller::resetEdits, controller::selectCopy),
-                    )
-                } else {
-                    Column(
-                        Modifier.fillMaxWidth().weight(1f).imePadding().padding(Spacing.screen).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.section),
-                    ) {
-                        PrepareContent(
-                            state, profileState, profiles, controller, busy, uploading,
-                            onProfiles, onUseProjectSettings, onAdvanced, onOpen, openLink = { linkDialog = true },
-                        )
-                    }
+                PreviewTab(
+                    state,
+                    Modifier.fillMaxWidth().weight(1f),
+                    toolpathCache,
+                    ModelEditActions(controller::edit, controller::undoEdit, controller::resetEdits, controller::selectCopy),
+                )
+                if (state.model != null) {
+                    ModelPanel(state, profileState, controller, busy, onUseProjectSettings)
                 }
             }
             Destination.SLICE -> Column(
@@ -262,9 +263,8 @@ fun SliceScreen(
                 verticalArrangement = Arrangement.spacedBy(Spacing.section),
             ) {
                 SliceContent(
-                    state, controller, busy, uploading, onSlice, onSave, onShare,
-                    onPreviewGcode = { onTab(MainTab.VIEW); onDestination(Destination.PREPARE) },
-                    focusManager,
+                    state, profileState, profiles, controller, busy, uploading, onProfiles, onAdvanced,
+                    onSave, onShare, onPreviewGcode = { onDestination(Destination.PREPARE) },
                 )
             }
             Destination.PRINT -> Column(
@@ -294,9 +294,58 @@ fun SliceScreen(
 
 private data class NavItem(val destination: Destination, val glyph: String, val label: Int, val tag: String)
 
-/** Prepare: profile, model, its settings, and opening a model. */
+/** The model card under the 3D view: name, then (opened) plate, placement, scale and fit, and notices. */
 @Composable
-private fun PrepareContent(
+private fun ModelPanel(
+    state: UiState,
+    profileState: ProfilesState,
+    controller: SliceController,
+    busy: Boolean,
+    onUseProjectSettings: () -> Unit,
+) {
+    val model = state.model ?: return
+    var open by rememberSaveable { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.inner)) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().clickable { open = !open }.testTag("modelPanel").padding(Spacing.cardPadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(model.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.testTag("modelName"))
+                    Text("${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}" + if (state.notices.isNotEmpty()) " · ⚠" else "",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Text(if (open) "▴" else "▾", style = MaterialTheme.typography.titleLarge)
+            }
+            if (open) {
+                Column(
+                    Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())
+                        .padding(start = Spacing.cardPadding, end = Spacing.cardPadding, bottom = Spacing.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.inner),
+                ) {
+                    ModelDetails(
+                        state = state,
+                        enabled = !busy && !profileState.busy,
+                        onSelectPlate = controller::selectPlate,
+                        onCenterOnBed = controller::setCenterOnBed,
+                        onUseProjectSettings = onUseProjectSettings,
+                        onLayFlat = controller::setLayFlat,
+                        onScale = controller::setScale,
+                        onScaleBy = controller::scaleBy,
+                        onScaleToFit = controller::scaleToFit,
+                    )
+                    Messages(state.notices)
+                }
+            }
+        }
+    }
+}
+
+/** Slice: profile chips, settings, progress, and the result with save, share and the G-code preview. */
+@Composable
+private fun SliceContent(
     state: UiState,
     profileState: ProfilesState,
     profiles: ProfilesController,
@@ -304,62 +353,21 @@ private fun PrepareContent(
     busy: Boolean,
     uploading: Boolean,
     onProfiles: () -> Unit,
-    onUseProjectSettings: () -> Unit,
     onAdvanced: () -> Unit,
-    onOpen: () -> Unit,
-    openLink: () -> Unit,
+    onSave: (suggestedName: String) -> Unit,
+    onShare: (File) -> Unit,
+    onPreviewGcode: () -> Unit,
 ) {
-    var switchOpen by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.profile_label, profileState.active.name) + if (profileState.profiles.size > 1) " ▾" else "",
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !busy && !uploading && !profileState.busy && profileState.profiles.size > 1) { switchOpen = true }
-                    .testTag("activeProfile"),
-            )
-            DropdownMenu(expanded = switchOpen, onDismissRequest = { switchOpen = false }) {
-                for (p in profileState.profiles) {
-                    DropdownMenuItem(
-                        text = { Text((if (p.id == profileState.active.id) "✓ " else "") + p.name, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                        onClick = { switchOpen = false; if (p.id != profileState.active.id) profiles.select(p.id) },
-                        modifier = Modifier.testTag("switchProfile:${p.name}"),
-                    )
-                }
-            }
-        }
-        TextButton(onClick = onProfiles, enabled = !busy && !uploading, modifier = Modifier.testTag("profiles")) {
-            Text(stringResource(R.string.change))
-        }
-    }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Spacing.cardPadding)) {
-            val model = state.model
-            if (model == null) {
-                Text(stringResource(R.string.no_model))
-            } else {
-                Text(model.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("modelName"))
-                Text("${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}")
-                ModelDetails(
-                    state = state,
-                    enabled = !busy && !profileState.busy,
-                    onSelectPlate = controller::selectPlate,
-                    onCenterOnBed = controller::setCenterOnBed,
-                    onUseProjectSettings = onUseProjectSettings,
-                    onLayFlat = controller::setLayFlat,
-                    onScale = controller::setScale,
-                    onScaleBy = controller::scaleBy,
-                    onScaleToFit = controller::scaleToFit,
-                )
-            }
-        }
-    }
-
-    if (state.model != null) {
+    val phase = state.phase
+    ProfileChipRow(
+        profileState = profileState,
+        enabled = PhoneLayout.chipsEnabled(phase, uploading, profileState.busy),
+        onSelect = profiles::select,
+        onManage = onProfiles,
+    )
+    if (state.model == null) {
+        Text(stringResource(R.string.slice_needs_model), style = MaterialTheme.typography.bodySmall)
+    } else {
         SettingsCard(
             profile = state.profile,
             settings = state.settings,
@@ -378,48 +386,6 @@ private fun PrepareContent(
             )
         }
     }
-
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.inner), verticalArrangement = Arrangement.spacedBy(Spacing.inner)) {
-        OutlinedButton(onClick = onOpen, enabled = !busy && !uploading) { Text(stringResource(R.string.open_model)) }
-        OutlinedButton(onClick = openLink, enabled = !busy && !uploading) { Text(stringResource(R.string.open_link)) }
-    }
-    Messages(state.notices)
-
-    Text(
-        stringResource(R.string.credit),
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(top = Spacing.footerTop),
-    )
-}
-
-/** Slice: start, progress, and the result with save, share and the G-code preview. */
-@Composable
-private fun SliceContent(
-    state: UiState,
-    controller: SliceController,
-    busy: Boolean,
-    uploading: Boolean,
-    onSlice: () -> Unit,
-    onSave: (suggestedName: String) -> Unit,
-    onShare: (File) -> Unit,
-    onPreviewGcode: () -> Unit,
-    focusManager: androidx.compose.ui.focus.FocusManager,
-) {
-    val phase = state.phase
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.inner), verticalArrangement = Arrangement.spacedBy(Spacing.inner)) {
-        Button(
-            onClick = {
-                // A scale still being typed is applied first (on leaving the field).
-                focusManager.clearFocus()
-                onSlice()
-            },
-            enabled = !busy && !uploading && state.model != null,
-            modifier = Modifier.testTag("slice"),
-        ) {
-            Text(stringResource(R.string.slice))
-        }
-    }
-    if (state.model == null) Text(stringResource(R.string.slice_needs_model), style = MaterialTheme.typography.bodySmall)
 
     when (phase) {
         Phase.Importing -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -464,10 +430,12 @@ private fun SliceContent(
         )
         Phase.NoModel, Phase.Ready -> Unit
     }
+    Text(
+        stringResource(R.string.credit),
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(top = Spacing.footerTop),
+    )
 }
-
-/** Prepare's two views: the model and its settings, and the 3D view. */
-enum class MainTab { MODEL, VIEW }
 
 @Composable
 private fun Messages(messages: List<EngineMessage>) {

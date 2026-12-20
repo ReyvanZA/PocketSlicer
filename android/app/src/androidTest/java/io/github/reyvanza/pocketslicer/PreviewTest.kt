@@ -126,7 +126,6 @@ class PreviewTest {
             .setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("tabView").performClick()
             compose.waitUntil(30_000) {
                 compose.onAllNodes(hasTestTag("previewView")).fetchSemanticsNodes().isNotEmpty() ||
                     compose.onAllNodes(hasTestTag("previewMessage")).fetchSemanticsNodes().isNotEmpty()
@@ -135,8 +134,10 @@ class PreviewTest {
             // The blue model shows on the light background: some pixels are clearly blue.
             compose.waitUntil(10_000) { bluePixels(compose.onNodeWithTag("previewView").captureToImage().asAndroidBitmap()) > 100 }
             compose.onNodeWithTag("previewReset").performClick()
-            compose.onNodeWithTag("tabModel").performClick()
+            // The model card sits under the 3D view and opens to the plate, scale and fit options.
             compose.onNodeWithTag("modelName").assertExists()
+            compose.onNodeWithTag("modelPanel").performClick()
+            compose.onNodeWithTag("object").assertExists()
             compose.onNodeWithTag("navSlice").performClick()
             compose.onNodeWithTag("slice").assertExists()
         }
