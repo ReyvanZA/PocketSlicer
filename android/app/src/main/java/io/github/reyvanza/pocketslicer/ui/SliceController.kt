@@ -174,9 +174,21 @@ class SliceController(
                 return@launch
             }
             val checkWarnings = issues.map { it.toMessage() }
-            withContext(io) {
-                gcodeDir.mkdirs()
-                gcodeDir.listFiles()?.forEach { it.delete() }
+            val prepared = try {
+                withContext(io) {
+                    gcodeDir.mkdirs()
+                    gcodeDir.listFiles()?.forEach { it.delete() }
+                }
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Could not prepare the output folder: ${e.message ?: e.javaClass.simpleName}"
+            }
+            if (prepared != null) {
+                running = null
+                _state.update { it.copy(phase = Phase.Failed(prepared)) }
+                return@launch
             }
             val result = try {
                 client.slice(job) { p ->
@@ -194,9 +206,15 @@ class SliceController(
             }
             var thumbnailWarning: EngineMessage? = null
             val finished = if (result.status == JobResult.Status.OK) {
-                withContext(io) {
-                    if (s.thumbnail) thumbnailWarning = addThumbnail(gcode)
-                    named(gcode, model.displayName, result.stats)
+                try {
+                    withContext(io) {
+                        if (s.thumbnail) thumbnailWarning = addThumbnail(gcode)
+                        named(gcode, model.displayName, result.stats)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    gcode
                 }
             } else {
                 gcode
