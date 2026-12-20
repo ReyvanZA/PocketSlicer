@@ -41,26 +41,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "test-corpus"
 RESOURCES = ROOT / "engine" / "third_party" / "OrcaSlicer" / "resources"
-# The resource folders libslic3r reads while slicing (printer model info and
-# filament flush tables); the rest is GUI artwork and the desktop profile library.
+
 RESOURCE_SUBDIRS = ("info", "flush")
 REMOTE = "/data/local/tmp/pocketslicer"
 GATE_MODEL = "generated/cube_20mm.stl"
 GATE_PROFILE = "orca/ender3pro_profile.3mf"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import golden_check  # noqa: E402
-import soak  # noqa: E402
+import golden_check
+import soak
 
 TIME_LINE = re.compile(r"^time (load_s|slice_s) ([0-9.eE+-]+)$")
-
 
 class AdbError(RuntimeError):
     pass
 
-
 class Adb:
-    """Thin wrapper over the adb command line for one device."""
 
     def __init__(self, adb="adb", serial=None, run=subprocess.run):
         self.base = [adb] + (["-s", serial] if serial else [])
@@ -81,9 +77,7 @@ class Adb:
     def pull(self, remote, local):
         self.run("pull", remote, str(local))
 
-
 def parse_times(stdout):
-    """Return (load seconds or None, [slice seconds]) from pslice --time output."""
     load, slices = None, []
     for line in stdout.splitlines():
         match = TIME_LINE.match(line.strip())
@@ -96,9 +90,7 @@ def parse_times(stdout):
             slices.append(value)
     return load, slices
 
-
 def evaluate_speed(runs, limit_s):
-    """runs: list of (load_s, slice_s). Pass when every run's total is within limit_s."""
     if not runs:
         return False, "no timed runs"
     totals = [load + sl for load, sl in runs]
@@ -109,47 +101,29 @@ def evaluate_speed(runs, limit_s):
                f"(limit {limit_s:g} s)")
     return worst <= limit_s, summary
 
-
 def remote_path(local, corpus):
-    """Where a corpus file lives on the phone."""
     rel = Path(local).resolve().relative_to(Path(corpus).resolve())
     return posixpath.join(REMOTE, "corpus", rel.as_posix())
 
-
 def device_env(cxx_shared):
-    """Environment for programs run on the phone. The engine's scratch folders go
-    under TMPDIR. For the HWASan build the shared C++ runtime sits next to pslice,
-    and LD_HWASAN=1 has the loader start the process in HWASan mode, which a
-    normal (non-HWASan) Android 14+ image needs (the NDK's wrap.sh does the same)."""
     env = [f"TMPDIR={REMOTE}/tmp"]
     if cxx_shared:
         env += [f"LD_LIBRARY_PATH={REMOTE}", "LD_HWASAN=1"]
     return env
 
-
 def pslice_prefix(cxx_shared):
-    """Start of every pslice command on the phone."""
     return device_env(cxx_shared) + [posixpath.join(REMOTE, "pslice"), "--resources",
                                      posixpath.join(REMOTE, "resources")]
 
-
 def quote_command(args):
-    """One shell command line for the phone (VAR=value words stay unquoted: '=' is safe)."""
     return shlex.join(str(a) for a in args)
 
-
 class DeviceRunner:
-    """Runs golden_check's pslice commands on the phone (subprocess.run's interface).
-
-    Corpus paths are mapped to their copies on the phone and the output G-code
-    is written there, then pulled back to the local path golden_check reads.
-    """
 
     def __init__(self, adb, corpus, cxx_shared=False):
         self.adb, self.corpus, self.cxx_shared = adb, Path(corpus), cxx_shared
 
     def device_command(self, cmd):
-        """Return (shell command for the phone, local output path, remote output path)."""
         args = pslice_prefix(self.cxx_shared)
         local_out = remote_out = None
         i = 1
@@ -178,9 +152,7 @@ class DeviceRunner:
             self.adb.pull(remote_out, local_out)
         return subprocess.CompletedProcess(cmd, proc.returncode, proc.stdout, proc.stderr)
 
-
 def push_bundle(adb, pslice, resources, corpus, cxx_shared=None, engine_tests=None):
-    """Copy the binaries, the runtime resources and the whole test corpus (17 MB) to the phone."""
     adb.shell(f"rm -rf {REMOTE} && mkdir -p {REMOTE}/out {REMOTE}/tmp {REMOTE}/resources")
     adb.push(pslice, posixpath.join(REMOTE, "pslice"))
     if engine_tests:
@@ -190,19 +162,16 @@ def push_bundle(adb, pslice, resources, corpus, cxx_shared=None, engine_tests=No
     adb.shell(f"chmod 755 {REMOTE}/pslice" + (f" {REMOTE}/engine_tests" if engine_tests else ""))
     for sub in RESOURCE_SUBDIRS:
         adb.push(Path(resources) / sub, posixpath.join(REMOTE, "resources"))
-    # adb push of a folder to a path that does not exist yet copies it under that name.
+
     adb.push(corpus, posixpath.join(REMOTE, "corpus"))
 
-
 def engine_tests_run(adb, cxx_shared=False):
-    """Run the engine unit tests on the phone. Returns (ok, last line of the report)."""
     cmd = quote_command(device_env(cxx_shared) + [
         f"PS_CORPUS_DIR={REMOTE}/corpus", f"PS_RESOURCES_DIR={REMOTE}/resources",
         posixpath.join(REMOTE, "engine_tests")])
     proc = adb.shell(cmd, check=False)
     lines = [l for l in (proc.stdout + proc.stderr).strip().splitlines() if l.strip()]
     return proc.returncode == 0, (lines[-1] if lines else f"no output (exit {proc.returncode})")
-
 
 def device_summary(adb):
     props = {}
@@ -211,17 +180,13 @@ def device_summary(adb):
     return (f"{props['ro.product.model'] or 'unknown phone'}, Android "
             f"{props['ro.build.version.release'] or '?'}, SoC {props['ro.soc.model'] or '?'}")
 
-
 def gate_command(corpus, cxx_shared, *options):
-    """pslice command on the phone that slices the gate model with the gate profile."""
     return quote_command(pslice_prefix(cxx_shared) + ["--quiet", *options,
         "--profile", remote_path(Path(corpus) / GATE_PROFILE, corpus),
         remote_path(Path(corpus) / GATE_MODEL, corpus),
         "-o", posixpath.join(REMOTE, "out", "gate.gcode")])
 
-
 def speed_runs(adb, corpus, runs, cxx_shared=False):
-    """Slice the gate model `runs` times, each in a new process. Returns [(load, slice)]."""
     cmd = gate_command(corpus, cxx_shared, "--time")
     results = []
     for _ in range(runs):
@@ -235,15 +200,12 @@ def speed_runs(adb, corpus, runs, cxx_shared=False):
         results.append((load, slices[0]))
     return results, None
 
-
 def soak_run(adb, corpus, runs, warmup, max_growth_kib, cxx_shared=False):
-    """Slice the gate model `runs` times in one process on the phone. Returns (ok, summary)."""
     proc = adb.shell(gate_command(corpus, cxx_shared, "--repeat", str(runs)), check=False)
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or ["no output"]
         return False, f"pslice exited {proc.returncode}: {detail[0]}"
     return soak.evaluate(soak.parse_rss(proc.stdout), runs, warmup, max_growth_kib)
-
 
 def main(argv=None, run=subprocess.run):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -324,9 +286,8 @@ def main(argv=None, run=subprocess.run):
             try:
                 adb.shell(f"rm -rf {REMOTE}", check=False)
             except OSError:
-                pass  # adb itself could not start; the error above says why
+                pass
     return 1 if failed else 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

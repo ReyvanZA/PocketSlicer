@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Slice the test corpus with an AddressSanitizer build of pslice. LeakSanitizer
-# runs at exit; any leak not listed in engine/lsan.supp fails the check.
-# Usage: engine/leak_check.sh <asan-built pslice>
 set -euo pipefail
 
 PSLICE=$(realpath "$1")
@@ -14,7 +11,6 @@ trap 'rm -rf "$OUT"' EXIT
 export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1}"
 export LSAN_OPTIONS="${LSAN_OPTIONS:-suppressions=$ROOT/engine/lsan.supp:print_suppressions=1}"
 
-# Corpus models the engine must refuse (exit 1) rather than slice.
 EXPECTED_REFUSALS=" oversized_300mm "
 
 failed=0
@@ -30,8 +26,6 @@ run() {
         fi
     else
         local code=$?
-        # Exit 1 is a slicing refusal. It is fine only for models listed in
-        # EXPECTED_REFUSALS; ASan reports and other codes always fail.
         if [[ $code -eq 1 && "$EXPECTED_REFUSALS" == *" $name "* ]] \
             && ! grep -q "Sanitizer" "$OUT/$name.log"; then
             echo "   refused as expected: $(tail -n 1 "$OUT/$name.log")"

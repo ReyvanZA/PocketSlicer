@@ -29,11 +29,6 @@ import java.net.ServerSocket
 import java.util.Collections
 import kotlin.concurrent.thread
 
-/**
- * Slices on the phone and sends the G-code to a fake Moonraker on the phone
- * itself, over plain http as a home printer would be: "Send to printer"
- * uploads only, "Print" asks first and then uploads with print=true.
- */
 @RunWith(AndroidJUnit4::class)
 class SendToPrinterTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -42,13 +37,10 @@ class SendToPrinterTest {
         if (Build.VERSION.SDK_INT >= 33) GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
         else GrantPermissionRule.grant()
 
-    /** Each request's head and body as text. */
     private val requests = Collections.synchronizedList(mutableListOf<String>())
-    /** The print monitor's status reads, kept apart from the uploads. */
     private val polls = Collections.synchronizedList(mutableListOf<String>())
     private val server = ServerSocket(0)
     private val printerFile = File(TestModels.target.filesDir, "printer.json")
-    /** A printer the phone's owner set up; put back afterwards. */
     private var saved: ByteArray? = null
 
     @Before fun start() {
@@ -129,7 +121,6 @@ class SendToPrinterTest {
             assertTrue("The G-code itself is sent", upload.contains("\nG1 "))
             compose.onNode(hasText("is on the printer", substring = true)).assertExists()
 
-            // No message may cover Print: the result's card already says it was sent.
             compose.onNode(hasText("to the printer", substring = true)).assertDoesNotExist()
             compose.onNodeWithTag("printNow").performScrollTo().performClick()
             compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("confirmPrint")).fetchSemanticsNodes().isNotEmpty() }
@@ -138,7 +129,6 @@ class SendToPrinterTest {
             assertEquals(2, requests.size)
             assertTrue(requests[1].contains("name=\"print\"\r\n\r\ntrue"))
             compose.onNode(hasText("Printing cube_20mm", substring = true)).assertExists()
-            // The monitor reads the printer's status and shows progress and temperatures.
             compose.waitUntil(15_000) { compose.onAllNodes(hasTestTag("monitorState")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(hasText("Printing, 50%")).assertExists()
             compose.onNode(hasText("Nozzle 199 / 200", substring = true)).assertExists()

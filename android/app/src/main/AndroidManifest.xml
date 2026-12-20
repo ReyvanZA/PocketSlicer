@@ -5,11 +5,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Sending G-code to the printer (Mainsail / Moonraker) on the local network,
-         and downloading a model from a link the user shares or pastes. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- The 3D viewer (preview/PreviewRenderer) draws with OpenGL ES 3.0. -->
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
 
     <application
@@ -20,9 +17,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PocketSlicer"
         android:usesCleartextTraffic="true">
-        <!-- Cleartext: Mainsail on a home network is plain http at an address the
-             user types, so no fixed domain list can allow it. The app talks to no
-             other server. Model downloads accept https links only (ModelDownloader). -->
 
         <activity
             android:name=".ui.MainActivity"
@@ -33,8 +27,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- "Open with" from a file manager. Apps label STL and 3MF files
-                 with many MIME types; the file's content decides (ModelImport). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -49,7 +41,6 @@
                 <data android:mimeType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
-            <!-- Share sheet -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -62,7 +53,6 @@
                 <data android:mimeType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
-            <!-- "Share" a link from the browser: the model is downloaded (ModelUrl). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -70,15 +60,11 @@
             </intent-filter>
         </activity>
 
-        <!-- The engine runs in its own process, so a native crash ends that
-             process only and the app shows an error (EngineClient). -->
         <service
             android:name=".service.SliceService"
             android:exported="false"
             android:foregroundServiceType="dataSync|specialUse"
             android:process=":engine">
-            <!-- Android 14+: specialUse, because dataSync has a daily time limit
-                 on Android 15 (SliceService.foregroundType). -->
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Slicing a 3D model into G-code for a 3D printer, started by the user" />

@@ -14,7 +14,6 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.net.InetSocketAddress
 
-/** Against a local HTTP server that serves a camera like crowsnest / mjpg-streamer. */
 class WebcamClientTest {
     private val keys = mutableListOf<String?>()
     private var handler: (HttpExchange) -> Unit = {}
@@ -51,9 +50,7 @@ class WebcamClientTest {
             }
             send(ex, "multipart/x-mixed-replace;boundary=f", body.toByteArray())
         }
-        // The stream ends after three pictures, which is then an error.
         val frames = client.frames("$base/webcam/?action=stream", config).catch { }.toList()
-        // A slow collector gets only the newest pictures, so some may be skipped; the last one is never.
         assertTrue(frames.isNotEmpty())
         assertEquals(jpeg1.toList(), frames.last().toList())
         assertTrue(frames.all { it.toList() == jpeg1.toList() || it.toList() == jpeg2.toList() })
@@ -79,7 +76,6 @@ class WebcamClientTest {
 
     @Test fun theKeyGoesOnlyToThePrinterHost() = runBlocking {
         handler = { ex -> send(ex, "image/jpeg", jpeg1) }
-        // "localhost" is another host name than the printer's 127.0.0.1.
         val url = "http://localhost:${server.address.port}/snap"
         client.frames(url, config).take(1).toList()
         assertNull(keys.single())
@@ -114,12 +110,11 @@ class WebcamClientTest {
 
     private fun b(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 
-    /** A JPEG whose EXIF segment holds a thumbnail that itself ends in FF D9. */
     private val jpegWithThumbnail = b(
         0xFF, 0xD8,
-        0xFF, 0xE1, 0x00, 0x0A, 0xFF, 0xD8, 1, 2, 0xFF, 0xD9, 3, 4, // APP1: 8 data bytes, with a nested FF D9
-        0xFF, 0xDA, 0x00, 0x04, 0x01, 0x02, // scan header
-        9, 9, 0xFF, 0x00, 8, 0xFF, 0xD0, 7, // entropy data with a stuffed FF 00 and a restart marker
+        0xFF, 0xE1, 0x00, 0x0A, 0xFF, 0xD8, 1, 2, 0xFF, 0xD9, 3, 4,
+        0xFF, 0xDA, 0x00, 0x04, 0x01, 0x02,
+        9, 9, 0xFF, 0x00, 8, 0xFF, 0xD0, 7,
         0xFF, 0xD9,
     )
 

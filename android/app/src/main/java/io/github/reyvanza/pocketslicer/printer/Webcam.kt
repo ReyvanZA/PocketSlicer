@@ -7,25 +7,14 @@ import java.io.InputStream
 import java.net.URI
 import java.net.URISyntaxException
 
-/**
- * The printer's camera: off, or on with the address of its stream or snapshot
- * as typed, e.g. `/webcam/?action=stream` (on the printer's own address) or a full
- * `http://192.168.1.50:8080/?action=stream`.
- */
 data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
 
-    /** The full address to read, or null when it is off or [url] is not an address. */
     fun resolve(address: PrinterAddress): String? = if (enabled) resolveUrl(url, address) else null
 
     companion object {
         const val NEEDS_ADDRESS = "Enter the camera's stream or snapshot address"
         const val NOT_AN_ADDRESS = "That is not a camera address. Try /webcam/?action=stream"
 
-        /**
-         * A full http(s) address is kept; a path starting with "/" or a word without
-         * a dot or colon ("webcam/?action=stream") goes on the printer's address; a
-         * host with a dot or port ("192.168.1.60:8080/?action=stream") gets "http://".
-         */
         fun resolveUrl(text: String, address: PrinterAddress): String? {
             val t = text.trim()
             if (t.isEmpty() || t.any { it.isWhitespace() }) return null
@@ -48,7 +37,6 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
             return full
         }
 
-        /** An error for the settings screen when [url] cannot be read as a camera address, else null. */
         fun problem(enabled: Boolean, url: String, address: PrinterAddress): String? = when {
             !enabled -> null
             url.isBlank() -> NEEDS_ADDRESS
@@ -56,10 +44,6 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
             else -> null
         }
 
-        /**
-         * Cameras in Moonraker's `/server/webcams/list` answer, as addresses to
-         * show: the MJPEG stream where there is one, else the snapshot.
-         */
         fun parseList(body: String): List<WebcamSuggestion> {
             val list = runCatching { JSONObject(body).getJSONObject("result").getJSONArray("webcams") }.getOrNull()
                 ?: return emptyList()
@@ -69,7 +53,6 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
                 if (!w.optBoolean("enabled", true)) continue
                 val stream = w.optString("stream_url")
                 val snapshot = w.optString("snapshot_url")
-                // WebRTC and HLS streams are not MJPEG: use the snapshot for those.
                 val mjpeg = w.optString("service").contains("mjpeg", ignoreCase = true) || w.optString("service").isEmpty()
                 val url = if (mjpeg && stream.isNotBlank()) stream else snapshot.ifBlank { null } ?: continue
                 out += WebcamSuggestion(w.optString("name").ifBlank { "Camera ${i + 1}" }, url)
@@ -79,14 +62,8 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
     }
 }
 
-/** A camera Moonraker knows, to fill in the address. */
 data class WebcamSuggestion(val name: String, val url: String)
 
-/**
- * Reads JPEG frames out of a multipart/x-mixed-replace (MJPEG) stream. A part
- * has headers, a blank line and the JPEG; its Content-Length is used when given,
- * otherwise the JPEG ends at its FF D9 marker. Returns null at the end of the stream.
- */
 class MjpegReader(source: InputStream, private val maxFrameBytes: Int = MAX_FRAME_BYTES) {
     private val input: InputStream = if (source is java.io.BufferedInputStream) source else java.io.BufferedInputStream(source, 16 * 1024)
 
@@ -131,10 +108,6 @@ class MjpegReader(source: InputStream, private val maxFrameBytes: Int = MAX_FRAM
         return buf
     }
 
-    /**
-     * A JPEG with no length: read by its segments, so a FF D9 inside an embedded
-     * thumbnail (EXIF) does not end it. Ends at the real end-of-image marker.
-     */
     private fun readUntilEnd(): ByteArray? {
         val out = ByteArrayOutputStream()
         fun readByte(): Int {
@@ -143,13 +116,11 @@ class MjpegReader(source: InputStream, private val maxFrameBytes: Int = MAX_FRAM
             if (out.size() > maxFrameBytes) throw IOException("The camera's image is too large")
             return b
         }
-        // After a segment: bytes up to the next FF, then the marker code after it.
         fun markerAfterSegment(): Int {
             var b = readByte()
             while (b >= 0 && b != 0xFF) b = readByte()
             return if (b < 0) -1 else readByte()
         }
-        // Inside scan data: up to the next marker that is not FF 00 and not a restart marker.
         fun markerAfterScan(): Int {
             while (true) {
                 var b = readByte()
@@ -168,7 +139,6 @@ class MjpegReader(source: InputStream, private val maxFrameBytes: Int = MAX_FRAM
         if (first != 0xFF || second != 0xD8) throw IOException("The camera did not send a JPEG image")
         var marker = markerAfterSegment()
         while (true) {
-            // Fill bytes: any run of FF before the marker code.
             while (marker == 0xFF) marker = readByte()
             if (marker < 0) return null
             if (marker == 0xD9) return out.toByteArray()

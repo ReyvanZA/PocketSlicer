@@ -1,4 +1,3 @@
-"""Unit tests for tools/release_info.py."""
 import contextlib
 import importlib.util
 import io
@@ -11,10 +10,8 @@ _spec = importlib.util.spec_from_file_location("release_info", ROOT / "tools" / 
 ri = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ri)
 
-
 def gradle(version):
     return f'android {{\n    defaultConfig {{\n        versionCode = 3\n        versionName = "{version}"\n    }}\n}}\n'
-
 
 class ReleaseInfoTest(unittest.TestCase):
     def test_beta_tag_is_a_prerelease(self):
@@ -42,7 +39,7 @@ class ReleaseInfoTest(unittest.TestCase):
             ri.version_name(gradle("0.9.0-beta.1") + gradle("0.9.0-beta.2"))
 
     def test_the_repository_version_is_a_beta(self):
-        # The owner's rule: the app stays a beta until they call it ready.
+
         text = (ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
         version = ri.version_name(text)
         self.assertIn("-beta", version)
@@ -64,19 +61,16 @@ class ReleaseInfoTest(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(ri.main(["v0.9.0-beta.1", "--gradle", str(Path(tmp) / "missing")]), 1)
 
-
 DEBUG = "AB" * 32
 OTHER = "cd" * 32
 KEYTOOL = ("Alias name: androiddebugkey\nCertificate fingerprints:\n"
            "\t SHA1: " + ":".join(["11"] * 20) + "\n"
            "\t SHA256: " + ":".join([DEBUG[i:i + 2] for i in range(0, 64, 2)]) + "\n")
 
-
 def apksigner(digest):
     return ("Signer #1 certificate DN: CN=Android Debug\n"
             f"Signer #1 certificate SHA-256 digest: {digest}\n"
             f"Signer #1 certificate SHA-1 digest: {'22' * 20}\n")
-
 
 class SignerTest(unittest.TestCase):
     def test_reads_both_formats(self):
@@ -125,7 +119,6 @@ class SignerTest(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 ri.main(["v0.9.0-beta.1", "--gradle", str(tmp / "build.gradle.kts"),
                          "--apk-certs", str(tmp / "good.txt"), "--debug-certs", str(tmp / "debug.txt")])
-
 
 if __name__ == "__main__":
     unittest.main()

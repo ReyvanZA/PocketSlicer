@@ -15,10 +15,8 @@ import java.nio.ByteOrder
 class PlatePreviewTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    /** A mesh as Engine::write_preview writes it. */
     class M(val kind: Int, val fits: Boolean, val obj: Int, val vertices: FloatArray, val triangles: IntArray, val copy: Int = 0)
 
-    /** Bytes in the engine's format (engine/include/pocketslicer/engine.h, write_preview). */
     private fun bytes(bed: FloatArray, height: Float, meshes: List<M>, version: Int = 1, magic: String = "PSPV"): ByteArray {
         val size = 4 + 4 + 4 + 4 + bed.size * 4 + 4 + meshes.sumOf { 8 + 4 + it.vertices.size * 4 + 4 + it.triangles.size * 4 }
         val b = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
@@ -57,7 +55,6 @@ class PlatePreviewTest {
             ),
             p.meshes,
         )
-        // The second mesh's indices point past the first mesh's three vertices.
         val indices = IntArray(p.indices.limit()) { p.indices.get(it) }
         assertArrayEquals(intArrayOf(0, 1, 2, 5, 6, 3, 3, 4, 5).sortedArray(), indices.sortedArray())
         assertArrayEquals(intArrayOf(0, 1, 2, 3, 4, 5, 5, 6, 3), indices)
@@ -67,7 +64,7 @@ class PlatePreviewTest {
     @Test
     fun readsTheCopyNumberAsZeroBased() {
         val second = M(0, true, 2, triangle.vertices, triangle.triangles, copy = 2)
-        val none = M(0, true, 0, triangle.vertices, triangle.triangles, copy = 0) // an older file: the first copy
+        val none = M(0, true, 0, triangle.vertices, triangle.triangles, copy = 0)
         val p = parse(bytes(bed, 250f, listOf(triangle, second, none)))
         assertEquals(listOf(0, 1, 0), p.meshes.map { it.copy })
         assertEquals(listOf(0, 2, 0), p.meshes.map { it.objectIndex })
@@ -94,7 +91,6 @@ class PlatePreviewTest {
             assertThrows("cut at $cut", IOException::class.java) { parse(whole.copyOf(cut)) }
         }
         assertThrows(IOException::class.java) { parse(whole + byteArrayOf(0)) }
-        // A triangle naming a vertex the mesh does not have.
         val bad = M(0, true, 0, floatArrayOf(0f, 0f, 0f), intArrayOf(0, 0, 1))
         assertThrows(IOException::class.java) { parse(bytes(bed, 1f, listOf(bad))) }
         assertThrows(IOException::class.java) { parse(bytes(bed, 1f, listOf(M(7, true, 0, FloatArray(0), IntArray(0))))) }
@@ -110,12 +106,9 @@ class PlatePreviewTest {
     @Test
     fun bedLinesDrawA10mmGridAndThePrintableVolume() {
         val lines = BedLines.of(bed, 250f)
-        // 21 lines each way inside 220 mm (10 ... 210), two points each.
         assertEquals(42 * 2, lines.gridPoints)
-        // Then 4 edges at the bottom, 4 at the top and 4 upright: 12 lines.
         assertEquals(lines.gridPoints + 12 * 2, lines.points.size / 3)
         assertTrue((0 until lines.points.size / 3).all { lines.points[it * 3 + 2] in listOf(0f, 250f) })
-        // Without a height only the outline at the bottom.
         assertEquals(42 * 2 + 4 * 2, BedLines.of(bed, 0f).points.size / 3)
         assertFalse(BedLines.of(FloatArray(0), 250f).points.isNotEmpty())
     }

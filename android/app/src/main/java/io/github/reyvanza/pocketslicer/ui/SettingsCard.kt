@@ -27,7 +27,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 
-/** Quick settings: layer height, walls and supports, on top of the profile. */
 @Composable
 fun SettingsCard(
     profile: ProfileState,

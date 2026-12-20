@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QuickSettingsTest {
-    /** The built-in profile's values (Rey's Ender 3 Pro project, test-corpus/orca/ender3pro_profile.3mf). */
     private val ender = mapOf(
         "layer_height" to "0.2",
         "min_layer_height" to "0.12",
@@ -47,12 +46,11 @@ class QuickSettingsTest {
             ),
         )
         assertEquals(0.07, b.minLayerHeight, 1e-9)
-        assertEquals(0.3, b.maxLayerHeight, 1e-9) // 75% of the nozzle
+        assertEquals(0.3, b.maxLayerHeight, 1e-9)
         assertEquals(0.42, b.outerWallWidth, 1e-9)
-        assertEquals(0.42, b.innerWallWidth, 1e-9) // automatic: about the nozzle
+        assertEquals(0.42, b.innerWallWidth, 1e-9)
         assertEquals(SupportChoice.OFF, b.support)
         assertEquals(SupportChoice.TREE, ProfileBasics.from(ender + ("support_type" to "tree(manual)")).support)
-        // The profile's own height is always in range, even outside the printer's limits.
         assertEquals(0.4, ProfileBasics.from(ender + ("layer_height" to "0.4")).maxLayerHeight, 1e-9)
     }
 
@@ -68,7 +66,6 @@ class QuickSettingsTest {
         val q = QuickSettings()
         assertEquals(emptyMap<String, String>(), q.overrides(p))
         assertFalse(q.isChanged(p))
-        // Choosing the profile's own values is no change either.
         assertEquals(emptyMap<String, String>(), QuickSettings(0.2, 3, SupportChoice.NORMAL, false).overrides(p))
     }
 
@@ -80,12 +77,10 @@ class QuickSettingsTest {
         )
         assertEquals(mapOf("enable_support" to "0"), QuickSettings(support = SupportChoice.OFF).overrides(p))
         assertEquals(mapOf("support_on_build_plate_only" to "1"), QuickSettings(buildPlateOnly = true).overrides(p))
-        // With supports off, "build plate only" means nothing and is not sent.
         assertEquals(
             mapOf("enable_support" to "0"),
             QuickSettings(support = SupportChoice.OFF, buildPlateOnly = true).overrides(p),
         )
-        // Turning supports on from a profile without them.
         val off = p.copy(support = SupportChoice.OFF)
         assertEquals(
             mapOf("enable_support" to "1", "support_type" to "normal(auto)"),
@@ -101,14 +96,12 @@ class QuickSettingsTest {
             mapOf("enable_support" to "1", "support_type" to "tree(auto)", "support_style" to "default"),
             QuickSettings(support = SupportChoice.TREE).overrides(snug),
         )
-        // Off keeps the style; Normal is the profile's own choice, so nothing is sent.
         assertEquals(mapOf("enable_support" to "0"), QuickSettings(support = SupportChoice.OFF).overrides(snug))
         val hybrid = ProfileBasics.from(ender + mapOf("support_type" to "tree(auto)", "support_style" to "tree_hybrid"))
         assertEquals(
             mapOf("enable_support" to "1", "support_type" to "normal(auto)", "support_style" to "default"),
             QuickSettings(support = SupportChoice.NORMAL).overrides(hybrid),
         )
-        // A style that fits both, or the new family, stays.
         assertEquals(
             mapOf("enable_support" to "1", "support_type" to "tree(auto)"),
             QuickSettings(support = SupportChoice.TREE).overrides(p),
@@ -125,12 +118,10 @@ class QuickSettingsTest {
     @Test
     fun layerChoicesStayWithinThePrintersLimits() {
         assertEquals(listOf(0.12, 0.16, 0.2, 0.24, 0.28, 0.32), QuickSettings.layerChoices(p))
-        // The profile's own odd value is offered too, once.
         assertEquals(
             listOf(0.12, 0.15, 0.16, 0.2, 0.24, 0.28, 0.32),
             QuickSettings.layerChoices(p.copy(layerHeight = 0.15)),
         )
-        // A value a rounding error away from a standard step is not listed twice.
         assertEquals(6, QuickSettings.layerChoices(p.copy(layerHeight = 0.2000000001)).size)
     }
 
@@ -163,7 +154,6 @@ class QuickSettingsTest {
         assertEquals(0.2, dense.supportSpacing!!, 1e-9)
         val tree = QuickSettings(support = SupportChoice.TREE).overrides(dense)
         assertEquals("2.5", tree["support_base_pattern_spacing"])
-        // The profile's supports are solid as well, so a profile with supports on is fixed too.
         val on = ProfileBasics.from(ender + ("support_base_pattern_spacing" to "0.2"))
         assertEquals("2.5", QuickSettings().overrides(on)["support_base_pattern_spacing"])
     }

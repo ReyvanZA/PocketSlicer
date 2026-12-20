@@ -18,7 +18,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** Quick settings through the real engine process: the profile's values, and changes reaching the G-code. */
 @RunWith(AndroidJUnit4::class)
 class SliceSettingsTest {
     private val context get() = TestModels.target
@@ -28,8 +27,6 @@ class SliceSettingsTest {
         val client = EngineClient(context)
         try {
             val profile = ProfileBasics.from(withTimeout(60_000) { client.profileValues(ProfileBasics.KEYS) })
-            // The built-in profile: Rey's Ender 3 Pro project.
-            // `checked` (the values for the check before slicing) is read too, but is not what this test is about.
             assertEquals(ProfileBasics(0.2, 0.12, 0.32, 3, 0.65, 0.65, SupportChoice.NORMAL, false, "default", 0.2), profile.copy(checked = emptyMap()))
 
             val importer = ModelImporter(context.contentResolver, File(context.cacheDir, "import"))
@@ -46,7 +43,6 @@ class SliceSettingsTest {
                 assertTrue(line, gcode.contains(line))
             }
 
-            // The profile's values are unchanged for the screen, and the next job slices with the profile.
             assertEquals(profile, ProfileBasics.from(client.profileValues(ProfileBasics.KEYS)))
             val second = withTimeout(120_000) { client.slice(SliceJob(2, model.file.path, out.path, model.displayName)) {} }
             assertEquals(second.error, JobResult.Status.OK, second.status)
@@ -55,7 +51,6 @@ class SliceSettingsTest {
             assertTrue(plain.contains("; wall_loops = 3\n"))
             assertTrue(plain.contains("; support_type = normal(auto)\n"))
 
-            // A value the engine refuses fails the job with its name instead of slicing.
             val bad = withTimeout(60_000) {
                 client.slice(SliceJob(3, model.file.path, out.path, model.displayName, mapOf("support_type" to "sideways"))) {}
             }
