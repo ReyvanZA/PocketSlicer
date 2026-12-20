@@ -1,11 +1,3 @@
-// PocketSlicer engine wrapper around OrcaSlicer's libslic3r.
-//
-// The slicing path follows OrcaSlicer's own command-line slicer
-// (src/OrcaSlicer.cpp, CLI::run) and the desktop plate code
-// (src/slic3r/GUI/PartPlate.cpp), so that output matches the desktop app:
-//   config  = full defaults <- profile <- plate overrides, normalised the same way
-//   plate   = origin from PartPlateList::compute_origin(), objects inside its bed
-//   slicing = Print::apply, validate, process, export_gcode
 #include "pocketslicer/engine.h"
 
 #include "libslic3r/BuildVolume.hpp"
@@ -55,14 +47,6 @@ void set_temporary_dir(const std::string &path) { Slic3r::set_temporary_dir(path
 
 namespace {
 
-// Removes the scratch folders that reading a 3MF leaves behind. libslic3r names
-// them <temporary_dir>/orcaslicer_model/<date>/<time>#<pid>#<model id>; this
-// deletes the ones of this process that appeared during the read, whether it
-// succeeded or threw. The Model that owned a folder may also have queued a
-// removal on libslic3r's backup thread, which recreates 3D/Objects inside it,
-// so each folder is first renamed (atomic) and then deleted: the thread then
-// works on a path that no longer exists and fails harmlessly.
-// (The importer's backup code does not support loads on several threads.)
 class ScratchGuard
 {
 public:
@@ -78,7 +62,6 @@ public:
             boost::filesystem::rename(dir, doomed, ec);
             boost::filesystem::remove_all(ec ? dir : doomed, ec);
         }
-        // Drop date folders and the root when they are left empty.
         for (boost::filesystem::directory_iterator it(m_root, ec), end; !ec && it != end; it.increment(ec))
             if (boost::filesystem::is_empty(it->path(), ec))
                 boost::filesystem::remove(it->path(), ec);
@@ -105,16 +88,14 @@ private:
     std::set<boost::filesystem::path> m_before;
 };
 
-} // namespace
+}
 
 namespace {
 
-// Same layout rules as PartPlateList in the desktop app.
 constexpr double LOGICAL_PART_PLATE_GAP = 1. / 5.;
 
 int plate_columns(int plate_count)
 {
-    // compute_colum_count() in slic3r/GUI/PartPlate.hpp.
     float value       = std::sqrt(float(plate_count));
     float round_value = std::round(value);
     return value > round_value ? int(round_value) + 1 : int(round_value);
@@ -137,10 +118,6 @@ Message make_message(Severity severity, std::string text, std::string key = {})
     return m;
 }
 
-// OrcaSlicer leaves nil-valued options out of the G-code config block
-// (GCode::append_full_config). For the filament override keys, nil means "override
-// off", so one missing from the block was off on the desktop: restore that
-// instead of letting the default (which may be on) fill it in.
 void restore_nil_options(DynamicPrintConfig &config)
 {
     if (config.empty())
@@ -153,21 +130,12 @@ void restore_nil_options(DynamicPrintConfig &config)
     }
 }
 
-// ---- Profile files ----------------------------------------------------------
-//
-// libslic3r reads a profile and silently drops the settings it does not know
-// (ConfigBase::load_from_json, load_from_gcode_file). To list them, the wrapper
-// reads the file's own keys a second time and checks each against the engine's
-// definitions, after OrcaSlicer's own renames of old keys (handle_legacy).
-
-// Keys and the program that wrote a profile file, as they appear in the file.
 struct RawProfile
 {
-    std::vector<std::pair<std::string, std::string>> entries; // key, value (arrays: first element)
-    std::string                                       source;  // e.g. "OrcaSlicer 2.5.3"
+    std::vector<std::pair<std::string, std::string>> entries;
+    std::string                                       source;
 };
 
-// Entries of a JSON preset that describe the file, not settings (see load_from_json()).
 bool is_json_metadata_key(const std::string &key)
 {
     static const std::unordered_set<std::string> keys = {
@@ -178,7 +146,6 @@ bool is_json_metadata_key(const std::string &key)
     return keys.count(key) > 0;
 }
 
-// The first `limit` bytes of a zip entry, without unpacking the rest.
 std::optional<std::string> read_zip_prefix(mz_zip_archive &zip, const char *name, size_t limit)
 {
     const int index = mz_zip_reader_locate_file(&zip, name, nullptr, 0);
@@ -228,7 +195,7 @@ RawProfile read_raw_3mf_unguarded(const std::string &path)
     } closer{zip};
 
     if (auto text = read_zip_entry(zip, "Metadata/project_settings.config")) {
-        const nlohmann::json j = nlohmann::json::parse(*text, nullptr, /*allow_exceptions=*/false);
+        const nlohmann::json j = nlohmann::json::parse(*text, nullptr, false);
         if (j.is_object())
             for (auto it = j.begin(); it != j.end(); ++it) {
                 if (is_json_metadata_key(it.key()))
@@ -241,9 +208,6 @@ RawProfile read_raw_3mf_unguarded(const std::string &path)
                 raw.entries.emplace_back(it.key(), value);
             }
     }
-    // <metadata name="OrcaSlicer">2.5.3</metadata> in the model file names the writer.
-    // The metadata is at the start; the meshes after it can be hundreds of MB,
-    // so only the start is unpacked.
     if (auto head_text = read_zip_prefix(zip, "3D/3dmodel.model", 64 * 1024)) {
         static const std::regex orca(R"(<metadata\s+name="OrcaSlicer"\s*>([^<]*)</metadata>)");
         static const std::regex app(R"(<metadata\s+name="Application"\s*>([^<]*)</metadata>)");
@@ -257,8 +221,6 @@ RawProfile read_raw_3mf_unguarded(const std::string &path)
     return raw;
 }
 
-// Only extra information is read here (skipped keys, the writer), so a file
-// it cannot read gives an empty result instead of failing the load.
 RawProfile read_raw_3mf(const std::string &path)
 {
     try {
@@ -268,9 +230,6 @@ RawProfile read_raw_3mf(const std::string &path)
     }
 }
 
-// Lines OrcaSlicer adds to its own G-code config block for other tools
-// (GCode.cpp, "write compatible info" after append_full_config()); they copy
-// settings it has under other names, so they are not unknown.
 bool is_gcode_compatibility_key(const std::string &key)
 {
     static const std::unordered_set<std::string> keys = {"first_layer_bed_temperature", "bed_shape",
@@ -297,7 +256,6 @@ RawProfile read_raw_gcode_unguarded(const std::string &path)
         }
         if (line.rfind("; CONFIG_BLOCK_END", 0) == 0)
             break;
-        // The same "; key = value" form load_from_gcode_file() reads.
         const size_t eq = line.find('=');
         if (in_block && eq != std::string::npos && eq > 1 && line.front() == ';') {
             std::string key = boost::algorithm::trim_copy(line.substr(1, eq - 1));
@@ -317,15 +275,13 @@ RawProfile read_raw_gcode(const std::string &path)
     }
 }
 
-// Keys of `raw` that no setting of this engine stands for, in the order read
-// (G-code: file order; a 3MF's JSON: sorted).
 std::vector<std::string> unknown_keys(const RawProfile &raw)
 {
     std::vector<std::string>        unknown;
     std::unordered_set<std::string> seen;
     for (const auto &[file_key, file_value] : raw.entries) {
         std::string key = file_key, value = file_value;
-        PrintConfigDef::handle_legacy(key, value); // renames old keys; empties removed ones
+        PrintConfigDef::handle_legacy(key, value);
         if (!key.empty() && print_config_def.get(key) != nullptr)
             continue;
         if (seen.insert(file_key).second)
@@ -360,12 +316,6 @@ ProfileInfo describe_profile(const DynamicPrintConfig &config, const std::string
     info.process_keys  = count(Preset::print_options());
     return info;
 }
-
-// ---- v1 scope ---------------------------------------------------------------
-//
-// PocketSlicer slices every object with one profile and one filament
-// (docs/PLAN.md, v1 scope). A loaded model is reduced to that, and each thing
-// dropped is named in a notice, so nothing changes silently.
 
 bool has_settings_besides_extruder(const ModelConfig &config)
 {
@@ -419,7 +369,6 @@ void reduce_to_v1_scope(Model &model, std::vector<DynamicPrintConfig> &plate_con
             }
             if (volume->is_mm_painted())
                 volume->mmu_segmentation_facets.reset();
-            // Painted seams, fuzzy skin and textures are per-object choices too.
             if (volume->is_seam_painted() || volume->is_fuzzy_skin_painted() || volume->is_texture_displacement_painted()) {
                 ++other_paint;
                 volume->seam_facets.reset();
@@ -433,8 +382,6 @@ void reduce_to_v1_scope(Model &model, std::vector<DynamicPrintConfig> &plate_con
         if (object->get_repaired_errors_count() > 0)
             ++repaired;
     }
-    // A project's plates also record how filaments map to extruders; with one
-    // filament and extruder that is no setting (full_config() maps everything to 1).
     static const std::unordered_set<std::string> filament_mapping = {
         "filament_map_mode", "filament_map", "filament_volume_map", "enable_filament_dynamic_map",
         "has_filament_switcher", "imex_head_filament_map", "imex_parallel_mode"};
@@ -472,7 +419,6 @@ void reduce_to_v1_scope(Model &model, std::vector<DynamicPrintConfig> &plate_con
         notices.push_back(make_message(Severity::Info, "Mesh errors were repaired in " + count_of(repaired, "object", "objects")));
 }
 
-// Number of distinct layer heights printed, across all objects and supports.
 int count_layers(const Print &print)
 {
     std::vector<coordf_t> zs;
@@ -487,7 +433,7 @@ int count_layers(const Print &print)
     return int(zs.size());
 }
 
-} // namespace
+}
 
 namespace {
 
@@ -519,17 +465,17 @@ struct Engine::Impl
 {
     Model                             model;
     bool                              model_loaded = false;
-    bool                              center_on_bed = false; // STL or 3MF without project settings
-    std::optional<DynamicPrintConfig> embedded_profile; // from a project 3MF
-    std::optional<DynamicPrintConfig> profile;          // from load_profile()
-    ProfileInfo                       profile_info;     // of `profile`
-    ProfileInfo                       embedded_info;    // of `embedded_profile`
-    DynamicPrintConfig                overrides;        // from set_option()
+    bool                              center_on_bed = false;
+    std::optional<DynamicPrintConfig> embedded_profile;
+    std::optional<DynamicPrintConfig> profile;
+    ProfileInfo                       profile_info;
+    ProfileInfo                       embedded_info;
+    DynamicPrintConfig                overrides;
     std::vector<Plate>                plates;
-    std::vector<DynamicPrintConfig>   plate_configs; // each plate's own settings
+    std::vector<DynamicPrintConfig>   plate_configs;
     int                                           selected = 0;
 
-    std::mutex         print_mutex; // guards `print` against cancel() from another thread
+    std::mutex         print_mutex;
     Print             *print = nullptr;
     std::atomic<bool>  cancel_requested{false};
 
@@ -542,7 +488,6 @@ struct Engine::Impl
         return nullptr;
     }
 
-    // Full config for slicing the selected plate, assembled like CLI::run().
     DynamicPrintConfig full_config() const
     {
         DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
@@ -564,7 +509,6 @@ struct Engine::Impl
         config.apply(fff, true);
         normalize_filament_values_to_variants(config);
 
-        // Single extruder: every filament maps to extruder 1 (CLI::run, per plate).
         auto &filament_map = config.option<ConfigOptionInts>("filament_map", true)->values;
         const size_t n_filaments = std::max<size_t>(1, config.option<ConfigOptionStrings>("filament_settings_id", true)->values.size());
         filament_map.assign(n_filaments, 1);
@@ -601,15 +545,8 @@ struct Engine::Impl
                            config.opt_float("printable_height"), extruder_areas, extruder_heights);
     }
 
-    // Plate of each copy (per object, per instance; -1: on none), decided from
-    // the positions the file gave, so that model tools that move copies (scale,
-    // centre) never move them to another plate. Empty until a bed size is known.
     std::vector<std::vector<int>> copy_plates;
 
-    // Counts each plate's objects from positions, as the desktop does, and
-    // decides each copy's plate. Needs a bed size, so without a profile the
-    // 3MF's own lists are kept. Once decided, the copies' plates stay until the
-    // next model load (a later profile with another bed only recounts).
     void refresh_plate_counts()
     {
         if (!model_loaded || !base_profile())
@@ -639,15 +576,12 @@ struct Engine::Impl
                     ++plates[p].object_count;
     }
 
-    // The copies of `object` on the selected plate (see copy_plates); all of
-    // them when there is one plate or no profile to place the plates.
     std::vector<size_t> instances_on_selected_plate(const ModelObject &object) const
     {
         const auto index = std::find(model.objects.begin(), model.objects.end(), &object) - model.objects.begin();
         return instances_on_selected_plate(size_t(index), object.instances.size());
     }
 
-    // The same by the object's index, for a copy of the model (the slice's).
     std::vector<size_t> instances_on_selected_plate(size_t index, size_t instance_count) const
     {
         std::vector<size_t> out;
@@ -660,8 +594,6 @@ struct Engine::Impl
 
     bool on_selected_plate(const ModelObject &object) const { return !instances_on_selected_plate(object).empty(); }
 
-    // Like the desktop app, an STL, or a 3MF that carries no project settings
-    // (e.g. from PrusaSlicer), is centred on the bed; a project keeps its placement.
     void place_stl_on_bed()
     {
         if (!center_on_bed || !base_profile())
@@ -692,10 +624,6 @@ struct Engine::Impl
 
 Engine::Engine() : m_impl(std::make_unique<Impl>())
 {
-    // libslic3r puts 3MF scratch folders under temporary_dir(); unset, that is
-    // "/". Default it once to <system temp>/pocketslicer when the system has a
-    // temp folder; otherwise (e.g. Android) set_temporary_dir() is required and
-    // load_model() refuses 3MF files until it is called.
     static std::once_flag default_temporary_dir;
     std::call_once(default_temporary_dir, [] {
         if (!Slic3r::temporary_dir().empty())
@@ -713,7 +641,6 @@ LoadResult Engine::load_model(const std::string &path)
     LoadResult result;
     Impl      &d = *m_impl;
 
-    // Nothing changes in the engine unless the new file loads completely.
     if (!ends_with(path, ".stl") && !ends_with(path, ".3mf")) {
         result.error = "Only STL and 3MF files are supported";
         return result;
@@ -738,8 +665,6 @@ LoadResult Engine::load_model(const std::string &path)
         if (is_3mf)
             strategy = strategy | LoadStrategy::LoadConfig;
         model = Model::read_from_file(path, &embedded, &substitutions, strategy, &plate_data.list);
-        // Forget the scratch folder without touching it (ScratchGuard deletes it),
-        // so the model never asks the backup thread about it again.
         model.set_backup_path("detach");
     } catch (const std::bad_alloc &) {
         result.error = OUT_OF_MEMORY_ERROR;
@@ -753,7 +678,6 @@ LoadResult Engine::load_model(const std::string &path)
         return result;
     }
 
-    // Before anything changes: describing the embedded profile reads the file again.
     std::optional<ProfileInfo> embedded_info;
     if (!embedded.empty())
         embedded_info = describe_profile(embedded, read_raw_3mf(path).source);
@@ -761,15 +685,11 @@ LoadResult Engine::load_model(const std::string &path)
     d.reset_model();
     d.model        = std::move(model);
     d.model_loaded = true;
-    // A model-only 3MF that still has plates keeps its placement, so objects
-    // stay on their plates.
     d.center_on_bed = !is_3mf || (embedded.empty() && plate_data.list.empty());
     if (!embedded.empty()) {
         d.embedded_info             = *embedded_info;
         d.embedded_profile          = std::move(embedded);
         result.has_embedded_profile = true;
-        // set_option() changes belong to the active profile: a project that
-        // brings its own settings starts clean unless a profile was loaded explicitly.
         if (!d.profile)
             d.overrides.clear();
     }
@@ -780,7 +700,6 @@ LoadResult Engine::load_model(const std::string &path)
                                               sub.opt_def ? sub.opt_def->opt_key : std::string()));
 
     if (plate_data.list.empty()) {
-        // STL, or a 3MF from another program: one plate with everything on it.
         Plate plate;
         plate.object_count = int(d.model.objects.size());
         d.plates.push_back(plate);
@@ -823,7 +742,6 @@ std::vector<ObjectInfo> Engine::objects() const
         d.model.update_print_volume_state(d.build_volume(config, d.plate_origin(config, d.selected)));
     }
     for (const ModelObject *object : d.model.objects) {
-        // Copies of an object can sit on other plates: only this plate's count.
         const std::vector<size_t> here = d.instances_on_selected_plate(*object);
         if (here.empty())
             continue;
@@ -856,8 +774,6 @@ std::vector<ObjectInfo> Engine::objects() const
 
 namespace {
 
-// Applies `linear` (rotation and/or scale, in bed coordinates) to an
-// instance, keeping its place on the bed.
 void transform_instance(ModelInstance &instance, const Transform3d &linear)
 {
     const Transform3d m      = instance.get_matrix();
@@ -870,9 +786,6 @@ void transform_instance(ModelInstance &instance, const Transform3d &linear)
     instance.set_transformation(Geometry::Transformation(next));
 }
 
-// Applies `linear` to copy `i` of `object`, then moves the copy so the middle
-// of its box is at `middle` (XY) and its bottom on the bed. Only that copy
-// moves: the object's copies on other plates keep their places and heights.
 void transform_copy(ModelObject &object, size_t i, const Transform3d &linear, const Vec2d &middle)
 {
     ModelInstance &instance = *object.instances[i];
@@ -883,9 +796,6 @@ void transform_copy(ModelObject &object, size_t i, const Transform3d &linear, co
     object.invalidate_bounding_box();
 }
 
-// The outward normal of the largest flat face of `mesh`'s convex hull: the
-// face the object rests on best. Hull triangles whose normals agree within
-// about 0.8 degrees count as one face. Zero when the mesh is empty or flat.
 Vec3d largest_hull_face_normal(const TriangleMesh &mesh)
 {
     if (mesh.its.indices.empty())
@@ -909,8 +819,6 @@ Vec3d largest_hull_face_normal(const TriangleMesh &mesh)
     }
     if (faces.empty())
         return Vec3d::Zero();
-    // Ties (a cube's six faces) go to the face that already points down most,
-    // so a model that already lies flat is left alone.
     const auto best = std::max_element(faces.begin(), faces.end(), [](const Face &x, const Face &y) {
         if (std::abs(x.area - y.area) > 1e-6 * std::max(x.area, y.area))
             return x.area < y.area;
@@ -919,7 +827,7 @@ Vec3d largest_hull_face_normal(const TriangleMesh &mesh)
     return best->normal;
 }
 
-} // namespace
+}
 
 bool Engine::center_on_bed()
 {
@@ -930,7 +838,6 @@ bool Engine::center_on_bed()
     BoundingBoxf             bed(config.option<ConfigOptionPoints>("printable_area")->values);
     const Vec2d              target = bed.center() + d.plate_origin(config, d.selected).head<2>();
     BoundingBoxf3            box;
-    // Only this plate's copies move: an object can have copies on other plates.
     std::vector<std::pair<ModelObject *, std::vector<size_t>>> on_plate;
     for (ModelObject *object : d.model.objects) {
         std::vector<size_t> here = d.instances_on_selected_plate(*object);
@@ -966,8 +873,7 @@ int Engine::lay_flat()
         for (size_t i : here) {
             const Vec3d down = (object->instances[i]->get_matrix().linear() * face).normalized();
             if (down.z() < -0.99999)
-                continue; // already resting on that face
-            // Turned in place: the copy's middle stays where it was.
+                continue;
             const Vec2d       middle = object->instance_bounding_box(i).center().head<2>();
             const Transform3d rotation(Eigen::Quaterniond::FromTwoVectors(down, -Vec3d::UnitZ()));
             transform_copy(*object, i, rotation, middle);
@@ -977,10 +883,7 @@ int Engine::lay_flat()
     return turned;
 }
 
-// Finds copy number `copy` (among the selected plate's copies of that object,
-// in the order write_preview() numbers them) of the `object`th object on the
-// selected plate (as objects() lists them). False when there is none.
-template <class State> // Engine::Impl, which is private
+template <class State>
 static bool find_plate_copy(const State &d, size_t object, size_t copy, ModelObject *&found, size_t &instance)
 {
     size_t index = 0;
@@ -1010,7 +913,6 @@ bool Engine::lay_on_face(size_t object, size_t copy, double nx, double ny, doubl
     if (!find_plate_copy(d, object, copy, found, i))
         return false;
     normal.normalize();
-    // Turned in place: the copy's middle stays where it was.
     const Vec2d       middle = found->instance_bounding_box(i).center().head<2>();
     const Transform3d rotation(Eigen::Quaterniond::FromTwoVectors(normal, -Vec3d::UnitZ()));
     transform_copy(*found, i, rotation, middle);
@@ -1051,8 +953,6 @@ bool Engine::scale(double factor)
     Impl &d = *m_impl;
     if (!d.model_loaded || !std::isfinite(factor) || factor < MIN_SCALE || factor > MAX_SCALE)
         return false;
-    // The plate scales as one group about its middle, like a desktop selection:
-    // the gaps between objects scale too, so fit_scale() of the whole plate holds.
     std::vector<std::pair<ModelObject *, std::vector<size_t>>> on_plate;
     BoundingBoxf3                                              plate_box;
     for (ModelObject *object : d.model.objects) {
@@ -1088,7 +988,6 @@ double Engine::fit_scale() const
         return 0.;
     const DynamicPrintConfig config = d.full_config();
     const BoundingBoxf       bed(config.option<ConfigOptionPoints>("printable_area")->values);
-    // Room for what is printed around the objects: skirt, brim, and a little more.
     double margin = 1.;
     if (config.opt_int("skirt_loops") > 0)
         margin += config.opt_float("skirt_distance") + config.opt_int("skirt_loops") * 1.;
@@ -1122,7 +1021,6 @@ namespace {
 
 static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "write_preview() writes the host's byte order");
 
-// Appends `value`'s bytes (little-endian on every target, see above).
 template<typename T> void put(std::string &out, T value)
 {
     static_assert(std::is_trivially_copyable_v<T>);
@@ -1131,7 +1029,7 @@ template<typename T> void put(std::string &out, T value)
     out.append(bytes, sizeof(T));
 }
 
-} // namespace
+}
 
 bool Engine::write_preview(const std::string &path, std::string *error) const
 {
@@ -1141,7 +1039,6 @@ bool Engine::write_preview(const std::string &path, std::string *error) const
             *error = "No model loaded";
         return false;
     }
-    // The plate's own coordinates, which are the printer's: the G-code's.
     Vec3d                origin = Vec3d::Zero();
     std::vector<Vec2d>   bed;
     double               height = 0.;
@@ -1171,12 +1068,11 @@ bool Engine::write_preview(const std::string &path, std::string *error) const
     }
     put<uint32_t>(head, mesh_count);
 
-    // Written next to the target and renamed, so a failed write leaves no half file.
     const std::string tmp = path + ".part";
     try {
         boost::nowide::ofstream out(tmp, std::ios::out | std::ios::trunc | std::ios::binary);
         out.write(head.data(), std::streamsize(head.size()));
-        uint32_t    index = 0; // of the object among the plate's, as objects() lists them
+        uint32_t    index = 0;
         std::string chunk;
         for (const ModelObject *object : d.model.objects) {
             const std::vector<size_t> here = d.instances_on_selected_plate(*object);
@@ -1193,7 +1089,6 @@ bool Engine::write_preview(const std::string &path, std::string *error) const
                     const indexed_triangle_set &its = volume->mesh().its;
                     Transform3d matrix              = instance.get_matrix() * volume->get_matrix();
                     matrix.pretranslate(-origin);
-                    // One mesh at a time: a large model is written without a second copy in memory.
                     chunk.clear();
                     chunk.reserve(16 + its.vertices.size() * 12 + its.indices.size() * 12);
                     put<uint8_t>(chunk, volume->is_negative_volume() ? 1 : 0);
@@ -1255,7 +1150,6 @@ ProfileResult Engine::load_profile(const std::string &path)
             }
             ScratchGuard  scratch;
             PlateDataList plate_data;
-            // The importer needs LoadModel to read a project; the model itself is discarded.
             Model discarded = Model::read_from_file(path, &config, &substitutions,
                                                     LoadStrategy::LoadModel | LoadStrategy::LoadConfig, &plate_data.list);
             discarded.set_backup_path("detach");
@@ -1266,7 +1160,6 @@ ProfileResult Engine::load_profile(const std::string &path)
             restore_nil_options(config);
             raw = read_raw_gcode(path);
         } else if (ends_with(path, ".ini")) {
-            // Written by save_profile(): every key is one this engine knows.
             ConfigSubstitutions subs = config.load_from_ini(path, ForwardCompatibilitySubstitutionRule::EnableSilent);
             substitutions.substitutions = std::move(subs);
         } else {
@@ -1295,7 +1188,6 @@ ProfileResult Engine::load_profile(const std::string &path)
     m_impl->place_stl_on_bed();
     m_impl->refresh_plate_counts();
 
-    // OrcaSlicer's checks of the settings alone (the model is checked by validate()).
     for (const auto &[key, problem] : m_impl->full_config().validate(true))
         result.problems.push_back(make_message(Severity::Error, problem, key));
     result.ok = true;
@@ -1304,9 +1196,6 @@ ProfileResult Engine::load_profile(const std::string &path)
 
 namespace {
 
-// Settings the advanced list leaves out: preset bookkeeping, scripts and
-// G-code templates (multi-line, and run or pasted as they are), and what only
-// matters with several extruders or filaments, which v1 does not print.
 bool hidden_setting(const std::string &key)
 {
     static const std::unordered_set<std::string> keys = {
@@ -1328,7 +1217,7 @@ bool hidden_setting(const std::string &key)
     return false;
 }
 
-} // namespace
+}
 
 std::vector<SettingDef> Engine::setting_defs()
 {
@@ -1347,7 +1236,7 @@ std::vector<SettingDef> Engine::setting_defs()
             case coFloatOrPercent: case coFloatsOrPercents: s.type = "float_or_percent"; break;
             case coString: case coStrings: s.type = "string"; break;
             case coEnum: s.type = "enum"; break;
-            default: continue; // points, lists of enums and the like: not editable here
+            default: continue;
             }
             s.key      = key;
             s.label    = def->full_label.empty() ? def->label : def->full_label;
@@ -1384,11 +1273,8 @@ bool Engine::save_profile(const std::string &path, std::string *error) const
             *error = "No profile loaded";
         return false;
     }
-    // Write next to the target and rename, so a failed write leaves no half file.
     const std::string tmp = path + ".part";
     try {
-        // The format of ConfigBase::save(), which does not report write errors
-        // (a full disk would leave a short file that loads with defaults).
         boost::nowide::ofstream out(tmp, std::ios::out | std::ios::trunc | std::ios::binary);
         out << "# " << Slic3r::header_slic3r_generated() << "\n";
         for (const std::string &key : base->keys())
@@ -1455,12 +1341,10 @@ bool Engine::set_option(const std::string &key, const std::string &value, std::s
                 *error = "Invalid value for " + key + ": " + value;
             return false;
         }
-        // One value for a per-filament list counts for every filament.
         if (auto *changed = dynamic_cast<ConfigOptionVectorBase *>(m_impl->overrides.option(key)); changed && changed->size() == 1)
             if (const DynamicPrintConfig *base = m_impl->base_profile())
                 if (const auto *own = dynamic_cast<const ConfigOptionVectorBase *>(base->option(key)); own && own->size() > 1)
                     changed->resize(own->size());
-        // A new bed size moves an STL to the new centre and can change plate contents.
         m_impl->place_stl_on_bed();
         m_impl->refresh_plate_counts();
     } catch (const std::exception &e) {
@@ -1485,13 +1369,10 @@ std::string Engine::get_profile_option(const std::string &key) const
 void Engine::clear_options()
 {
     m_impl->overrides.clear();
-    // The bed size may have been one of the changes.
     m_impl->place_stl_on_bed();
     m_impl->refresh_plate_counts();
 }
 
-// Applies the model and config of the selected plate to `print`, like CLI::run().
-// Returns an error message, or nothing when the plate can be sliced.
 std::optional<std::string> Engine::Impl::prepare_print(Print &print, Model &model, std::vector<Message> &messages)
 {
     Impl &d = *this;
@@ -1510,15 +1391,11 @@ std::optional<std::string> Engine::Impl::prepare_print(Print &print, Model &mode
     const BuildVolume volume = d.build_volume(config, origin);
     model.curr_plate_index = d.selected;
 
-    // As in the desktop app, an instance belongs to the plate whose bed it sits on
-    // (PartPlateList rebuilds membership from positions, not from the 3MF lists).
     model.update_print_volume_state(volume);
 
     int inside = 0;
     for (size_t o = 0; o < model.objects.size(); ++o) {
         const ModelObject *object = model.objects[o];
-        // A copy of this plate that the model tools pushed off the bed must not
-        // be left out without a word. `model` may be a copy of d.model: by index.
         const std::vector<size_t> mine = d.instances_on_selected_plate(o, object->instances.size());
         for (size_t i = 0; i < object->instances.size(); ++i) {
             const ModelInstance *instance = object->instances[i];
@@ -1574,8 +1451,6 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
     Impl       &d = *m_impl;
     d.cancel_requested = false;
 
-    // No file at gcode_path unless this slice succeeds, so a stale or partial
-    // file is never mistaken for the result.
     struct RemoveOnFailure
     {
         const std::string &path;
@@ -1600,9 +1475,6 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
         return result;
     }
 
-    // OrcaSlicer's percentages restart for the G-code export, and 100 can arrive
-    // before the file is written. Report them as one rising sequence that ends
-    // with 100 only when the file is complete.
     int reported = -1;
     auto report  = [&progress, &reported](int percent, const std::string &stage) {
         percent = std::min(percent, 99);
@@ -1641,10 +1513,6 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
             result.error    = "Canceled";
             return result;
         }
-        // Desktop refuses G-code whose paths leave the bed (GCodeViewer's
-        // "toolpath outside"), which catches a skirt, brim or support that does
-        // not fit although the objects do. The processor's moves keep the
-        // plate's place in the project (the G-code file itself does not).
         const DynamicPrintConfig config = d.full_config();
         if (!d.build_volume(config, d.plate_origin(config, d.selected)).all_paths_inside(gcode_result, BoundingBoxf3())) {
             result.error = "The print goes outside the printable area (check the skirt, brim and supports)";
@@ -1656,8 +1524,6 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
         result.filament_g  = stats.total_weight;
         result.print_time_s =
             gcode_result.print_statistics.modes[static_cast<size_t>(PrintEstimatedStatistics::ETimeMode::Normal)].time;
-        // Orca's total adds the printer's hourly cost (time_cost); the result
-        // shows the filament's own cost, so that part is taken off again.
         result.cost = std::max(0., stats.total_cost - config.opt_float("time_cost") * result.print_time_s / 3600.);
         result.layer_count = count_layers(print);
         if (const auto *types = config.option<ConfigOptionStrings>("filament_type"); types && !types->values.empty())
@@ -1665,7 +1531,7 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
         result.layer_height = config.opt_float("layer_height");
         if (progress)
             progress(100, "Done");
-        result.ok = true; // only once nothing after it can throw
+        result.ok = true;
     } catch (const CanceledException &) {
         result.canceled = true;
         result.error    = "Canceled";
@@ -1685,4 +1551,4 @@ void Engine::cancel()
         m_impl->print->cancel();
 }
 
-} // namespace pocketslicer
+}

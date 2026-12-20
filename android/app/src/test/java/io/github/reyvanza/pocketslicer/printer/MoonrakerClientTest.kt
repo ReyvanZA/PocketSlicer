@@ -16,7 +16,6 @@ import org.junit.rules.TemporaryFolder
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 
-/** Against a local HTTP server that answers like Moonraker. */
 class MoonrakerClientTest {
     @get:Rule val tmp = TemporaryFolder()
 
@@ -106,7 +105,6 @@ class MoonrakerClientTest {
             fail("Expected the upload to stop")
         } catch (_: UploadCanceledException) {
         }
-        // The printer got no complete upload to act on.
         assertTrue(requests.isEmpty() || requests.single().body.size < 500_000)
     }
 
@@ -123,7 +121,7 @@ class MoonrakerClientTest {
     }
 
     @Test fun nothingListeningIsExplained() = runBlocking {
-        val port = ServerSocket(0).use { it.localPort } // free, so refused
+        val port = ServerSocket(0).use { it.localPort }
         val nobody = PrinterConfig(PrinterAddress.parse("127.0.0.1:$port")!!)
         assertFails("Could not reach the printer at 127.0.0.1") { client.status(nobody) }
     }
@@ -188,9 +186,8 @@ class MoonrakerClientTest {
         }
     }
 
-    /** Splits a multipart body into named parts (bytes kept exact). */
     private fun parts(body: ByteArray, boundary: String): Map<String, ByteArray> {
-        val text = String(body, Charsets.ISO_8859_1) // one char per byte
+        val text = String(body, Charsets.ISO_8859_1)
         val out = mutableMapOf<String, ByteArray>()
         for (chunk in text.split("--$boundary")) {
             val headerEnd = chunk.indexOf("\r\n\r\n")

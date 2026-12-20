@@ -3,7 +3,6 @@ package io.github.reyvanza.pocketslicer.engine
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One message from the engine: a notice, a validation result or a slicing warning. */
 data class EngineMessage(
     val severity: Severity,
     val text: String,
@@ -16,14 +15,11 @@ data class LoadOutcome(
     val ok: Boolean,
     val error: String,
     val notices: List<EngineMessage> = emptyList(),
-    /** The file is an OrcaSlicer project with its own settings. */
     val hasEmbeddedProfile: Boolean = false,
 )
 
-/** One plate of a project (an STL is one unnamed plate). */
 data class PlateInfo(val index: Int, val name: String, val objectCount: Int)
 
-/** One object of the selected plate, as placed: size in mm and whether it fits the bed. */
 data class ObjectSummary(
     val name: String,
     val sizeX: Double,
@@ -33,7 +29,6 @@ data class ObjectSummary(
     val parts: Int = 1,
     val negativeVolumes: Int = 0,
     val fits: Boolean = true,
-    /** Mesh triangles of one copy, for the large-model warning. */
     val triangles: Long = 0,
 )
 
@@ -41,34 +36,25 @@ data class ModelInfo(
     val plates: List<PlateInfo> = emptyList(),
     val selected: Int = 0,
     val objects: List<ObjectSummary> = emptyList(),
-    /** Scale factor at which the plate's objects would fit the bed (relative to now); 0 = unknown. */
     val fitScale: Double = 0.0,
 )
 
-/**
- * Where and how the model is printed: the plate, then the model tools in this
- * order: lay flat, uniform scale (1 = unchanged), centre on the bed, then the 3D view's [edits].
- */
 data class Placement(
     val plate: Int = 0,
     val layFlat: Boolean = false,
     val scale: Double = 1.0,
     val centerOnBed: Boolean = false,
-    /** Changes made in the 3D view, applied last, in order. */
     val edits: List<ModelEdit> = emptyList(),
 )
 
 data class PlaceOutcome(val ok: Boolean, val error: String)
 
-/** Whether the 3D viewer's file of the plate was written (SlicingEngine.writePreview). */
 data class PreviewOutcome(val ok: Boolean, val error: String)
 
-/** What a profile file holds, split into OrcaSlicer's printer, filament and process parts. */
 data class ProfileInfo(
     val printerName: String = "",
     val filamentName: String = "",
     val processName: String = "",
-    /** Program that wrote the file, e.g. "OrcaSlicer 2.5.3"; may be empty. */
     val source: String = "",
     val printerKeys: Int = 0,
     val filamentKeys: Int = 0,
@@ -79,10 +65,8 @@ data class ProfileOutcome(
     val ok: Boolean,
     val error: String,
     val substitutedKeys: List<String> = emptyList(),
-    /** Settings this engine version does not have; skipped. */
     val unknownKeys: List<String> = emptyList(),
     val info: ProfileInfo = ProfileInfo(),
-    /** OrcaSlicer's config validation of the settings. */
     val problems: List<EngineMessage> = emptyList(),
 )
 
@@ -90,7 +74,6 @@ data class SaveOutcome(val ok: Boolean, val error: String)
 data class OptionsOutcome(
     val ok: Boolean,
     val error: String = "",
-    /** The setting that was refused, if any. */
     val optionKey: String = "",
 )
 
@@ -99,26 +82,19 @@ data class SliceStats(
     val filamentMm: Double,
     val filamentG: Double,
     val layerCount: Int,
-    /** Filament cost (not the printer's hourly cost) in the profile's currency; 0 without a price, NaN when unknown. */
     val cost: Double = Double.NaN,
-    /** E.g. "PLA"; "" when unknown. */
     val filamentType: String = "",
-    /** Layer height sliced with, in mm; NaN when unknown. */
     val layerHeight: Double = Double.NaN,
 )
 
-/** One setting of the advanced list (Engine::setting_defs). */
 data class SettingDef(
     val key: String,
     val label: String,
     val category: String,
     val tooltip: String = "",
-    /** bool, int, float, percent, float_or_percent, string or enum. */
     val type: String,
     val unit: String = "",
-    /** process or filament. */
     val part: String = "process",
-    /** simple, advanced or expert. */
     val mode: String = "simple",
     val enumValues: List<String> = emptyList(),
     val enumLabels: List<String> = emptyList(),
@@ -136,11 +112,6 @@ data class SliceOutcome(
 
 data class Progress(val percent: Int, val stage: String)
 
-/**
- * Reads the JSON the native bridge returns (engine/jni/bridge.h documents the
- * shapes). Missing fields get safe defaults, so a result the bridge built from
- * an exception (only "ok" and "error") still parses.
- */
 object EngineJson {
     fun loadOutcome(json: String): LoadOutcome {
         val o = JSONObject(json)
@@ -152,7 +123,6 @@ object EngineJson {
         )
     }
 
-    /** Plates and objects; a failed call (only "ok" and "error") throws, as no model can stand in for one. */
     fun modelInfo(json: String): ModelInfo {
         val o = JSONObject(json)
         if (!o.optBoolean("ok", false)) throw IllegalStateException(o.optString("error", "Could not describe the model"))
@@ -222,7 +192,6 @@ object EngineJson {
         return SaveOutcome(o.optBoolean("ok", false), o.optString("error", ""))
     }
 
-    /** Validation messages; a failed call becomes one error message. */
     fun validation(json: String): List<EngineMessage> {
         val o = JSONObject(json)
         if (!o.optBoolean("ok", false)) {
@@ -251,7 +220,6 @@ object EngineJson {
         )
     }
 
-    /** The advanced list's settings; a failed call throws. */
     fun settingDefs(json: String): List<SettingDef> {
         val o = JSONObject(json)
         if (!o.optBoolean("ok", false)) throw IllegalStateException(o.optString("error", "Could not read the settings list"))
@@ -280,7 +248,6 @@ object EngineJson {
         return OptionsOutcome(o.optBoolean("ok", false), o.optString("error", ""), o.optString("optionKey", ""))
     }
 
-    /** Setting values; a failed call (only "ok" and "error") throws, as no value can stand in for one. */
     fun optionValues(json: String): Map<String, String> {
         val o = JSONObject(json)
         if (!o.optBoolean("ok", false)) throw IllegalStateException(o.optString("error", "Could not read the settings"))
@@ -288,11 +255,6 @@ object EngineJson {
         return values.keys().asSequence().associateWith { values.optString(it, "") }
     }
 
-    /**
-     * Setting changes as the bridge reads them: one "key=value" line each
-     * (engine/jni/bridge.h). OrcaSlicer's text format never puts a line break in
-     * a value, so one there, or a key that could not be split back, is a bug.
-     */
     fun encodeOptions(overrides: Map<String, String>): String = buildString {
         for ((key, value) in overrides) {
             require(key.isNotEmpty() && key.none { it == '=' || it == '\n' || it == '\r' }) { "Bad setting name: $key" }
@@ -301,7 +263,6 @@ object EngineJson {
         }
     }
 
-    /** Setting names for [optionValues], one per line. */
     fun encodeKeys(keys: List<String>): String = buildString {
         for (key in keys) {
             require(key.isNotEmpty() && key.none { it == '\n' || it == '\r' }) { "Bad setting name: $key" }

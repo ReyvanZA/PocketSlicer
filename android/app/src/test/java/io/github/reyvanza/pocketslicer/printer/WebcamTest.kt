@@ -68,7 +68,6 @@ class WebcamTest {
         ("--frame\r\nContent-Type: image/jpeg\r\n" + (if (withLength) "Content-Length: ${data.size}\r\n" else "") + "\r\n").toByteArray() + data + "\r\n".toByteArray()
 
     @Test fun readsFramesByContentLength() {
-        // A length-delimited frame may hold FF D9 inside (an embedded thumbnail).
         val a = jpeg(1, 2, 0xFF, 0xD9, 3)
         val b = jpeg(4)
         val reader = MjpegReader(ByteArrayInputStream(part(a) + part(b)))

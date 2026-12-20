@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Cross-compile the engine's dependencies for Android arm64 with the NDK.
-#
-# Usage: engine/android/build_deps_android.sh <orca-source-dir> <build-dir> [jobs]
-# Needs: ANDROID_NDK_HOME pointing at an NDK (r27c is what CI and the S24 build use).
-# Result: <build-dir>/install/usr/local holds the arm64 libraries and CMake configs.
-#
-# GMP, MPFR and OpenSSL use autoconf or Perl builds that upstream's recipes only
-# cross-compile for Apple, so they are built here with the same flags as those
-# recipes. Everything else goes through engine/deps/build_deps.sh, that is
-# upstream's CMake recipes, with this directory's toolchain file.
 set -euo pipefail
 
 ORCA_SRC=$(realpath "$1")
@@ -25,10 +15,6 @@ DL="$BUILD/downloads"
 SRC="$BUILD/src"
 mkdir -p "$PREFIX" "$DL" "$SRC"
 
-# Sources not on GitHub's git hosting: release tarballs pinned by SHA-256.
-# GMP is upstream's mirror of gmp-6.3.0 (same hash as deps/GMP/GMP.cmake). MPFR is
-# Ubuntu's copy of mpfr-4.2.2.tar.xz, byte for byte the upstream release
-# (gnu.org and mpfr.org are not reachable from every build machine).
 GMP_URL=https://github.com/SoftFever/OrcaSlicer_deps/releases/download/gmp-6.3.0/gmp-6.3.0.tar.xz
 GMP_SHA=a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
 MPFR_URL=http://archive.ubuntu.com/ubuntu/pool/main/m/mpfr4/mpfr4_4.2.2.orig.tar.xz
@@ -39,7 +25,6 @@ OPENSSL_COMMIT=e04bd3433fd84e1861bf258ea37928d9845e6a86
 
 export CC="$TOOLBIN/$HOST$API-clang" CXX="$TOOLBIN/$HOST$API-clang++"
 export AR="$TOOLBIN/llvm-ar" RANLIB="$TOOLBIN/llvm-ranlib" STRIP="$TOOLBIN/llvm-strip"
-# deps/GMP/GMP.cmake's flags, plus the toolchain file's -ffp-contract=off.
 GMP_FLAGS="-O2 -DNDEBUG -fPIC -DPIC -Wall -Wmissing-prototypes -Wpointer-arith -pedantic \
 -fomit-frame-pointer -fno-common -ffp-contract=off"
 
@@ -66,8 +51,6 @@ unpack() {  # unpack <tarball> <dir name>: fresh source tree in $SRC/<dir name>
 if [[ ! -f "$PREFIX/lib/libgmp.a" ]]; then
     echo "== GMP"
     unpack "$(fetch $GMP_URL $GMP_SHA)" gmp
-    # patch, not git apply: inside this repository's build folder, git apply
-    # resolves paths against the repository and can skip the files silently.
     patch -s -p1 -d "$SRC/gmp" <"$ORCA_SRC/deps/GMP/0001-GMP_GCC15.patch"
     grep -q 'void g(int a,t1 const' "$SRC/gmp/configure" || { echo "error: GMP patch not applied" >&2; exit 1; }
     (cd "$SRC/gmp" && CFLAGS="$GMP_FLAGS" CXXFLAGS="$GMP_FLAGS" ./configure --host=$HOST \
@@ -92,8 +75,6 @@ if [[ ! -f "$PREFIX/lib/libcrypto.a" ]]; then
         echo "error: OpenSSL tag $OPENSSL_TAG is $got, expected $OPENSSL_COMMIT" >&2
         exit 1
     fi
-    # Options as in deps/OpenSSL/OpenSSL.cmake; android-arm64 is OpenSSL's own
-    # NDK target and finds clang through PATH and ANDROID_NDK_HOME.
     (cd "$SRC/openssl" && PATH="$TOOLBIN:$PATH" CC=clang \
         ./Configure android-arm64 -D__ANDROID_API__=$API --prefix="$PREFIX" --openssldir="$PREFIX" \
         --libdir=lib -fvisibility=hidden -ffp-contract=off no-shared no-asm no-ssl3-method \
