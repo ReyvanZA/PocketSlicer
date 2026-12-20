@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -176,5 +177,23 @@ class ModelFilesTest {
         assertEquals("cube_1m.gcode", ModelFiles.resultName("cube.stl", "", Double.NaN, 10.0))
         assertEquals("a_b_PLA-CF_0.1mm_2h0m.gcode", ModelFiles.resultName("a/b.stl".substringAfter('/').let { "a_b.stl" }, "PLA-CF", 0.1, 7200.0))
         assertEquals("cube_P_L_A.gcode", ModelFiles.resultName("cube.stl", "P/L A", -1.0, Double.NaN))
+    }
+
+    @Test
+    fun clearingOldModelsLeavesADownloadInProgressAlone() {
+        val dir = java.nio.file.Files.createTempDirectory("imports").toFile()
+        try {
+            val keep = java.io.File(dir, "model.stl").apply { writeText("a") }
+            val old = java.io.File(dir, "model.3mf").apply { writeText("b") }
+            val download = java.io.File(dir, "download.tmp").apply { writeText("c") }
+            val part = java.io.File(dir, "download.tmp.part").apply { writeText("d") }
+            ModelFiles.clearOldModels(dir, keep)
+            assertTrue(keep.exists())
+            assertFalse(old.exists())
+            assertTrue(download.exists())
+            assertTrue(part.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

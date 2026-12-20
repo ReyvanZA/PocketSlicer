@@ -18,6 +18,29 @@ import java.util.TimeZone
 class CrashReports(private val dir: File, private val about: String = "") {
     private val flag get() = File(dir, ENABLED_FILE)
     private val seen get() = File(dir, LAST_EXIT_FILE)
+    private val lockFile get() = File(dir, LOCK_FILE)
+
+    /**
+     * One writer at a time across the app and engine processes (a file lock) and
+     * across threads (the monitor): two reports cannot pick the same name or prune
+     * each other's file.
+     */
+    private fun <T> locked(block: () -> T): T = synchronized(PROCESS_LOCK) {
+        dir.mkdirs()
+        java.io.RandomAccessFile(lockFile, "rw").use { raf ->
+            raf.channel.lock().use { block() }
+        }
+    }
+
+    /** Writes [text] to [target] through a temporary file, so a kill never leaves half a file. */
+    private fun writeWhole(target: File, text: String) {
+        val tmp = File(dir, target.name + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(target)) {
+            tmp.delete()
+            throw java.io.IOException("Could not write ${target.name}")
+        }
+    }
 
     val enabled: Boolean get() = flag.isFile
 
@@ -29,8 +52,8 @@ class CrashReports(private val dir: File, private val about: String = "") {
         if (on) {
             if (enabled) return
             dir.mkdirs()
-            seen.writeText(nowMs.toString())
-            flag.writeText("1")
+            writeWhole(seen, nowMs.toString())
+            writeWhole(flag, "1")
         } else {
             flag.delete()
             deleteAll()
@@ -51,7 +74,7 @@ class CrashReports(private val dir: File, private val about: String = "") {
     fun recordCrash(process: String, thread: String, error: Throwable, nowMs: Long = System.currentTimeMillis()) {
         if (!enabled) return
         val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
-        write(nowMs, "Crash in $process (thread $thread)", trace)
+        locked { write(nowMs, "Crash in $process (thread $thread)", trace) }
     }
 
     /**
@@ -60,10 +83,12 @@ class CrashReports(private val dir: File, private val about: String = "") {
      */
     fun recordExit(process: String, reason: String, description: String, timestampMs: Long) {
         if (!enabled) return
-        val last = seen.takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull() ?: 0L
-        if (timestampMs <= last) return
-        write(timestampMs, "$process ended: $reason", description.ifBlank { "(no details)" })
-        seen.writeText(timestampMs.toString())
+        locked {
+            val last = seen.takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull() ?: 0L
+            if (timestampMs <= last) return@locked
+            write(timestampMs, "$process ended: $reason", description.ifBlank { "(no details)" })
+            writeWhole(seen, maxOf(last, timestampMs).toString())
+        }
     }
 
     /** Every report as one text, for the share sheet; cut at [maxChars]. */
@@ -77,14 +102,22 @@ class CrashReports(private val dir: File, private val about: String = "") {
         val stamp = format(timeMs)
         var file = File(dir, "$PREFIX$stamp$SUFFIX")
         var n = 1
-        while (file.exists()) file = File(dir, "$PREFIX$stamp-${n++}$SUFFIX")
-        file.writeText(buildString {
+        // createNewFile is atomic: the name is ours once it returns true.
+        while (!file.createNewFile()) file = File(dir, "$PREFIX$stamp-${n++}$SUFFIX")
+        val text = buildString {
             appendLine(title)
             appendLine("Time (UTC): $stamp")
             if (about.isNotEmpty()) appendLine(about)
             appendLine()
             append(body)
-        })
+        }
+        val tmp = File(dir, file.name + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(file)) {
+            tmp.delete()
+            file.delete()
+            throw java.io.IOException("Could not write the report")
+        }
         list().drop(MAX_REPORTS).forEach { it.delete() }
     }
 
@@ -97,5 +130,7 @@ class CrashReports(private val dir: File, private val about: String = "") {
         private const val SUFFIX = ".txt"
         private const val ENABLED_FILE = "enabled"
         private const val LAST_EXIT_FILE = "last-exit"
+        private const val LOCK_FILE = "lock"
+        private val PROCESS_LOCK = Any()
     }
 }

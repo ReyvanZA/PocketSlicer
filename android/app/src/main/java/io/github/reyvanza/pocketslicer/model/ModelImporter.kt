@@ -43,7 +43,7 @@ class ModelImporter(private val resolver: ContentResolver, private val importDir
         // so a failed import leaves the loaded model in place.
         val copied = open(uri).use { ModelFiles.copyAtomically(it, target) }
         // One model at a time: a model of the other type goes now.
-        importDir.listFiles()?.forEach { if (it != target) it.delete() }
+        ModelFiles.clearOldModels(importDir, target)
         return ImportedModel(name ?: target.name, type, target, copied)
     }
 
@@ -62,7 +62,7 @@ class ModelImporter(private val resolver: ContentResolver, private val importDir
         val target = File(importDir, "model." + type.extension)
         importDir.mkdirs()
         if (!file.renameTo(target)) throw IOException("Could not store the downloaded file")
-        importDir.listFiles()?.forEach { if (it != target) it.delete() }
+        ModelFiles.clearOldModels(importDir, target)
         return ImportedModel(displayName ?: target.name, type, target, size)
     }
 

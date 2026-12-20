@@ -10,6 +10,14 @@ enum class ModelType(val extension: String) { STL("stl"), THREE_MF("3mf") }
 /** Recognising models and naming files. No Android types, so it is unit-tested on the JVM. */
 object ModelFiles {
     /**
+     * Removes the other imported models in [dir], and only those: a download in
+     * progress (download.tmp, its .part) or another file there is left alone.
+     */
+    fun clearOldModels(dir: java.io.File, keep: java.io.File) {
+        dir.listFiles()?.forEach { if (it != keep && it.isFile && it.name.startsWith("model.")) it.delete() }
+    }
+
+    /**
      * MIME types the file picker shows, and that "Open with" and the share sheet
      * accept (AndroidManifest.xml lists the same ones). Phones and file
      * providers label STL and 3MF files in all of these ways. Many have no

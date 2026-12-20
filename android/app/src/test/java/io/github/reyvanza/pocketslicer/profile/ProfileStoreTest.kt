@@ -169,4 +169,19 @@ class ProfileStoreTest {
         assertThrows(java.io.IOException::class.java) { store.delete(b.id) }
         assertEquals(listOf("builtin", a.id, b.id), store.profiles().map { it.id })
     }
+
+    @Test
+    fun aDamagedListIsKeptAsideAndTheLastGoodOneIsBackedUp() {
+        val store = ProfileStore(dir)
+        store.import("One")
+        store.import("Two")
+        val index = File(dir, "profiles.json")
+        assertTrue(File(dir, "profiles.json.bak").isFile)
+        index.writeText("{ not json")
+        val reopened = ProfileStore(dir)
+        assertEquals(listOf(ProfileStore.BUILT_IN_ID), reopened.profiles().map { it.id })
+        assertEquals("{ not json", File(dir, "profiles.json.corrupt").readText())
+        reopened.import("Three")
+        assertEquals("{ not json", File(dir, "profiles.json.corrupt").readText())
+    }
 }

@@ -132,7 +132,9 @@ class ProfileStore(private val dir: File) {
             JSONObject(index.readText())
         } catch (e: Exception) {
             // A damaged list is not worth crashing over: start again with the
-            // built-in profile; the .ini files stay on disk.
+            // built-in profile; the .ini files stay on disk. The damaged list is
+            // kept aside, so the next save does not overwrite the only copy.
+            index.renameTo(File(dir, "$INDEX.corrupt"))
             return
         }
         val list = o.optJSONArray("profiles") ?: JSONArray()
@@ -151,7 +153,12 @@ class ProfileStore(private val dir: File) {
             .put("active", activeId)
             .put("profiles", JSONArray().apply { profiles.forEach { put(encode(it)) } })
         val tmp = File(dir, "$INDEX.tmp")
-        tmp.writeText(o.toString(2))
+        java.io.FileOutputStream(tmp).use { out ->
+            out.write(o.toString(2).toByteArray())
+            out.fd.sync()
+        }
+        // The last good list stays as a backup.
+        if (index.isFile) index.copyTo(File(dir, "$INDEX.bak"), overwrite = true)
         if (!tmp.renameTo(index)) {
             tmp.delete()
             throw IOException("Could not save the profile list")
