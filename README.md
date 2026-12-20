@@ -169,7 +169,7 @@ we learn from your feedback.
 | 16 | Phone layout, step 2 of 4: a pinned Open model, Slice (then Send to printer) button above the bottom bar; printer, material and process chips on Slice that open bottom sheets; the model card under the 3D view on Prepare (PR 39) | Done |
 | 17 | Phone layout, step 3 of 4: Print screen | Planned |
 | 18 | Phone layout, step 4 of 4: profile library and auto-orient | Planned |
-| 19 | FRONT / BACK / LEFT / RIGHT labels lying on the build plate in the 3D view, fixed to the plate so they read upside down from the opposite side | In progress |
+| 19 | FRONT label lying on the build plate in the 3D view, fixed to the plate so it reads upside down from the back | In progress |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, tablet layout and landscape, sending to OctoPrint or PrusaLink, a webcam view,
