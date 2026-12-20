@@ -77,10 +77,10 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Sideloaded on the owner's phone only (docs/PLAN.md). A private key
-            // replaces the committed one only when its properties are given; the
-            // phone then needs the app uninstalled once (Android refuses a new key).
-            signingConfig = signingConfigs.getByName(if (releaseStore != null) "release" else "debug")
+            // The release APK is signed with the private release key only. Without
+            // the key properties it is not signed, and packageRelease below fails:
+            // the public debug key must never sign a release.
+            signingConfig = releaseStore?.let { signingConfigs.getByName("release") }
         }
     }
     buildFeatures {
@@ -195,4 +195,16 @@ dependencies {
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.kotlinx.coroutines.test)
+}
+
+// A release APK needs the private release key (android/README.md, "Publishing a beta").
+// Failing here, instead of falling back to the committed debug key, keeps anyone
+// from building an APK that installs over a real release.
+tasks.matching { it.name == "packageRelease" }.configureEach {
+    doFirst {
+        check(releaseStore != null) {
+            "A release build needs the release key: set pocketslicer.releaseStoreFile, releaseStorePassword, " +
+                "releaseKeyAlias and releaseKeyPassword (android/README.md). Debug builds use the debug key."
+        }
+    }
 }
