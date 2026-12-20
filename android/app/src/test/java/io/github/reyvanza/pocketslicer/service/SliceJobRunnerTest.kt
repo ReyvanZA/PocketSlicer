@@ -69,7 +69,6 @@ class SliceJobRunnerTest {
         assertEquals(JobResult.Status.OK, runner.run(mine(1)) {}.status)
         assertEquals(JobResult.Status.OK, runner.run(mine(2)) {}.status)
         assertEquals(listOf(ini.path), engine.profilesLoaded)
-        // Back to the built-in profile, then the file changes: both reload.
         assertEquals(JobResult.Status.OK, runner.run(job(3)) {}.status)
         ini.writeText("a = 22\n")
         assertEquals(JobResult.Status.OK, runner.run(mine(4)) {}.status)
@@ -85,7 +84,6 @@ class SliceJobRunnerTest {
         assertEquals(listOf("future_key"), r.unknownKeys)
         assertEquals(listOf("/picked/source.gcode"), engine.profilesLoaded)
         assertTrue(target.isFile)
-        // The engine's profile changed, so the next job loads its own again.
         engine.profile = ProfileOutcome(true, "")
         runner.run(job()) {}
         assertEquals(listOf("/picked/source.gcode", "/profile.3mf"), engine.profilesLoaded)
@@ -142,7 +140,7 @@ class SliceJobRunnerTest {
         assertEquals(JobResult.Status.FAILED, r.status)
         assertEquals("Object outside the bed", r.error)
         assertEquals(2, r.notices.size)
-        assertEquals(1, engine.sliceStarted.count) // never started
+        assertEquals(1, engine.sliceStarted.count)
     }
 
     @Test
@@ -161,7 +159,7 @@ class SliceJobRunnerTest {
         runner.cancel(1)
         val r = runner.run(job(1)) {}
         assertEquals(JobResult.Status.CANCELED, r.status)
-        assertEquals(1, engine.sliceStarted.count) // never started
+        assertEquals(1, engine.sliceStarted.count)
     }
 
     @Test
@@ -172,8 +170,6 @@ class SliceJobRunnerTest {
 
     @Test
     fun cancelJustBeforeTheEngineStartsIsRepeated() {
-        // The engine clears its cancel flag when a slice begins, so a cancel
-        // landing just before that is lost; the progress poller repeats it.
         engine.waitForCancel = true
         engine.beforeSlice = { runner.cancel(1) }
         val start = System.nanoTime()
@@ -208,7 +204,6 @@ class SliceJobRunnerTest {
     fun engineExceptionPropagatesAfterThePollerStops() {
         engine.sliceThrows = IllegalStateException("boom")
         assertThrows(IllegalStateException::class.java) { runner.run(job()) {} }
-        // The runner is usable again.
         engine.sliceThrows = null
         assertEquals(JobResult.Status.OK, runner.run(job()) {}.status)
     }
@@ -218,7 +213,6 @@ class SliceJobRunnerTest {
         val changed = job(1).copy(overrides = mapOf("layer_height" to "0.28"))
         assertEquals(JobResult.Status.OK, runner.run(changed) {}.status)
         assertEquals(mapOf("layer_height" to "0.28"), engine.options)
-        // The next job without changes slices with the profile, not the last job's settings.
         assertEquals(JobResult.Status.OK, runner.run(job(2)) {}.status)
         assertEquals(emptyMap<String, String>(), engine.options)
         assertEquals(listOf(mapOf("layer_height" to "0.28"), emptyMap()), engine.optionCalls)
@@ -230,7 +224,7 @@ class SliceJobRunnerTest {
         val r = runner.run(job().copy(overrides = mapOf("support_type" to "sideways"))) {}
         assertEquals(JobResult.Status.FAILED, r.status)
         assertTrue(r.error, r.error.contains("support_type"))
-        assertEquals(1L, engine.sliceStarted.count) // never started
+        assertEquals(1L, engine.sliceStarted.count)
         assertFalse(File(job().gcodePath).exists())
     }
 
@@ -245,7 +239,6 @@ class SliceJobRunnerTest {
     fun profileValuesStartTheEngineWhenNeeded() {
         assertEquals(mapOf("wall_loops" to "3"), runner.profileValues(listOf("wall_loops")))
         assertEquals(listOf("/profile.3mf"), engine.profilesLoaded)
-        // A later job reuses that engine.
         assertEquals(JobResult.Status.OK, runner.run(job()) {}.status)
         assertEquals(1, created)
     }
@@ -255,7 +248,6 @@ class SliceJobRunnerTest {
         val ini = tmp.newFile("petg.ini").apply { writeText("a = 1\n") }
         runner.profileValues(listOf("wall_loops"), ini.path)
         assertEquals(listOf(ini.path), engine.profilesLoaded)
-        // A job with the same profile does not load it again.
         assertEquals(JobResult.Status.OK, runner.run(job().copy(profilePath = ini.path)) {}.status)
         assertEquals(listOf(ini.path), engine.profilesLoaded)
     }
@@ -332,7 +324,6 @@ class SliceJobRunnerTest {
         runner.run(job().copy(layFlat = true, scale = 25.4)) {}
         runner.inspect(InspectRequest(2, "/m.stl", "", layFlat = true, scale = 0.5))
         assertEquals(listOf(Placement(0, true, 25.4, false), Placement(0, true, 0.5, false)), engine.placements)
-        // Setting changes come first: the engine re-centres an STL on a setting change.
         assertEquals(listOf("options", "place", "place"), engine.order)
     }
 
@@ -349,7 +340,6 @@ class SliceJobRunnerTest {
         assertEquals(target.path, r.previewPath)
         assertEquals("", r.previewError)
         assertTrue(target.isFile)
-        // Written after the model tools, so it shows the plate as it will be sliced.
         assertEquals(listOf("place", "preview"), engine.order.filter { it == "place" || it == "preview" })
     }
 

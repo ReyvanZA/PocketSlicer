@@ -1,5 +1,3 @@
-// PocketSlicer Android app. The native engine (libpocketslicer_jni.so) is built
-// by engine/CMakeLists.txt, not by Gradle: see android/README.md.
 pluginManagement {
     repositories {
         google()

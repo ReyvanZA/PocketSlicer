@@ -32,11 +32,6 @@ import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/**
- * Runs the engine in its own process (":engine" in the manifest), as a
- * foreground service while a slice runs so Android does not stop it in the
- * background. One job at a time.
- */
 class SliceService : Service() {
 
     private val main = Handler(Looper.getMainLooper())
@@ -45,7 +40,6 @@ class SliceService : Service() {
     private lateinit var runner: SliceJobRunner
     private lateinit var notifications: NotificationManager
 
-    // Main thread only.
     private var currentJob: SliceJob? = null
     private var lastPercent = -1
 
@@ -68,8 +62,6 @@ class SliceService : Service() {
             createEngine = {
                 assets.ensure()
                 val scratch = File(cacheDir, "engine-tmp").apply { mkdirs() }
-                // Boost's temp folder on Android is /data/local/tmp, which apps cannot
-                // write; anything in the engine that asks for one gets this instead.
                 Os.setenv("TMPDIR", scratch.path, true)
                 NativeEngine.setDirectories(assets.resourcesDir.path, scratch.path)
                 NativeEngine.create()
@@ -84,12 +76,10 @@ class SliceService : Service() {
         when (intent?.action) {
             SliceProtocol.ACTION_SLICE -> {
                 val job = intent.getStringExtra(SliceProtocol.EXTRA_JOB)?.let { runCatching { JobJson.decodeJob(it) }.getOrNull() }
-                // startForegroundService() requires startForeground() even for a job we turn down.
                 val foreground = goForeground(job?.displayName ?: "")
                 when {
                     job == null -> finishForeground()
                     foreground != null -> {
-                        // Android refused the foreground service: report it instead of crashing.
                         send(result(JobResult(job.id, JobResult.Status.FAILED, getString(R.string.error_foreground_refused))))
                         stopSelf()
                     }
@@ -146,8 +136,6 @@ class SliceService : Service() {
         when (msg.what) {
             SliceProtocol.MSG_REGISTER -> msg.replyTo?.let { if (it !in clients) clients += it }
             SliceProtocol.MSG_UNREGISTER -> clients.remove(msg.replyTo)
-            // The cancel can overtake its job's start intent; the runner keeps it
-            // for that job, so it is passed on even before the job is current.
             SliceProtocol.MSG_CANCEL -> runner.cancel(msg.data.getLong(SliceProtocol.KEY_JOB_ID, -1))
             SliceProtocol.MSG_IMPORT_PROFILE -> msg.replyTo?.let { reply ->
                 val json = msg.data.getString(SliceProtocol.KEY_REQUEST) ?: return@let
@@ -173,7 +161,6 @@ class SliceService : Service() {
                 val requestId = msg.data.getLong(SliceProtocol.KEY_REQUEST_ID)
                 val keys = msg.data.getStringArrayList(SliceProtocol.KEY_KEYS).orEmpty()
                 val profilePath = msg.data.getString(SliceProtocol.KEY_PROFILE_PATH).orEmpty()
-                // On the worker: the engine is single-threaded, so this waits for a running job.
                 worker.execute {
                     val data = Bundle().apply { putLong(SliceProtocol.KEY_REQUEST_ID, requestId) }
                     try {
@@ -231,11 +218,6 @@ class SliceService : Service() {
         msg.recycle()
     }
 
-    /**
-     * Sends a reply carrying KEY_REQUEST_ID. A reply too large for Binder fails
-     * like a dead client; when the client is still there it gets an error instead,
-     * so its request does not wait forever.
-     */
     private fun sendReply(reply: Messenger, what: Int, data: Bundle) {
         if (trySend(reply, Message.obtain(null, what).apply { this.data = data })) return
         if (!reply.binder.isBinderAlive) return
@@ -251,15 +233,13 @@ class SliceService : Service() {
         client.send(msg)
         true
     } catch (e: RemoteException) {
-        false // the app process is gone
+        false
     }
 
-    /** Returns null once the service is in the foreground, or what Android refused it with. */
     private fun goForeground(name: String): Exception? = try {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(name, null), foregroundType(Build.VERSION.SDK_INT))
         null
     } catch (e: IllegalStateException) {
-        // ForegroundServiceStartNotAllowedException (Android 12+) is an IllegalStateException.
         Log.e(TAG, "Foreground service refused", e)
         e
     } catch (e: SecurityException) {
@@ -270,7 +250,6 @@ class SliceService : Service() {
     private fun finishForeground() {
         if (currentJob != null) return
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        // Stops only the started state: the service stays while the app is bound.
         stopSelf()
     }
 
@@ -300,7 +279,6 @@ class SliceService : Service() {
             .build()
     }
 
-    /** Only time-limited service types get this (not specialUse); stop cleanly if it comes. */
     override fun onTimeout(startId: Int, fgsType: Int) {
         currentJob?.let { runner.cancel(it.id) }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -309,7 +287,6 @@ class SliceService : Service() {
 
     override fun onDestroy() {
         currentJob?.let { runner.cancel(it.id) }
-        // The engine is freed on its own thread, after any job still running.
         worker.execute { runner.close() }
         worker.shutdown()
         super.onDestroy()
@@ -321,12 +298,7 @@ class SliceService : Service() {
     }
 
     companion object {
-        /**
-         * Slicing is not a data transfer, and Android 15 limits dataSync services to
-         * six hours a day, after which every slice was refused. Android 14+ gets
-         * specialUse, which has no daily limit; older versions have no limit on dataSync.
-         */
-        @SuppressLint("InlinedApi") // SPECIAL_USE is only returned for sdk >= 34
+        @SuppressLint("InlinedApi")
         fun foregroundType(sdk: Int): Int =
             if (sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE

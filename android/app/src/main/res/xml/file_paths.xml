@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only finished G-code and an exported log are shared with other apps (Share buttons). -->
 <paths>
     <cache-path name="gcode" path="gcode/" />
     <cache-path name="log" path="log/" />

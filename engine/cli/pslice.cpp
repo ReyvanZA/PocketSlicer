@@ -1,33 +1,3 @@
-// pslice: command-line front end to the PocketSlicer engine.
-//
-//   pslice [--profile FILE] [--plate N] [--set KEY=VALUE]... [--repeat N]
-//          [--resources DIR] [--quiet] [--time] MODEL -o OUT.gcode
-//   pslice --list-plates MODEL
-//   pslice --profile FILE [--plate N] [--lay-flat] [--scale PERCENT | --fit]
-//          [--center] --objects MODEL
-//   pslice --profile FILE [--profile-info] [--save-profile OUT.ini]
-//   pslice --list-settings
-//   pslice --version
-//
-// MODEL is an STL or 3MF. Without --profile, a project 3MF's own settings are
-// used. --plate is 1-based like OrcaSlicer's. --repeat slices N times in one
-// process and prints resident memory after each run (the soak test). --time
-// prints how long loading (resources, profile, model) and each slice took, in
-// seconds of wall-clock time (the Phase 2 speed gate on the phone).
-// --objects lists the plate's objects (size, parts, fit) instead of slicing;
-// --center moves the plate's objects to the middle of the bed first.
-// --lay-flat turns each object onto its largest flat face; --scale scales the
-// plate's objects by PERCENT (100 = unchanged); --fit scales them to the
-// largest size that fits the bed and centres them. Applied in that order,
-// before slicing or listing; --objects also prints the factor that would fit.
-// --profile-info prints the profile's names, its parts and the settings that
-// were skipped or failed validation; --save-profile writes it as an .ini that
-// --profile reads back. Neither needs a model.
-//
-// --list-settings prints the settings the app's advanced list offers, one per
-// line: part, mode, type, category, key, label.
-//
-// Exit status: 0 ok, 1 slicing or validation failed, 2 bad arguments or input.
 #include "pocketslicer/engine.h"
 
 #include <chrono>
@@ -55,7 +25,6 @@ void usage(std::ostream &out)
            "       pslice --version\n";
 }
 
-// Resident set size in KiB, from /proc/self/status (Linux and Android).
 long resident_kib()
 {
     std::ifstream status("/proc/self/status");
@@ -86,7 +55,7 @@ bool parse_int(const char *text, int &out)
     return true;
 }
 
-} // namespace
+}
 
 int main(int argc, char **argv)
 {

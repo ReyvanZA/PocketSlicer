@@ -1,10 +1,5 @@
 package io.github.reyvanza.pocketslicer.ui
 
-/**
- * The bundled licence notices are markdown (headings, tables, links, code). The
- * About screen has no markdown renderer, so this turns them into plain lines
- * for it. No Android types: unit-tested on the JVM.
- */
 object LegalMarkdown {
     data class Line(val text: String, val heading: Boolean = false)
 
@@ -25,7 +20,6 @@ object LegalMarkdown {
                 SEPARATOR.matches(t) -> Unit
                 HEADING.containsMatchIn(t) -> out += Line(inline(t.trimStart('#').trim()), heading = true)
                 t.startsWith("|") -> {
-                    // A table's header row only labels the columns: the separator right after it marks it.
                     val isHeader = raw.getOrNull(i + 1)?.trim()?.let { SEPARATOR.matches(it) } == true
                     if (!isHeader) {
                         val cells = t.trim('|').split('|').map { inline(it.trim()) }

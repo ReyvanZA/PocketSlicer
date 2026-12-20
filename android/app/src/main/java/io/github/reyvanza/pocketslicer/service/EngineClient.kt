@@ -23,40 +23,23 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-/** What the screen needs to slice; the real one talks to SliceService. */
 interface SliceClient {
-    /** Runs [job] and returns its result. Cancelling the coroutine cancels the slice. */
     suspend fun slice(job: SliceJob, onProgress: (Progress) -> Unit): JobResult
 
-    /** Asks the engine to stop [jobId]; [slice] then returns a CANCELED result. */
     fun cancel(jobId: Long)
 
-    /** The profile's own values of [keys] (OrcaSlicer text format). Throws when the engine cannot tell. */
     suspend fun profileValues(keys: List<String>, profilePath: String = ""): Map<String, String>
 
-    /** The settings the advanced list offers. Throws when the engine cannot tell. */
     suspend fun settingDefs(): List<SettingDef> = throw UnsupportedOperationException("No settings list")
 
-    /** Plates, objects and load notices of a model; a failure comes back as ok = false. */
     suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String = ""): ModelInspection =
         ModelInspection(false, "Not supported")
 }
 
-/** Profile imports, which need the engine to read OrcaSlicer's files. */
 interface ProfileImporter {
-    /**
-     * Reads the OrcaSlicer project 3MF or G-code at [sourcePath] ("" = the
-     * built-in profile) and stores its settings at [targetPath].
-     */
     suspend fun importProfile(sourcePath: String, targetPath: String): ProfileOutcome
 }
 
-/**
- * The app-process side of SliceService. Binds to the service, starts jobs and
- * turns the engine process dying into an [JobResult.Status.ENGINE_CRASHED]
- * result, so a native crash shows as an error instead of closing the app.
- * Main thread only.
- */
 class EngineClient(context: Context) : SliceClient, ProfileImporter {
 
     private val app = context.applicationContext
@@ -71,35 +54,27 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     private class Pending(val job: SliceJob, val onProgress: (Progress) -> Unit) {
         val result = CompletableDeferred<JobResult>()
         val startedAt = System.currentTimeMillis()
-        /** The job was handed to the service; an engine death now fails it. */
         var started = false
-        /** onEngineDied() will fill in the result (a moment later, see there). */
         var engineDied = false
     }
     private var pending: Pending? = null
     private var pidRequest: CompletableDeferred<Int>? = null
-    /** When each waiting profile import or model inspection was sent: the exit reason of a death is looked up from the oldest. */
     private val sentAt = mutableMapOf<Long, Long>()
     private val profileRequests = mutableMapOf<Long, CompletableDeferred<ProfileOutcome>>()
     private val valueRequests = mutableMapOf<Long, CompletableDeferred<Map<String, String>>>()
     private val inspectRequests = mutableMapOf<Long, CompletableDeferred<ModelInspection>>()
     private val defsRequests = mutableMapOf<Long, CompletableDeferred<List<SettingDef>>>()
-    /** The list is the same for every engine of this app version: asked once. */
     private var defsCache: List<SettingDef>? = null
     private var nextRequestId = 1L
-    /** A cancel asked for before the service was connected; sent once it is. */
     private var cancelOnConnect: Long? = null
 
     private var death: IBinder.DeathRecipient? = null
-    /** close() was called: nothing binds the engine again. */
     private var closed = false
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, b: IBinder) {
             val m = Messenger(b)
             try {
-                // Only this connection's death counts: the report is posted, and by
-                // the time it runs a new engine may already be connected.
                 val recipient = IBinder.DeathRecipient { main.post { if (binder === b) onEngineDied() } }
                 b.linkToDeath(recipient, 0)
                 death = recipient
@@ -118,7 +93,6 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             connected = null
         }
 
-        // Called after the process died; binderDied() has usually reported it already.
         override fun onServiceDisconnected(name: ComponentName) = onEngineDied()
 
         override fun onBindingDied(name: ComponentName) {
@@ -144,13 +118,11 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: EngineDiedException) {
-                // Ended again on the second try: a real crash or out of memory, said as such.
                 if (!p.result.isCompleted && !p.engineDied) {
                     val reason = EngineExit.lastReason(app, p.startedAt)
                     p.result.complete(JobResult(job.id, JobResult.Status.ENGINE_CRASHED, EngineExit.message(reason)))
                 }
             } catch (e: Exception) {
-                // The engine could not be reached, or Android refused to start the service.
                 if (!p.result.isCompleted && !p.engineDied) {
                     p.result.complete(JobResult(job.id, JobResult.Status.FAILED, "Could not start the slicing engine: ${e.message}"))
                 }
@@ -248,7 +220,6 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         }
     }
 
-    /** The engine process id, for the on-phone memory test. */
     suspend fun enginePid(): Int {
         val m = ensureConnected()
         val request = CompletableDeferred<Int>().also { pidRequest = it }
@@ -280,12 +251,10 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         }
     }
 
-    /** Debug builds: ends the engine process as a crash would (on-phone tests). */
     fun crashEngineForTest() {
         service?.send(Message.obtain(null, SliceProtocol.MSG_DEBUG_CRASH))
     }
 
-    /** Unbinds; the engine process then exits when Android reclaims it. */
     fun close() {
         closed = true
         try {
@@ -296,11 +265,6 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         onEngineDied()
     }
 
-    /**
-     * Connects for a slice, once more if the engine ends while connecting: that
-     * is usually the engine of a screen just closed shutting down (Android can
-     * hand its dying binder to the new connection), not a fault of this job.
-     */
     private suspend fun connectForSlice(): Messenger = try {
         ensureConnected()
     } catch (e: EngineDiedException) {
@@ -335,8 +299,6 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
 
     private fun sendCancel(jobId: Long) {
         if (service == null) {
-            // Still connecting: the service keeps a cancel that comes before its
-            // job, so sending it on connect is enough.
             cancelOnConnect = jobId
             return
         }
@@ -408,21 +370,14 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         death = null
         binder = null
         service = null
-        // Unbind, so the next slice binds afresh. Left bound, the app waits for
-        // Android to restart the crashed service by itself, with a back-off that
-        // grows with each crash (minutes on the S24); a new bindService() call
-        // cancels that wait and starts the engine at once.
         unbind()
-        // A job not yet handed over is not lost: connectForSlice() tries again.
         pending?.takeIf { it.started }?.let { p ->
             p.engineDied = true
-            // Android records why the process ended just after it has gone: ask a moment later.
             main.postDelayed({
                 val reason = EngineExit.lastReason(app, p.startedAt)
                 p.result.complete(JobResult(p.job.id, JobResult.Status.ENGINE_CRASHED, EngineExit.message(reason)))
             }, EXIT_REASON_DELAY_MS)
         }
-        // Loading a model or profile can run out of memory too: say so, as for a slice.
         val importing = profileRequests.values.toList()
         val inspecting = inspectRequests.values.toList()
         if (importing.isNotEmpty() || inspecting.isNotEmpty()) {
@@ -433,7 +388,6 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 inspecting.forEach { it.complete(ModelInspection(false, message)) }
             }, EXIT_REASON_DELAY_MS)
         }
-        // Copied first: a waiter resumed at once removes its own entry.
         val waiting = valueRequests.values.toList()
         valueRequests.clear()
         waiting.forEach { it.completeExceptionally(IllegalStateException("The engine process stopped")) }
@@ -452,5 +406,4 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     }
 }
 
-/** The engine process ended while a request waited for it. */
 class EngineDiedException : IllegalStateException("The engine process stopped")
