@@ -171,6 +171,7 @@ we learn from your feedback.
 | 18 | Phone layout, step 4 of 4: profile library and auto-orient | Done |
 | 19 | FRONT label lying on the build plate in the 3D view, fixed to the plate so it reads upside down from the back | Done |
 | 20 | Printer camera: switch it on in the printer setup with its stream or snapshot address (the printer can suggest it), and the Print screen shows the live view | Done |
+| 21 | Privacy clean-up: every build checks the whole git history and the APK for secrets and private data, and the release is blocked if anything is found | In progress |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, tablet layout and landscape, sending to OctoPrint or PrusaLink,

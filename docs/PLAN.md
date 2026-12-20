@@ -105,6 +105,7 @@ decisions the code depends on.
 6. Model tools
 7. Settings, results and output
 8. Hardening and install
+9. Privacy clean-up: audit of history, releases and test files (2026-12-20: clean), CI privacy scan of history and APKs (`tools/privacy_scan.py`), GitHub secret scanning and push protection, machine names kept out of public PR text
 
 ## Quality gates (every phase)
 
