@@ -174,6 +174,7 @@ we learn from your feedback.
 | 21 | Privacy clean-up: every build checks the whole git history and the APK for secrets and private data, and the release is blocked if anything is found. Also fixes from a code review: no commands from shared projects, no private hosts in downloads, release builds only with the private key, plain http only on the home network, encrypted printer key, engine reply time limits, and smaller robustness fixes | Done |
 | 22 | Follow-ups from the second code review ([docs/code-assessment.md](docs/code-assessment.md)): a new beta built from the fixed code, protected release tags, and the remaining engine and download hardening | Planned |
 | 23 | Separate printer, material and process profiles: each chip lists and manages only its own kind; edit any profile's settings (simple ones, or all of them with Advanced), Save or Save as new; save changed slice settings back into the profile; existing profiles are split automatically | Done |
+| 24 | Slice progress and result show at the top of the Slice tab, above the settings, so slicing is visible without scrolling | In progress |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, tablet layout and landscape, sending to OctoPrint or PrusaLink,

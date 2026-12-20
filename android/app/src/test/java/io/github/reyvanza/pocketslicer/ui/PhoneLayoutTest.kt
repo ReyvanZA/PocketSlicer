@@ -88,4 +88,14 @@ class PhoneLayoutTest {
         assertFalse(PhoneLayout.chipsEnabled(Phase.Ready, true, false))
         assertFalse(PhoneLayout.chipsEnabled(Phase.Ready, false, true))
     }
+
+    @Test
+    fun statusKeyChangesWhenASliceStartsFinishesOrFails() {
+        assertNull(PhoneLayout.statusKey(Phase.Ready))
+        assertNull(PhoneLayout.statusKey(Phase.NoModel))
+        assertEquals(PhoneLayout.statusKey(Phase.Slicing(5, "a")), PhoneLayout.statusKey(Phase.Slicing(80, "b")))
+        assertTrue(PhoneLayout.statusKey(sliced) != PhoneLayout.statusKey(Phase.Slicing(0, "")))
+        assertTrue(PhoneLayout.statusKey(Phase.Failed("x")) != null)
+        assertTrue(PhoneLayout.statusKey(Phase.Importing) != null)
+    }
 }
