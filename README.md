@@ -172,7 +172,7 @@ we learn from your feedback.
 | 19 | FRONT label lying on the build plate in the 3D view, fixed to the plate so it reads upside down from the back | Done |
 | 20 | Printer camera: switch it on in the printer setup with its stream or snapshot address (the printer can suggest it), and the Print screen shows the live view | Done |
 | 21 | Privacy clean-up: every build checks the whole git history and the APK for secrets and private data, and the release is blocked if anything is found. Also fixes from a code review: no commands from shared projects, no private hosts in downloads, release builds only with the private key, plain http only on the home network, encrypted printer key, engine reply time limits, and smaller robustness fixes | Done |
-| 22 | Follow-ups from the second code review ([docs/code-assessment.md](docs/code-assessment.md)): a new beta built from the fixed code, protected release tags, and the remaining engine and download hardening | Planned |
+| 22 | Follow-ups from the second code review ([docs/code-assessment.md](docs/code-assessment.md)): a new beta built from the fixed code, protected release tags, and the remaining engine and download hardening | In progress |
 | 23 | Separate printer, material and process profiles: each chip lists and manages only its own kind; edit any profile's settings (simple ones, or all of them with Advanced), Save or Save as new; save changed slice settings back into the profile; existing profiles are split automatically | Done |
 | 24 | Slice progress and result show at the top of the Slice tab, above the settings, so slicing is visible without scrolling | Done |
 
