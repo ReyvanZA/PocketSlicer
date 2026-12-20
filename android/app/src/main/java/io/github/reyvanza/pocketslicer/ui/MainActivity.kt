@@ -24,8 +24,8 @@ import io.github.reyvanza.pocketslicer.crash.PocketSlicerApp
 import io.github.reyvanza.pocketslicer.log.LogReport
 import io.github.reyvanza.pocketslicer.log.Logcat
 import io.github.reyvanza.pocketslicer.log.Redactor
-import io.github.reyvanza.pocketslicer.model.UriPolicy
 import io.github.reyvanza.pocketslicer.model.ModelFiles
+import io.github.reyvanza.pocketslicer.model.UriPolicy
 import io.github.reyvanza.pocketslicer.profile.ProfileFiles
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue

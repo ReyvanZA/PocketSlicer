@@ -53,12 +53,13 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
             controller.messageShown()
         }
     }
-    var address by rememberSaveable { mutableStateOf(state.config?.address?.toString().orEmpty()) }
-    // Not saveable: the key must not be written into the saved-state bundle.
+    var address by remember { mutableStateOf(state.config?.address?.toString().orEmpty()) }
+    // Not saveable: the key and the camera address (which can hold a login) must not be written into the
+    // saved-state bundle, and the address and key are kept together so a key never goes to another host.
     var apiKey by remember { mutableStateOf(state.config?.apiKey.orEmpty()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var camOn by rememberSaveable { mutableStateOf(state.config?.webcam?.enabled ?: false) }
-    var camUrl by rememberSaveable { mutableStateOf(state.config?.webcam?.url.orEmpty()) }
+    var camUrl by remember { mutableStateOf(state.config?.webcam?.url.orEmpty()) }
     var camError by rememberSaveable { mutableStateOf<String?>(null) }
     // A test result left from a visit before belongs to other values.
     LaunchedEffect(Unit) {

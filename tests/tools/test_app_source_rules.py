@@ -11,8 +11,9 @@ class AppSourceRules(unittest.TestCase):
     def test_the_api_key_is_not_in_saved_state(self):
         # rememberSaveable writes into the saved-state Bundle, which can leave the process.
         source = (APP / "ui/PrinterScreen.kt").read_text()
-        self.assertNotRegex(source, r"apiKey\s+by\s+rememberSaveable")
-        self.assertRegex(source, r"var apiKey by remember \{")
+        for name in ("address", "apiKey", "camUrl"):
+            self.assertNotRegex(source, rf"{name}\s+by\s+rememberSaveable")
+            self.assertRegex(source, rf"var {name} by remember \{{")
 
     def test_incoming_intents_are_limited_to_content_addresses(self):
         source = (APP / "ui/MainActivity.kt").read_text()
