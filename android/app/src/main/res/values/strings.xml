@@ -21,30 +21,8 @@
     <string name="delete">Delete</string>
     <string name="profiles_title">Profiles</string>
     <string name="profiles_import">Import from OrcaSlicer</string>
-    <string name="profiles_import_hint">Import your OrcaSlicer desktop settings from a project (.3mf) saved by OrcaSlicer, or from G-code it sliced.</string>
-    <plurals name="profiles_skipped">
-        <item quantity="one">%1$d setting skipped (not in this engine version)</item>
-        <item quantity="other">%1$d settings skipped (not in this engine version)</item>
-    </plurals>
-    <plurals name="profiles_problems">
-        <item quantity="one">%1$d problem found by OrcaSlicer\'s checks</item>
-        <item quantity="other">%1$d problems found by OrcaSlicer\'s checks</item>
-    </plurals>
-    <string name="profiles_details">Details</string>
+    <string name="profiles_import_hint">Import your OrcaSlicer desktop settings from a project (.3mf) saved by OrcaSlicer, or from G-code it sliced. This adds a printer, a material and a process profile.</string>
     <string name="profiles_delete_title">Delete this profile?</string>
-    <plurals name="profiles_printer">
-        <item quantity="one">Printer: %1$s (%2$d setting)</item>
-        <item quantity="other">Printer: %1$s (%2$d settings)</item>
-    </plurals>
-    <plurals name="profiles_filament">
-        <item quantity="one">Filament: %1$s (%2$d setting)</item>
-        <item quantity="other">Filament: %1$s (%2$d settings)</item>
-    </plurals>
-    <plurals name="profiles_process">
-        <item quantity="one">Process: %1$s (%2$d setting)</item>
-        <item quantity="other">Process: %1$s (%2$d settings)</item>
-    </plurals>
-    <string name="profiles_from">Imported from %1$s, made by %2$s</string>
     <string name="profiles_skipped_long">Skipped, because this engine version (OrcaSlicer 2.5.3) does not have them:</string>
     <string name="profiles_problems_long">OrcaSlicer\'s checks found problems. Slicing fails until they are fixed:</string>
     <string name="plates_title">Plate</string>
@@ -228,12 +206,39 @@
     <string name="chip_printer">Printer</string>
     <string name="chip_material">Material</string>
     <string name="chip_process">Process</string>
-    <string name="sheet_manage">Manage profiles…</string>
     <string name="sheet_library">Add from library…</string>
-    <string name="library_title">Add from library</string>
-    <string name="library_hint">Makes a new profile from “%1$s”, with the printer and material you choose put on top. Everything else stays as it is, including start and end G-code. Values are generic and not calibrated.</string>
-    <string name="library_keep">Keep as it is</string>
+    <string name="library_title">Add a %1$s from the library</string>
+    <string name="library_hint">Makes a new profile from “%1$s” with the values you choose put on top. Everything else stays as it is, including start and end G-code. Values are generic and not calibrated.</string>
     <string name="library_add">Add</string>
+    <string name="sheet_edit">Edit “%1$s”…</string>
+    <string name="manage_printers">Manage printers…</string>
+    <string name="manage_materials">Manage materials…</string>
+    <string name="manage_processes">Manage processes…</string>
+    <string name="edit">Edit</string>
+    <string name="save">Save</string>
+    <string name="save_as_new">Save as new…</string>
+    <string name="save_overwrite">Overwrite instead</string>
+    <string name="save_to_profile">Save changes to profile…</string>
+    <string name="save_title">Save to the current profiles?</string>
+    <string name="save_as_title">Save as new profiles</string>
+    <string name="save_builtin_hint">Built-in profiles cannot be changed, so the changes are saved under new names.</string>
+    <plurals name="save_into">
+        <item quantity="one">%1$d change into the %2$s profile “%3$s”</item>
+        <item quantity="other">%1$d changes into the %2$s profile “%3$s”</item>
+    </plurals>
+    <plurals name="save_new_name">
+        <item quantity="one">New %1$s name (%2$d change)</item>
+        <item quantity="other">New %1$s name (%2$d changes)</item>
+    </plurals>
+    <string name="edit_builtin_hint">This is a built-in profile. Change what you like and use Save as new to keep it.</string>
+    <string name="edit_advanced">Advanced</string>
+    <string name="edit_discard_title">Leave without saving your changes?</string>
+    <string name="edit_discard">Leave</string>
+    <string name="profiles_hint_printer">The machine: bed size, nozzle, limits and start and end G-code.</string>
+    <string name="profiles_hint_material">The filament: temperatures, cooling, flow and speed limits.</string>
+    <string name="profiles_hint_process">How the part is printed: layers, walls, infill, supports and speeds.</string>
+    <string name="profiles_imported_title">Imported</string>
+    <string name="profiles_from_file">From %1$s</string>
     <string name="send_to_printer_pinned">Send to printer</string>
     <string name="nav_prepare">Prepare</string>
     <string name="nav_slice">Slice</string>

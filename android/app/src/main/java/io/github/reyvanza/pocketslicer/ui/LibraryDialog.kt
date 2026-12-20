@@ -25,38 +25,33 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.profile.PresetKind
 import io.github.reyvanza.pocketslicer.profile.ProfileLibrary
 
 @Composable
-fun LibraryDialog(activeName: String, onAdd: (printerId: String?, materialId: String?) -> Unit, onDismiss: () -> Unit) {
-    var printer by rememberSaveable { mutableStateOf<String?>(null) }
-    var material by rememberSaveable { mutableStateOf<String?>(null) }
+fun LibraryDialog(kind: PresetKind, baseName: String, onAdd: (itemId: String) -> Unit, onDismiss: () -> Unit) {
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val tag = kind.name.lowercase()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.library_title)) },
+        title = { Text(stringResource(R.string.library_title, stringResource(chipTitle(kind)).lowercase())) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(R.string.library_hint, activeName), style = MaterialTheme.typography.bodySmall)
-                Section(R.string.chip_printer, "printer", ProfileLibrary.printers, printer) { printer = it }
-                Section(R.string.chip_material, "material", ProfileLibrary.materials, material) { material = it }
+                Text(stringResource(R.string.library_hint, baseName), style = MaterialTheme.typography.bodySmall)
+                for (item in ProfileLibrary.items(kind)) {
+                    Choice("library:$tag:${item.id}", item.name, item.summary, chosen == item.id) { chosen = item.id }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onAdd(printer, material) },
-                enabled = printer != null || material != null,
+                onClick = { chosen?.let(onAdd) },
+                enabled = chosen != null,
                 modifier = Modifier.testTag("libraryAdd"),
             ) { Text(stringResource(R.string.library_add)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
-}
-
-@Composable
-private fun Section(title: Int, tag: String, items: List<ProfileLibrary.Item>, chosen: String?, onChoose: (String?) -> Unit) {
-    Text(stringResource(title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-    Choice("library:$tag:keep", stringResource(R.string.library_keep), null, chosen == null) { onChoose(null) }
-    for (item in items) Choice("library:$tag:${item.id}", item.name, item.summary, chosen == item.id) { onChoose(item.id) }
 }
 
 @Composable

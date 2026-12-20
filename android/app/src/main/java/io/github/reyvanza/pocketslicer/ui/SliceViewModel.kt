@@ -14,7 +14,8 @@ import io.github.reyvanza.pocketslicer.printer.MoonrakerClient
 import io.github.reyvanza.pocketslicer.printer.KeystoreSecretBox
 import io.github.reyvanza.pocketslicer.printer.PrinterStore
 import io.github.reyvanza.pocketslicer.profile.ProfileFiles
-import io.github.reyvanza.pocketslicer.profile.ProfileStore
+import io.github.reyvanza.pocketslicer.profile.PresetKind
+import io.github.reyvanza.pocketslicer.profile.PresetStore
 import io.github.reyvanza.pocketslicer.service.EngineClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -29,7 +30,14 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
     private val client = EngineClient(app)
     private val importer = ModelImporter(app.contentResolver, File(app.cacheDir, "import"))
     private val downloader = ModelDownloader()
-    val profiles = ProfilesController(viewModelScope, ProfileStore(File(app.filesDir, "profiles")), client, Dispatchers.IO)
+    val profiles = ProfilesController(
+        viewModelScope,
+        PresetStore(File(app.filesDir, "profiles")),
+        client,
+        Dispatchers.IO,
+        File(app.cacheDir, "profile-work"),
+    )
+    val editor = PresetEditController(viewModelScope, client, profiles)
     val printer = PrinterController(viewModelScope, PrinterStore(File(app.filesDir, "printer.json"), KeystoreSecretBox()), MoonrakerClient(), Dispatchers.IO)
     val controller = SliceController(
         viewModelScope,
@@ -49,7 +57,7 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
             controller.state.map { it.session() }.filterNotNull().distinctUntilChanged().collect { saved[SESSION_KEY] = it.toJson() }
         }
         viewModelScope.launch {
-            profiles.state.map { it.active.id }.distinctUntilChanged().drop(1).collect { controller.profileChanged() }
+            profiles.state.map { it.profileKey }.distinctUntilChanged().drop(1).collect { controller.profileChanged() }
         }
         viewModelScope.launch {
             controller.state.map { it.phase }.distinctUntilChanged().collect { if (it !is Phase.Sliced) printer.resultChanged() }
@@ -100,6 +108,13 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
             ModelFiles.copyAtomically(it, target, ProfileFiles.MAX_BYTES)
         }
         PickedProfileFile(name, target)
+    }
+
+    fun saveToProfile(newNames: Map<PresetKind, String>?) {
+        val changes = controller.pendingChanges()
+        if (changes.isEmpty()) return
+        val types = advanced.state.value.defs.associate { it.key to it.type }
+        profiles.saveOverrides(changes, types, newNames)
     }
 
     fun useProjectSettings() {

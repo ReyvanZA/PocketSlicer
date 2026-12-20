@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.profile.PresetEdits
 import io.github.reyvanza.pocketslicer.engine.SettingDef
 
 @Composable
@@ -110,7 +111,7 @@ fun AdvancedScreen(advanced: AdvancedSettingsController, controller: SliceContro
 }
 
 @Composable
-private fun SettingRow(
+internal fun SettingRow(
     def: SettingDef,
     value: String,
     changed: Boolean,
@@ -134,8 +135,9 @@ private fun SettingRow(
                     )
                 }
             }
-            Box(Modifier.padding(start = 8.dp)) { SettingEditor(def, value, enabled, onChange) }
+            if (def.type != PresetEdits.GCODE) Box(Modifier.padding(start = 8.dp)) { SettingEditor(def, value, enabled, onChange) }
         }
+        if (def.type == PresetEdits.GCODE) GcodeEditor(def, value, enabled, onChange)
         if (changed) {
             TextButton(onClick = onReset, enabled = enabled, modifier = Modifier.testTag("reset:${def.key}")) {
                 Text(stringResource(R.string.advanced_reset))
@@ -143,6 +145,30 @@ private fun SettingRow(
         }
     }
 }
+
+@Composable
+private fun GcodeEditor(def: SettingDef, value: String, enabled: Boolean, onChange: (String) -> Unit) {
+    var text by remember(value) { mutableStateOf(value) }
+    var editing by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it.take(GCODE_MAX_CHARS) },
+        enabled = enabled,
+        minLines = 3,
+        maxLines = 12,
+        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("gcode:${def.key}").onFocusChanged { f ->
+            if (f.isFocused) {
+                editing = true
+            } else if (editing) {
+                editing = false
+                if (text != value) onChange(text)
+            }
+        },
+    )
+}
+
+private const val GCODE_MAX_CHARS = 20_000
 
 @Composable
 private fun SettingEditor(def: SettingDef, value: String, enabled: Boolean, onChange: (String) -> Unit) {

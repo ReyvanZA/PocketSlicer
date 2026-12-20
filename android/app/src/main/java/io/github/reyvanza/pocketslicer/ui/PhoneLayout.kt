@@ -1,30 +1,22 @@
 package io.github.reyvanza.pocketslicer.ui
 
-import io.github.reyvanza.pocketslicer.profile.StoredProfile
+import io.github.reyvanza.pocketslicer.profile.Preset
+import io.github.reyvanza.pocketslicer.profile.PresetKind
 
-enum class ChipKind { PRINTER, MATERIAL, PROCESS }
-
-data class ProfileChip(val kind: ChipKind, val label: String)
+data class ProfileChip(val kind: PresetKind, val label: String)
 
 data class SheetOption(val profileId: String, val title: String, val subtitle: String?, val selected: Boolean)
 
 object PhoneLayout {
     const val UNNAMED = "-"
 
-    private fun part(kind: ChipKind, p: StoredProfile): String = when (kind) {
-        ChipKind.PRINTER -> p.info.printerName
-        ChipKind.MATERIAL -> p.info.filamentName
-        ChipKind.PROCESS -> p.info.processName
-    }.trim()
+    fun chips(active: Map<PresetKind, Preset>): List<ProfileChip> =
+        PresetKind.entries.map { ProfileChip(it, active[it]?.name?.trim().orEmpty().ifEmpty { UNNAMED }) }
 
-    fun chips(active: StoredProfile): List<ProfileChip> =
-        ChipKind.entries.map { ProfileChip(it, part(it, active).ifEmpty { UNNAMED }) }
+    fun sheetOptions(presets: List<Preset>, activeId: String): List<SheetOption> =
+        presets.map { p -> SheetOption(p.id, p.name, if (p.builtIn) BUILT_IN else p.origin.ifBlank { null }, selected = p.id == activeId) }
 
-    fun sheetOptions(kind: ChipKind, profiles: List<StoredProfile>, activeId: String): List<SheetOption> =
-        profiles.map { p ->
-            val title = part(kind, p).ifEmpty { p.name }
-            SheetOption(p.id, title, p.name.takeIf { it != title }, selected = p.id == activeId)
-        }
+    const val BUILT_IN = "Built in"
 
     enum class Pinned { OPEN_MODEL, SLICE, SEND_TO_PRINTER }
 

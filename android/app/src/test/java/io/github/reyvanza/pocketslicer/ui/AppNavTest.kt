@@ -79,6 +79,6 @@ class AppNavTest {
     @Test
     fun everyScreenHasADestinationOrIsAnOverlay() {
         for (d in Destination.entries) assertEquals(d, Route.of(d).destination)
-        assertEquals(setOf(Route.PROFILES, Route.ADVANCED, Route.ABOUT, Route.PRINTER, Route.LOG), Route.entries.filter { !it.isDestination }.toSet())
+        assertEquals(setOf(Route.PROFILES, Route.PRESET_EDIT, Route.ADVANCED, Route.ABOUT, Route.PRINTER, Route.LOG), Route.entries.filter { !it.isDestination }.toSet())
     }
 }

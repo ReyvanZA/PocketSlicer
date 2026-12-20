@@ -1,7 +1,7 @@
 package io.github.reyvanza.pocketslicer.ui
 
-import io.github.reyvanza.pocketslicer.engine.ProfileInfo
-import io.github.reyvanza.pocketslicer.profile.StoredProfile
+import io.github.reyvanza.pocketslicer.profile.Preset
+import io.github.reyvanza.pocketslicer.profile.PresetKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,44 +10,39 @@ import org.junit.Test
 import java.io.File
 
 class PhoneLayoutTest {
-    private fun profile(id: String, name: String, printer: String = "", filament: String = "", process: String = "") =
-        StoredProfile(id, name, ProfileInfo(printerName = printer, filamentName = filament, processName = process))
+    private fun preset(id: String, kind: PresetKind, name: String, origin: String = "", builtIn: Boolean = false) =
+        Preset(id, kind, name, builtIn, origin)
 
-    private val a = profile("a", "Ender PLA", "Ender 3", "PLA", "0.20 Standard")
-    private val b = profile("b", "Ender PETG", "Ender 3", "PETG", "0.20 Standard")
+    private val active = mapOf(
+        PresetKind.PRINTER to preset("p", PresetKind.PRINTER, "Ender 3"),
+        PresetKind.MATERIAL to preset("m", PresetKind.MATERIAL, "PLA"),
+        PresetKind.PROCESS to preset("q", PresetKind.PROCESS, "0.20 Standard"),
+    )
     private val sliced = Phase.Sliced(File("x.gcode"), "x.gcode", null, emptyList())
 
     @Test
-    fun chipsShowPrinterMaterialAndProcessOfTheActiveProfile() {
-        val chips = PhoneLayout.chips(a)
-        assertEquals(listOf(ChipKind.PRINTER, ChipKind.MATERIAL, ChipKind.PROCESS), chips.map { it.kind })
+    fun chipsShowTheActivePrinterMaterialAndProcess() {
+        val chips = PhoneLayout.chips(active)
+        assertEquals(listOf(PresetKind.PRINTER, PresetKind.MATERIAL, PresetKind.PROCESS), chips.map { it.kind })
         assertEquals(listOf("Ender 3", "PLA", "0.20 Standard"), chips.map { it.label })
     }
 
     @Test
-    fun aMissingPartShowsADash() {
-        val chips = PhoneLayout.chips(profile("c", "Bare", printer = "  "))
+    fun aMissingOrBlankNameShowsADash() {
+        val chips = PhoneLayout.chips(mapOf(PresetKind.PRINTER to preset("p", PresetKind.PRINTER, "  ")))
         assertEquals(listOf(PhoneLayout.UNNAMED, PhoneLayout.UNNAMED, PhoneLayout.UNNAMED), chips.map { it.label })
     }
 
     @Test
-    fun sheetListsEverySavedProfileWithTheActiveOneSelected() {
-        val options = PhoneLayout.sheetOptions(ChipKind.MATERIAL, listOf(a, b), "b")
-        assertEquals(listOf("a", "b"), options.map { it.profileId })
-        assertEquals(listOf("PLA", "PETG"), options.map { it.title })
-        assertEquals(listOf(false, true), options.map { it.selected })
-        assertEquals(listOf("Ender PLA", "Ender PETG"), options.map { it.subtitle })
-    }
-
-    @Test
-    fun sheetFallsBackToTheProfileNameAndSkipsADuplicateSubtitle() {
-        val bare = profile("c", "Bare")
-        val same = profile("d", "PLA", filament = "PLA")
-        val options = PhoneLayout.sheetOptions(ChipKind.MATERIAL, listOf(bare, same), "c")
-        assertEquals("Bare", options[0].title)
-        assertNull(options[0].subtitle)
-        assertEquals("PLA", options[1].title)
-        assertNull(options[1].subtitle)
+    fun sheetListsOnlyTheGivenProfilesWithTheActiveOneSelected() {
+        val pla = preset("builtin-material", PresetKind.MATERIAL, "PLA", builtIn = true)
+        val petg = preset("b", PresetKind.MATERIAL, "PETG", origin = "Library")
+        val mine = preset("c", PresetKind.MATERIAL, "Mine")
+        val options = PhoneLayout.sheetOptions(listOf(pla, petg, mine), "b")
+        assertEquals(listOf("builtin-material", "b", "c"), options.map { it.profileId })
+        assertEquals(listOf("PLA", "PETG", "Mine"), options.map { it.title })
+        assertEquals(listOf(false, true, false), options.map { it.selected })
+        assertEquals(listOf(PhoneLayout.BUILT_IN, "Library", null), options.map { it.subtitle })
     }
 
     @Test

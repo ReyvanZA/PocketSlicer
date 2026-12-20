@@ -13,7 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,10 +45,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.reyvanza.pocketslicer.R
-import io.github.reyvanza.pocketslicer.profile.StoredProfile
+import io.github.reyvanza.pocketslicer.profile.Preset
+import io.github.reyvanza.pocketslicer.profile.PresetKind
+import io.github.reyvanza.pocketslicer.profile.ProfileLibrary
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 
 @Composable
-fun ProfilesScreen(controller: ProfilesController, onImport: () -> Unit, onBack: () -> Unit) {
+fun ProfilesScreen(controller: ProfilesController, onImport: () -> Unit, onEdit: (String) -> Unit, onBack: () -> Unit) {
     val state by controller.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
@@ -59,15 +63,10 @@ fun ProfilesScreen(controller: ProfilesController, onImport: () -> Unit, onBack:
     }
     BackHandler(onBack = onBack)
 
-    var details by remember { mutableStateOf<StoredProfile?>(null) }
-    var renaming by remember { mutableStateOf<StoredProfile?>(null) }
-    var deleting by remember { mutableStateOf<StoredProfile?>(null) }
-    LaunchedEffect(state.justImported) {
-        state.justImported?.let {
-            details = it
-            controller.importReportShown()
-        }
-    }
+    var renaming by remember { mutableStateOf<Preset?>(null) }
+    var deleting by remember { mutableStateOf<Preset?>(null) }
+    var library by rememberSaveable { mutableStateOf(false) }
+    val kind = state.manageKind
 
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         Column(
@@ -78,30 +77,54 @@ fun ProfilesScreen(controller: ProfilesController, onImport: () -> Unit, onBack:
                 TextButton(onClick = onBack) { Text("‹ " + stringResource(R.string.back)) }
                 Text(stringResource(R.string.profiles_title), style = MaterialTheme.typography.headlineSmall)
             }
-            Text(stringResource(R.string.profiles_import_hint), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onImport, enabled = !state.busy, modifier = Modifier.testTag("importProfile")) {
-                Text(stringResource(R.string.profiles_import))
+            PrimaryTabRow(selectedTabIndex = kind.ordinal) {
+                for (k in PresetKind.entries) {
+                    Tab(
+                        selected = k == kind,
+                        onClick = { controller.showKind(k) },
+                        text = { Text(stringResource(chipTitle(k))) },
+                        modifier = Modifier.testTag("profilesTab:${k.name}"),
+                    )
+                }
             }
+            Text(stringResource(kindHint(kind)), style = MaterialTheme.typography.bodySmall)
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
 
-            for (p in state.profiles) {
+            for (p in state.presets(kind)) {
                 ProfileRow(
                     profile = p,
-                    selected = p.id == state.active.id,
+                    selected = p.id == state.active(kind).id,
                     enabled = !state.busy,
-                    onSelect = { controller.select(p.id) },
-                    onDetails = { details = p },
+                    onSelect = { controller.select(kind, p.id) },
+                    onEdit = { onEdit(p.id) },
                     onRename = { renaming = p },
                     onDuplicate = { controller.duplicate(p.id) },
                     onDelete = { deleting = p },
                 )
             }
+            if (ProfileLibrary.items(kind).isNotEmpty()) {
+                OutlinedButton(onClick = { library = true }, enabled = !state.busy, modifier = Modifier.testTag("profilesLibrary")) {
+                    Text(stringResource(R.string.sheet_library))
+                }
+            }
+            Text(stringResource(R.string.profiles_import_hint), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+            OutlinedButton(onClick = onImport, enabled = !state.busy, modifier = Modifier.testTag("importProfile")) {
+                Text(stringResource(R.string.profiles_import))
+            }
         }
     }
 
-    details?.let { ProfileDetailsDialog(it) { details = null } }
+    state.report?.let { r -> ImportReportDialog(r, controller::reportShown) }
+    if (library) {
+        LibraryDialog(
+            kind = kind,
+            baseName = state.active(kind).name,
+            onAdd = { item -> library = false; controller.addFromLibrary(kind, item) },
+            onDismiss = { library = false },
+        )
+    }
     renaming?.let { p ->
-        RenameDialog(p.name, onDismiss = { renaming = null }) { name ->
+        NameDialog(stringResource(R.string.rename), p.name, "renameName", onDismiss = { renaming = null }) { name ->
             controller.rename(p.id, name)
             renaming = null
         }
@@ -112,20 +135,28 @@ fun ProfilesScreen(controller: ProfilesController, onImport: () -> Unit, onBack:
             title = { Text(stringResource(R.string.profiles_delete_title)) },
             text = { Text(p.name, maxLines = 3, overflow = TextOverflow.Ellipsis) },
             confirmButton = {
-                TextButton(onClick = { controller.delete(p.id); deleting = null }) { Text(stringResource(R.string.delete)) }
+                TextButton(onClick = { controller.delete(p.id); deleting = null }, modifier = Modifier.testTag("deleteConfirm")) {
+                    Text(stringResource(R.string.delete))
+                }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
 
+private fun kindHint(kind: PresetKind): Int = when (kind) {
+    PresetKind.PRINTER -> R.string.profiles_hint_printer
+    PresetKind.MATERIAL -> R.string.profiles_hint_material
+    PresetKind.PROCESS -> R.string.profiles_hint_process
+}
+
 @Composable
 private fun ProfileRow(
-    profile: StoredProfile,
+    profile: Preset,
     selected: Boolean,
     enabled: Boolean,
     onSelect: () -> Unit,
-    onDetails: () -> Unit,
+    onEdit: () -> Unit,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
@@ -136,34 +167,36 @@ private fun ProfileRow(
             RadioButton(selected = selected, onClick = onSelect, enabled = enabled)
             Column(Modifier.weight(1f)) {
                 Text(profile.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(partsLine(profile), style = MaterialTheme.typography.bodySmall)
-                if (profile.unknownKeys.isNotEmpty()) {
-                    Text(
-                        pluralStringResource(R.plurals.profiles_skipped, profile.unknownKeys.size, profile.unknownKeys.size),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                    )
-                }
-                if (profile.problems.isNotEmpty()) {
-                    Text(
-                        pluralStringResource(R.plurals.profiles_problems, profile.problems.size, profile.problems.size),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                val sub = if (profile.builtIn) PhoneLayout.BUILT_IN else profile.origin
+                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            TextButton(onClick = onEdit, enabled = enabled, modifier = Modifier.testTag("profileEdit:${profile.name}")) {
+                Text(stringResource(R.string.edit))
             }
             Box {
                 TextButton(onClick = { menu = true }, enabled = enabled, modifier = Modifier.testTag("profileMenu:${profile.name}")) {
                     Text("⋮")
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.profiles_details)) }, onClick = { menu = false; onDetails() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.edit)) }, onClick = { menu = false; onEdit() })
                     if (!profile.builtIn) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menu = false; onRename() })
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.rename)) },
+                            onClick = { menu = false; onRename() },
+                            modifier = Modifier.testTag("menuRename"),
+                        )
                     }
-                    DropdownMenuItem(text = { Text(stringResource(R.string.duplicate)) }, onClick = { menu = false; onDuplicate() })
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.duplicate)) },
+                        onClick = { menu = false; onDuplicate() },
+                        modifier = Modifier.testTag("menuDuplicate"),
+                    )
                     if (!profile.builtIn) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menu = false; onDelete() })
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.delete)) },
+                            onClick = { menu = false; onDelete() },
+                            modifier = Modifier.testTag("menuDelete"),
+                        )
                     }
                 }
             }
@@ -171,47 +204,25 @@ private fun ProfileRow(
     }
 }
 
-private fun partsLine(p: StoredProfile) =
-    listOf(p.info.printerName, p.info.filamentName, p.info.processName).filter { it.isNotBlank() }.joinToString(" · ")
-
 @Composable
-private fun ProfileDetailsDialog(p: StoredProfile, onDismiss: () -> Unit) {
+private fun ImportReportDialog(r: ImportReport, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(p.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text(stringResource(R.string.profiles_imported_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(pluralStringResource(R.plurals.profiles_printer, p.info.printerKeys, p.info.printerName.ifBlank { "–" }, p.info.printerKeys))
-                Text(pluralStringResource(R.plurals.profiles_filament, p.info.filamentKeys, p.info.filamentName.ifBlank { "–" }, p.info.filamentKeys))
-                Text(pluralStringResource(R.plurals.profiles_process, p.info.processKeys, p.info.processName.ifBlank { "–" }, p.info.processKeys))
-                if (p.importedFrom.isNotBlank()) Text(stringResource(R.string.profiles_from, p.importedFrom, p.info.source.ifBlank { "?" }))
-                if (p.unknownKeys.isNotEmpty()) {
+                PresetKind.entries.zip(r.names).forEach { (k, name) -> Text("${stringResource(chipTitle(k))}: $name") }
+                Text(stringResource(R.string.profiles_from_file, r.source), style = MaterialTheme.typography.bodySmall)
+                if (r.unknownKeys.isNotEmpty()) {
                     Text(stringResource(R.string.profiles_skipped_long), color = MaterialTheme.colorScheme.tertiary)
-                    Text(p.unknownKeys.joinToString(", "), style = MaterialTheme.typography.bodySmall)
+                    Text(r.unknownKeys.joinToString(", "), style = MaterialTheme.typography.bodySmall)
                 }
-                if (p.problems.isNotEmpty()) {
+                if (r.problems.isNotEmpty()) {
                     Text(stringResource(R.string.profiles_problems_long), color = MaterialTheme.colorScheme.error)
-                    for (problem in p.problems) Text("• $problem", style = MaterialTheme.typography.bodySmall)
+                    for (problem in r.problems) Text("• $problem", style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
-    )
-}
-
-@Composable
-private fun RenameDialog(current: String, onDismiss: () -> Unit, onRename: (String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf(current) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.rename)) },
-        text = { OutlinedTextField(
-            value = name,
-            onValueChange = { name = InputRules.name(it, name) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        ) },
-        confirmButton = { TextButton(onClick = { onRename(name.trim()) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.ok)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("reportOk")) { Text(stringResource(R.string.ok)) } },
     )
 }

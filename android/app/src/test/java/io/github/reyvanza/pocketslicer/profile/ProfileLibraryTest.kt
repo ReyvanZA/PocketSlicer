@@ -1,6 +1,5 @@
 package io.github.reyvanza.pocketslicer.profile
 
-import io.github.reyvanza.pocketslicer.engine.ProfileInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -60,7 +59,7 @@ class ProfileLibraryTest {
 
     @Test
     fun noKeyIsWrittenTwiceAndTheFileKeepsItsFinalNewline() {
-        val all = ProfileLibrary.settings(ProfileLibrary.printers.first(), ProfileLibrary.materials.first())
+        val all = ProfileLibrary.printers.first().settings + ProfileLibrary.materials.first().settings
         val out = ProfileIni.patch(ini, all)
         assertTrue(out.endsWith("\n"))
         assertFalse(out.endsWith("\n\n"))
@@ -99,13 +98,13 @@ class ProfileLibraryTest {
     }
 
     @Test
-    fun theProfileIsNamedByWhatWasPickedAndWhatWasKept() {
-        val base = StoredProfile("x", "n", ProfileInfo(printerName = "Ender-3 Pro 0.6 nozzle", filamentName = "PLA", processName = "p"))
-        val cr10 = ProfileLibrary.find("cr10", ProfileLibrary.Kind.PRINTER)
-        val petg = ProfileLibrary.find("petg", ProfileLibrary.Kind.MATERIAL)
-        assertEquals("Creality CR-10 · Generic PETG", ProfileLibrary.profileName(cr10, petg, base))
-        assertEquals("Creality CR-10 · PLA", ProfileLibrary.profileName(cr10, null, base))
-        assertEquals("Ender-3 Pro 0.6 nozzle · Generic PETG", ProfileLibrary.profileName(null, petg, base))
+    fun itemsAreListedPerKindAndProcessesHaveNone() {
+        assertEquals(ProfileLibrary.printers, ProfileLibrary.items(PresetKind.PRINTER))
+        assertEquals(ProfileLibrary.materials, ProfileLibrary.items(PresetKind.MATERIAL))
+        assertTrue(ProfileLibrary.items(PresetKind.PROCESS).isEmpty())
+        for (item in ProfileLibrary.printers + ProfileLibrary.materials) {
+            for (s in item.settings) assertEquals(s.key, item.kind.preset, PresetKind.of(s.key))
+        }
     }
 
     @Test

@@ -2,6 +2,7 @@ package io.github.reyvanza.pocketslicer
 
 import android.content.Intent
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,9 +29,10 @@ class PinnedActionsTest {
 
             compose.onNodeWithTag("navSlice").performClick()
             compose.onNodeWithTag("chip:PRINTER").performClick()
-            compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("sheetOption:builtin")).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("sheetOption:builtin-printer")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("sheetManage").performClick()
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("importProfile")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("profilesTab:PRINTER").assertIsSelected()
             it.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("slice")).fetchSemanticsNodes().isNotEmpty() }
 
