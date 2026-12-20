@@ -11,6 +11,7 @@ import io.github.reyvanza.pocketslicer.model.ModelImporter
 import io.github.reyvanza.pocketslicer.model.ModelLink
 import io.github.reyvanza.pocketslicer.model.ModelUrl
 import io.github.reyvanza.pocketslicer.printer.MoonrakerClient
+import io.github.reyvanza.pocketslicer.printer.KeystoreSecretBox
 import io.github.reyvanza.pocketslicer.printer.PrinterStore
 import io.github.reyvanza.pocketslicer.profile.ProfileFiles
 import io.github.reyvanza.pocketslicer.profile.ProfileStore
@@ -29,7 +30,7 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
     private val importer = ModelImporter(app.contentResolver, File(app.cacheDir, "import"))
     private val downloader = ModelDownloader()
     val profiles = ProfilesController(viewModelScope, ProfileStore(File(app.filesDir, "profiles")), client, Dispatchers.IO)
-    val printer = PrinterController(viewModelScope, PrinterStore(File(app.filesDir, "printer.json")), MoonrakerClient(), Dispatchers.IO)
+    val printer = PrinterController(viewModelScope, PrinterStore(File(app.filesDir, "printer.json"), KeystoreSecretBox()), MoonrakerClient(), Dispatchers.IO)
     val controller = SliceController(
         viewModelScope,
         client,
