@@ -58,7 +58,6 @@ class PrinterControllerTest {
         var statusCalls = 0
         override suspend fun status(config: PrinterConfig): PrinterStatus { statusCalls++; return status.getOrThrow() }
 
-        /** Gate before the last part: the upload can still be canceled there. */
         var lastPart: CompletableDeferred<Unit>? = null
 
         override suspend fun upload(
@@ -74,7 +73,6 @@ class PrinterControllerTest {
             lastPart?.await()
             if (canceled()) throw UploadCanceledException()
             progress(100)
-            // All sent: waiting for the printer's answer, which cancel no longer stops.
             gate?.await()
             return upload?.getOrThrow() ?: UploadResult(name, printStarted = print, printQueued = false)
         }
@@ -129,7 +127,6 @@ class PrinterControllerTest {
         assertEquals(CheckState.Checking, c.state.value.check)
         advanceUntilIdle()
         assertEquals(CheckState.Ok(PrinterStatus("ready", "v0.9.3")), c.state.value.check)
-        // Testing does not save.
         assertNull(c.state.value.config)
     }
 
@@ -166,7 +163,6 @@ class PrinterControllerTest {
         assertEquals(false, sent.print)
         assertEquals("http://192.168.1.50/viewer?filename=gcodes%2Fcube_PLA_0.2mm.gcode", sent.address.viewerUrl(sent.remoteName))
         assertEquals(Triple(c.state.value.config!!, "cube_PLA_0.2mm.gcode", false), link.uploads.single())
-        // The result's card shows it; no message covering the buttons.
         assertNull(c.state.value.message)
     }
 
@@ -198,8 +194,8 @@ class PrinterControllerTest {
         c.send(g, print = false)
         advanceUntilIdle()
         assertEquals(SendState.Sending(g, false, 0), c.state.value.send)
-        c.send(g, print = true) // ignored while sending
-        c.forget() // ignored while sending
+        c.send(g, print = true)
+        c.forget()
         assertNotNull(c.state.value.config)
         assertEquals(1, link.uploads.size)
         c.cancelSend()
@@ -207,7 +203,6 @@ class PrinterControllerTest {
         advanceUntilIdle()
         assertEquals(SendState.Idle, c.state.value.send)
         assertEquals("Upload canceled", c.state.value.message)
-        // The next send is not canceled by the old request.
         link.lastPart = null
         c.send(g, print = false)
         advanceUntilIdle()
@@ -248,7 +243,6 @@ class PrinterControllerTest {
         assertTrue(c.state.value.send is SendState.Sending)
         link.gate!!.complete(Unit)
         advanceUntilIdle()
-        // Its card is gone, so the outcome comes as a message.
         assertEquals("Sent cube_PLA_0.2mm.gcode to the printer", c.state.value.message)
     }
 
@@ -395,7 +389,6 @@ class PrinterControllerTest {
         assertEquals(WebcamConfig.NEEDS_ADDRESS, c.save("192.168.1.50", "", true, " "))
         assertNull(c.state.value.config)
         assertEquals(WebcamConfig.NOT_AN_ADDRESS, c.save("192.168.1.50", "", true, "ftp://cam/x"))
-        // A switched-off camera keeps its address and is not checked.
         assertNull(c.save("192.168.1.50", "", false, "nonsense address"))
     }
 

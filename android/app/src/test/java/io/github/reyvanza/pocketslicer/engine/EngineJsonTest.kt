@@ -7,7 +7,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// The JSON strings here are what engine/tests/test_bridge.cpp checks the native side writes.
 class EngineJsonTest {
     @Test
     fun loadOutcomeWithNotices() {
@@ -20,7 +19,6 @@ class EngineJsonTest {
 
     @Test
     fun guardedErrorParsesAsFailure() {
-        // bridge::guarded() writes only ok and error.
         val json = """{"ok":false,"error":"Engine error: bad_alloc"}"""
         assertEquals(LoadOutcome(false, "Engine error: bad_alloc"), EngineJson.loadOutcome(json))
         assertEquals(ProfileOutcome(false, "Engine error: bad_alloc"), EngineJson.profileOutcome(json))
@@ -77,7 +75,6 @@ class EngineJsonTest {
         assertEquals(listOf("future_key"), r.unknownKeys)
         assertEquals(ProfileInfo("Ender-3 Pro 0.6 nozzle", "PLA", "PLA 0.20mm 0.6", "OrcaSlicer 2.5.3", 120, 90, 300), r.info)
         assertEquals(listOf(EngineMessage(EngineMessage.Severity.ERROR, "too thin", "wall_loops")), r.problems)
-        // A failure built from an exception has none of them.
         assertEquals(ProfileInfo(), EngineJson.profileOutcome("""{"ok":false,"error":"x"}""").info)
     }
 
@@ -93,7 +90,6 @@ class EngineJsonTest {
         val bad = EngineJson.optionsOutcome("""{"ok":false,"error":"Invalid value for support_type: x","optionKey":"support_type"}""")
         assertFalse(bad.ok)
         assertEquals("support_type", bad.optionKey)
-        // guarded() output has no optionKey.
         assertEquals(OptionsOutcome(false, "Engine error: boom", ""), EngineJson.optionsOutcome("""{"ok":false,"error":"Engine error: boom"}"""))
     }
 
@@ -113,7 +109,6 @@ class EngineJsonTest {
             EngineJson.encodeOptions(linkedMapOf("layer_height" to "0.28", "filename_format" to "{a}=b")),
         )
         assertEquals("layer_height\nwall_loops\n", EngineJson.encodeKeys(listOf("layer_height", "wall_loops")))
-        // What the bridge could not split back is refused here, not sent.
         assertThrows(IllegalArgumentException::class.java) { EngineJson.encodeOptions(mapOf("a=b" to "1")) }
         assertThrows(IllegalArgumentException::class.java) { EngineJson.encodeOptions(mapOf("" to "1")) }
         assertThrows(IllegalArgumentException::class.java) { EngineJson.encodeOptions(mapOf("a" to "1\n2")) }

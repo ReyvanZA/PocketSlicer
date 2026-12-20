@@ -4,8 +4,6 @@ on:
   pull_request:
   push:
     branches: [main]
-    # A version tag (v0.9.0-beta.1) builds everything and publishes the APK as
-    # a GitHub pre-release (the release job at the end).
     tags: ["v*"]
 
 permissions:
@@ -22,9 +20,24 @@ jobs:
       - name: Python unit tests
         run: python -m unittest discover -s tests -t . -v
 
+  privacy-scan:
+    # The repository is public: blocks secrets and private data (keys, tokens,
+    # e-mail addresses, home paths, home-network addresses) in the whole history.
+    # PRIVACY_TERMS is an optional repository secret: comma-separated words that
+    # must never appear (your own machine names), kept out of the repo itself.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch every branch and tag
+        run: git fetch --no-tags --prune origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+      - name: Scan history and files
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+        run: python3 tools/privacy_scan.py --history --tree
+
   engine:
-    # Builds the engine twice: a release build (unit tests, golden files, soak)
-    # and an AddressSanitizer build (unit tests and corpus under LeakSanitizer).
     strategy:
       fail-fast: false
       matrix:
@@ -32,15 +45,9 @@ jobs:
           - variant: release
             cc: gcc
             cxx: g++
-          # Clang for ASan: GCC with ASan needs ~8 GB for MeshBoolean.cpp (CGAL)
-          # and exhausts the 16 GB runner; clang peaks at ~3.4 GB. Clang is also
-          # the Android NDK compiler. Deps are built with the same compiler
-          # because the deps use LTO, whose objects do not mix across compilers.
           - variant: asan
             cc: clang-18
             cxx: clang++-18
-          # libc++, the C++ library Android uses, on x86-64: catches G-code that
-          # depends on the C++ library (engine/compat) without a phone.
           - variant: libcxx
             cc: clang-18
             cxx: clang++-18
@@ -88,7 +95,6 @@ jobs:
             -DCMAKE_BUILD_TYPE=${{ matrix.variant == 'asan' && 'RelWithDebInfo' || 'Release' }} \
             -DPS_ASAN=${{ matrix.variant == 'asan' && 'ON' || 'OFF' }}
       - name: Build
-        # ASan builds need up to ~3.4 GB per file; two jobs keep within memory.
         run: cmake --build build/engine -j ${{ matrix.variant == 'asan' && '2' || '"$(nproc)"' }}
       - name: Engine unit tests
         env:
@@ -97,8 +103,6 @@ jobs:
         run: build/engine/tests/engine_tests --reporter console
       - name: Golden G-code
         if: matrix.variant != 'asan'
-        # Desktop and this build round a few coordinates differently in the
-        # last printed digit (different compiler/CPU); allow exactly that.
         run: python3 tools/golden_check.py --pslice build/engine/pslice --last-digit 1
       - name: pslice command-line tests
         if: matrix.variant == 'release'
@@ -111,9 +115,6 @@ jobs:
           python3 tools/soak.py --pslice build/engine/pslice --runs 50 \
             --profile test-corpus/orca/ender3pro_profile.3mf test-corpus/generated/cube_20mm.stl
       - name: Fuzz the file readers (damaged STL, 3MF and G-code)
-        # tools/fuzz_inputs.py: a bad file must be refused cleanly, never crash,
-        # hang or trip a sanitizer. Fixed seed, so a failure reproduces locally.
-        # Fewer runs under ASan, which is several times slower.
         if: matrix.variant == 'release' || matrix.variant == 'asan'
         env:
           ASAN_OPTIONS: detect_leaks=1
@@ -136,9 +137,6 @@ jobs:
         run: engine/leak_check.sh build/engine/pslice
 
   android:
-    # Cross-compiles the engine for Android arm64 (the S24). The release variant
-    # also builds a static pslice and checks its G-code under qemu-aarch64;
-    # tools/android_gate.py runs the real binaries on the phone over adb.
     strategy:
       fail-fast: false
       matrix:
@@ -154,9 +152,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space
-        # Unstripped arm64 binaries are ~700 MB each and lld writes them through
-        # mmap: a full disk kills it with SIGBUS. The runner's preinstalled
-        # Android SDK, .NET and GHC are not used here.
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
           df -h "$GITHUB_WORKSPACE"
@@ -181,7 +176,6 @@ jobs:
         if: steps.deps-cache.outputs.cache-hit != 'true'
         run: |
           engine/android/build_deps_android.sh engine/third_party/OrcaSlicer "$DEPS_DIR" "$(nproc)"
-          # Only the install tree is needed (and cached); the build trees are ~2 GB.
           find "$DEPS_DIR" -mindepth 1 -maxdepth 1 ! -name install -exec rm -rf {} +
       - name: Restore compiler cache
         uses: actions/cache@v4
@@ -209,9 +203,7 @@ jobs:
         run: |
           mkdir -p build/phone
           for bin in build/android-engine/pslice build/android-engine/tests/engine_tests; do
-            # HWASan executables use the HWASan loader, linker_hwasan64.
             file "$bin" | tee /dev/stderr | grep -Eq "ARM aarch64.*interpreter /system/bin/linker(_hwasan)?64"
-            # Debug info is ~700 MB; HWASan reports still name functions from the symbol table.
             "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug \
               -o "build/phone/$(basename "$bin")" "$bin"
           done
@@ -238,8 +230,6 @@ jobs:
           file build/android-engine/pslice_static | tee /dev/stderr | grep -q "ARM aarch64.*statically linked"
           printf '#!/bin/sh\nexec qemu-aarch64-static "%s" "$@"\n' "$PWD/build/android-engine/pslice_static" > "$RUNNER_TEMP/pslice-arm64"
           chmod +x "$RUNNER_TEMP/pslice-arm64"
-          # An Android build of Boost falls back to /data/local/tmp without TMPDIR,
-          # and 3MF loading needs a temporary folder.
           TMPDIR="$RUNNER_TEMP" python3 tools/golden_check.py --pslice "$RUNNER_TEMP/pslice-arm64" --last-digit 1
       - name: Add the shared C++ runtime (HWASan build)
         if: matrix.variant == 'hwasan'
@@ -255,8 +245,6 @@ jobs:
           retention-days: 14
 
   app-unit-tests:
-    # The app's JVM unit tests and Android lint. Needs no native library, so it
-    # reports without waiting for the engine build.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -286,9 +274,6 @@ jobs:
           retention-days: 14
 
   app-apk:
-    # Builds the APKs for the phone with the native library from the android
-    # job. The on-phone tests (20 slice cycles, LeakCanary, engine crash) run
-    # with tools/app_gate.py on the S24.
     needs: android
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -320,16 +305,12 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.RELEASE_KEY_PASSWORD || '' }}
         run: |
           if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
-            # Gradle ignores ORG_GRADLE_PROJECT_ variables whose names have dots,
-            # so the key goes in the user gradle.properties (like -P, but off the
-            # command line), which is put back as it was when the step ends.
             props="${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
             mkdir -p "$(dirname "$props")"
             backup="$RUNNER_TEMP/gradle.properties.orig"
             if [ -f "$props" ]; then cp "$props" "$backup"; fi
             trap 'rm -f "$RUNNER_TEMP/release.jks"; if [ -f "$backup" ]; then mv "$backup" "$props"; else rm -f "$props"; fi' EXIT
             echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            # Escaped for the .properties format; passwords come from the environment.
             python3 "$GITHUB_WORKSPACE/tools/signing_properties.py" "$props" "$RUNNER_TEMP/release.jks"
           fi
           if [ "${GITHUB_REF#refs/tags/v}" != "$GITHUB_REF" ] && [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
@@ -340,7 +321,6 @@ jobs:
           if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then tasks="$tasks :app:assembleRelease"; fi
           ./gradlew --console=plain $tasks
       - name: Check a tag build is signed with the release key
-        # Fails here, before the APKs are uploaded, rather than in the release job.
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           RELEASE_CERT_SHA256: "71:B3:3D:38:52:96:92:5A:77:0E:8D:E3:9B:47:3D:6A:26:D5:5B:58:77:64:2E:98:17:7C:41:C3:7E:52:F6:68"
@@ -358,6 +338,13 @@ jobs:
           unzip -l "$apk" | grep -q "assets/engine/builtin_profile.3mf"
           unzip -l "$apk" | grep -q "assets/engine/resources/info/"
           unzip -l "$apk" | grep -q "assets/engine/resources/flush/"
+      - name: Scan the APKs for secrets and private data
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+        run: |
+          python3 tools/privacy_scan.py \
+            --zip android/app/build/outputs/apk/debug/app-debug.apk \
+            --zip android/app/build/outputs/apk/release/app-release.apk
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
@@ -370,11 +357,8 @@ jobs:
           retention-days: 14
 
   release:
-    # Runs only for a pushed version tag, after every other job has passed.
-    # tools/release_info.py refuses a tag that does not match the app's
-    # versionName, or a final (non-beta) version while the app is in beta.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [unit-tests, engine, android, app-unit-tests, app-apk]
+    needs: [unit-tests, privacy-scan, engine, android, app-unit-tests, app-apk]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -393,8 +377,6 @@ jobs:
       - name: Check the tag, the app version and the APK's signing key
         id: info
         env:
-          # The release key's certificate (public). A different key would stop
-          # installed betas from updating, so the release job refuses it.
           RELEASE_CERT_SHA256: "71:B3:3D:38:52:96:92:5A:77:0E:8D:E3:9B:47:3D:6A:26:D5:5B:58:77:64:2E:98:17:7C:41:C3:7E:52:F6:68"
         run: |
           set -o pipefail
@@ -405,6 +387,10 @@ jobs:
             --apk-certs "$RUNNER_TEMP/apk-certs.txt" --debug-certs "$RUNNER_TEMP/debug-certs.txt" \
             --release-sha256 "$RELEASE_CERT_SHA256" \
             | tee -a "$GITHUB_OUTPUT"
+      - name: Scan the APK once more before it is published
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+        run: python3 tools/privacy_scan.py --zip apks/release/app-release.apk
       - name: Publish the pre-release
         env:
           GH_TOKEN: ${{ github.token }}

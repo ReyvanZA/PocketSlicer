@@ -1,5 +1,3 @@
-// Unit tests for the JNI helpers (engine/jni/bridge.h): text conversion, JSON
-// output and exception guarding. They need no phone and no JVM.
 #include "bridge.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -15,7 +13,6 @@ using namespace pocketslicer::bridge;
 
 TEST_CASE("UTF-8 converts to UTF-16 and back", "[bridge]")
 {
-    // ASCII, 2-, 3- and 4-byte sequences (the last needs a surrogate pair).
     const std::string text = "cube \xC3\xA9 \xE2\x82\xAC \xF0\x9F\x99\x82.stl";
     const std::u16string utf16 = utf8_to_utf16(text);
     CHECK(utf16 == u"cube \u00E9 \u20AC \U0001F642.stl");
@@ -24,14 +21,14 @@ TEST_CASE("UTF-8 converts to UTF-16 and back", "[bridge]")
 
 TEST_CASE("Invalid UTF-8 becomes U+FFFD instead of failing", "[bridge]")
 {
-    CHECK(utf8_to_utf16("a\xFF" "b") == u"a\uFFFDb");                 // byte that never starts a sequence
-    CHECK(utf8_to_utf16("a\xC3") == u"a\uFFFD");                      // truncated at the end
-    CHECK(utf8_to_utf16("\xC3(") == u"\uFFFD(");                      // missing continuation byte
-    CHECK(utf8_to_utf16("\xC0\xAF") == u"\uFFFD\uFFFD");              // overlong form of '/'
-    CHECK(utf8_to_utf16("\xED\xA0\x80") == u"\uFFFD\uFFFD\uFFFD");    // encoded surrogate
-    CHECK(utf8_to_utf16("\xF4\x90\x80\x80") == u"\uFFFD\uFFFD\uFFFD\uFFFD"); // above U+10FFFF
-    CHECK(utf8_to_utf16("\xE2\x82" "x") == u"\uFFFDx");               // maximal subpart is one U+FFFD
-    CHECK(utf8_to_utf16(std::string("a\0b", 3)) == std::u16string(u"a\0b", 3)); // NUL kept, not truncated
+    CHECK(utf8_to_utf16("a\xFF" "b") == u"a\uFFFDb");
+    CHECK(utf8_to_utf16("a\xC3") == u"a\uFFFD");
+    CHECK(utf8_to_utf16("\xC3(") == u"\uFFFD(");
+    CHECK(utf8_to_utf16("\xC0\xAF") == u"\uFFFD\uFFFD");
+    CHECK(utf8_to_utf16("\xED\xA0\x80") == u"\uFFFD\uFFFD\uFFFD");
+    CHECK(utf8_to_utf16("\xF4\x90\x80\x80") == u"\uFFFD\uFFFD\uFFFD\uFFFD");
+    CHECK(utf8_to_utf16("\xE2\x82" "x") == u"\uFFFDx");
+    CHECK(utf8_to_utf16(std::string("a\0b", 3)) == std::u16string(u"a\0b", 3));
 }
 
 TEST_CASE("Unpaired surrogates in UTF-16 become U+FFFD", "[bridge]")
@@ -46,7 +43,7 @@ TEST_CASE("JSON strings escape quotes, backslashes and control characters", "[br
     CHECK(json_string("say \"hi\"\\") == "\"say \\\"hi\\\"\\\\\"");
     CHECK(json_string("a\nb\tc\r") == "\"a\\nb\\tc\\r\"");
     CHECK(json_string(std::string("\x01\x1f\x7f", 3)) == "\"\\u0001\\u001f\\u007f\"");
-    CHECK(json_string("\xC3\xA9") == "\"\xC3\xA9\""); // UTF-8 passes through
+    CHECK(json_string("\xC3\xA9") == "\"\xC3\xA9\"");
 }
 
 TEST_CASE("LoadResult and ProfileResult as JSON", "[bridge]")
@@ -169,9 +166,8 @@ TEST_CASE("Setting changes parse from key=value lines", "[bridge]")
                                              "filename_format={input_filename_base}=x.gcode\nempty=");
     REQUIRE(options.size() == 4);
     CHECK(options[0] == std::make_pair(std::string("layer_height"), std::string("0.28")));
-    CHECK(options[1] == std::make_pair(std::string("wall_loops"), std::string("2"))); // CR of CRLF dropped
-    // Only the first '=' splits: values may contain more.
+    CHECK(options[1] == std::make_pair(std::string("wall_loops"), std::string("2")));
     CHECK(options[2] == std::make_pair(std::string("filename_format"), std::string("{input_filename_base}=x.gcode")));
     CHECK(options[3] == std::make_pair(std::string("empty"), std::string()));
-    CHECK(parse_options("last=1").size() == 1); // no final line break needed
+    CHECK(parse_options("last=1").size() == 1);
 }

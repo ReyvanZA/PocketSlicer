@@ -22,7 +22,6 @@ class SavedSessionTest {
         assertEquals(emptyList<ModelEdit>(), SavedSession.fromJson("""{"name":"a","type":"stl","path":"/x","size":1}""")!!.edits)
         val off = full.copy(thumbnail = false)
         assertEquals(off, SavedSession.fromJson(off.toJson()))
-        // An older saved session has no thumbnail choice: on.
         assertTrue(SavedSession.fromJson("""{"name":"a","type":"stl","path":"/x","size":1}""")!!.thumbnail)
         val plain = SavedSession("a.stl", ModelType.STL, "/c/model.stl", 10)
         assertEquals(plain, SavedSession.fromJson(plain.toJson()))
@@ -44,8 +43,8 @@ class SavedSessionTest {
         assertEquals(9, LayerChoice.shown(null, 10))
         assertEquals(9f, LayerChoice.position(null, 10), 0f)
         assertEquals(3, LayerChoice.shown(3.4f, 10))
-        assertEquals(9, LayerChoice.shown(50f, 10)) // fewer layers in a newer G-code
-        assertEquals(0, LayerChoice.shown(null, 0)) // toolpaths not loaded yet
+        assertEquals(9, LayerChoice.shown(50f, 10))
+        assertEquals(0, LayerChoice.shown(null, 0))
         assertEquals(0, LayerChoice.shown(3f, 1))
         assertEquals(0f, LayerChoice.position(80f, 1), 0f)
         assertEquals(9f, LayerChoice.position(80f, 10), 0f)

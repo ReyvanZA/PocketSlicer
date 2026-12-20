@@ -13,13 +13,12 @@ namespace {
 
 constexpr char16_t REPLACEMENT = 0xFFFD;
 
-// Number of continuation bytes after a lead byte, or -1 for a byte that cannot start a sequence.
 int continuation_count(unsigned char lead)
 {
     if (lead < 0x80) return 0;
-    if (lead >= 0xC2 && lead <= 0xDF) return 1; // 0xC0, 0xC1 only make overlong forms
+    if (lead >= 0xC2 && lead <= 0xDF) return 1;
     if (lead >= 0xE0 && lead <= 0xEF) return 2;
-    if (lead >= 0xF0 && lead <= 0xF4) return 3; // above 0xF4 exceeds U+10FFFF
+    if (lead >= 0xF0 && lead <= 0xF4) return 3;
     return -1;
 }
 
@@ -46,8 +45,6 @@ std::string json_number(double value)
 {
     if (!std::isfinite(value))
         return "null";
-    // to_chars ignores the C locale, unlike printf, and prints the shortest
-    // text that reads back as the same double.
     char buf[64];
     auto [end, ec] = std::to_chars(buf, buf + sizeof(buf), value);
     if (ec != std::errc())
@@ -73,7 +70,7 @@ std::string message_json(const Message &m)
 
 std::string bool_json(bool b) { return b ? "true" : "false"; }
 
-} // namespace
+}
 
 std::u16string utf8_to_utf16(const std::string &utf8)
 {
@@ -101,8 +98,6 @@ std::u16string utf8_to_utf16(const std::string &utf8)
             if (i + j >= n) { ok = false; break; }
             const unsigned char c = static_cast<unsigned char>(utf8[i + j]);
             if ((c & 0xC0) != 0x80) { ok = false; break; }
-            // The second byte's range rules out overlong forms, surrogates and
-            // values above U+10FFFF (RFC 3629 table).
             if (j == 1) {
                 if ((lead == 0xE0 && c < 0xA0) || (lead == 0xED && c > 0x9F) || (lead == 0xF0 && c < 0x90) ||
                     (lead == 0xF4 && c > 0x8F)) {
@@ -113,8 +108,6 @@ std::u16string utf8_to_utf16(const std::string &utf8)
             cp = (cp << 6) | (c & 0x3F);
         }
         if (!ok) {
-            // Replace the maximal valid prefix with one U+FFFD and resume at the
-            // byte that broke it (the Unicode "substitution of maximal subparts").
             out += REPLACEMENT;
             i += j;
             continue;
@@ -238,7 +231,6 @@ std::string to_json(const std::vector<SettingDef> &defs)
                json_string(d.category) + ",\"tooltip\":" + json_string(d.tooltip) + ",\"type\":" + json_string(d.type) +
                ",\"unit\":" + json_string(d.unit) + ",\"part\":" + json_string(d.part) + ",\"mode\":" + json_string(d.mode) +
                ",\"enumValues\":" + to_json(d.enum_values) + ",\"enumLabels\":" + to_json(d.enum_labels);
-        // Unbounded ends are left out rather than written as huge numbers.
         if (d.min > -1e299) out += ",\"min\":" + json_number(d.min);
         if (d.max < 1e299) out += ",\"max\":" + json_number(d.max);
         out += '}';
@@ -308,7 +300,6 @@ std::string model_info(const Engine &engine)
         plates += "{\"index\":" + std::to_string(p.index) + ",\"name\":" + json_string(p.name) +
                   ",\"objectCount\":" + std::to_string(p.object_count) + "}";
     }
-    // Sizes to the micrometre: float noise would only clutter the text.
     auto mm = [](double v) { return json_number(std::round(v * 1000.) / 1000.); };
     std::string objects;
     for (const ObjectInfo &o : engine.objects()) {
@@ -341,8 +332,6 @@ std::vector<std::string> split(const std::string &text, char separator)
 
 bool parse_number(const std::string &text, double &value)
 {
-    // A stream with the classic locale ignores the C locale, unlike strtod
-    // (and libc++ has no from_chars for doubles).
     if (text.empty())
         return false;
     std::istringstream in(text);
@@ -351,7 +340,6 @@ bool parse_number(const std::string &text, double &value)
     return !in.fail() && in.peek() == std::char_traits<char>::eof() && std::isfinite(value);
 }
 
-// Applies one edit (see place_model); false when it is malformed or has no copy to act on.
 bool apply_edit(Engine &engine, const std::string &edit)
 {
     const std::vector<std::string> f = split(edit, ',');
@@ -377,7 +365,7 @@ bool apply_edit(Engine &engine, const std::string &edit)
     }
 }
 
-} // namespace
+}
 
 std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, bool center, const std::string &edits)
 {
@@ -388,7 +376,6 @@ std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, 
         return result("No model loaded");
     if (!engine.select_plate(plate))
         return result("The model has no plate " + std::to_string(plate + 1));
-    // An empty plate has nothing to turn, scale or centre; slicing it reports that.
     if (engine.objects().empty())
         return result("");
     if (lay_flat)
@@ -457,10 +444,8 @@ std::string guarded(const std::function<std::string()> &call)
     try {
         return "{\"ok\":false,\"error\":" + json_string(error) + "}";
     } catch (...) {
-        // Out of memory while reporting: a fixed text needs no allocation by us
-        // beyond the return value itself.
         return "{\"ok\":false,\"error\":\"Engine error\"}";
     }
 }
 
-} // namespace pocketslicer::bridge
+}

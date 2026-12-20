@@ -18,12 +18,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/**
- * Phase 4 on the phone: profiles imported from Rey's desktop files through the
- * real engine process, then used for a slice. The G-code must carry the
- * imported settings, and a slice with the stored .ini must equal one with the
- * source file (checked on Linux in engine_tests; here: same settings block).
- */
 @RunWith(AndroidJUnit4::class)
 class ProfileImportTest {
     private lateinit var client: EngineClient
@@ -71,7 +65,6 @@ class ProfileImportTest {
 
     @Test
     fun aFileWithoutSettingsIsRefused(): Unit = runBlocking(Dispatchers.Main) {
-        // A PrusaSlicer 3MF carries no OrcaSlicer project settings.
         val source = copyAsset("printables_or_prusa.3mf", File(dir, "source.3mf"))
         val ini = File(dir, "prusa.ini")
         val outcome = withTimeout(60_000) { client.importProfile(source.path, ini.path) }

@@ -19,13 +19,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** "Open with" and the share sheet hand a model to the app, which slices it. */
 @RunWith(AndroidJUnit4::class)
 class OpenWithTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    // The first Slice asks for the notification permission; its system dialog
-    // would cover the app and hide the screen from the test.
     @get:Rule val notifications: GrantPermissionRule =
         if (Build.VERSION.SDK_INT >= 33) GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
         else GrantPermissionRule.grant()
@@ -40,15 +37,11 @@ class OpenWithTest {
         launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "model/stl")).use {
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("cube_20mm.stl").assertExists()
-            // The model check's result lengthens the screen and can push Slice below
-            // the bottom edge, where a tap lands outside the window: wait for it, then scroll.
-            // The model card is collapsed; open it to see the model check's result.
             compose.onNodeWithTag("modelName").performClick()
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("navSlice").performClick()
             compose.onNodeWithText("Powered by the OrcaSlicer engine").performScrollTo().assertExists()
             compose.onNodeWithTag("slice").assertIsEnabled().performClick()
-            // Waits for the result or an error, and names the error instead of timing out.
             compose.waitUntil(120_000) {
                 compose.onAllNodes(hasTestTag("result")).fetchSemanticsNodes().isNotEmpty() ||
                     compose.onAllNodes(hasTestTag("error")).fetchSemanticsNodes().isNotEmpty()
@@ -56,7 +49,6 @@ class OpenWithTest {
             val errors = compose.onAllNodes(hasTestTag("error")).fetchSemanticsNodes()
                 .map { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString().orEmpty() }
             org.junit.Assert.assertTrue("Slice failed: $errors", errors.isEmpty())
-            // Named like the desktop: model, filament, layer height, time.
             compose.onNode(hasText("cube_20mm_PLA_0.2mm_", substring = true)).assertExists()
         }
     }

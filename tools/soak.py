@@ -18,9 +18,7 @@ from pathlib import Path
 
 RUN_LINE = re.compile(r"^run (\d+) rss_kib (-?\d+)$")
 
-
 def parse_rss(stdout):
-    """Return the RSS readings (KiB) in run order from pslice --repeat output."""
     readings = {}
     for line in stdout.splitlines():
         match = RUN_LINE.match(line.strip())
@@ -28,9 +26,7 @@ def parse_rss(stdout):
             readings[int(match.group(1))] = int(match.group(2))
     return [readings[k] for k in sorted(readings)]
 
-
 def evaluate(readings, runs, warmup, max_growth_kib):
-    """Return (ok, message) for a list of RSS readings."""
     if len(readings) != runs:
         return False, f"expected {runs} readings, got {len(readings)}"
     if any(r < 0 for r in readings):
@@ -43,7 +39,6 @@ def evaluate(readings, runs, warmup, max_growth_kib):
     summary = (f"rss after run {warmup + 1}: {steady[0]} KiB, after run {runs}: {steady[-1]} KiB, "
                f"growth {growth} KiB (limit {max_growth_kib}), peak {peak} KiB")
     return growth <= max_growth_kib, summary
-
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -74,7 +69,6 @@ def main(argv=None):
     ok, message = evaluate(parse_rss(proc.stdout), args.runs, args.warmup, args.max_growth_kib)
     print(f"{'PASS' if ok else 'FAIL'} soak {args.model.name} x{args.runs}: {message}")
     return 0 if ok else 1
-
 
 if __name__ == "__main__":
     sys.exit(main())

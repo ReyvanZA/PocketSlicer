@@ -3,11 +3,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Inputs built outside Gradle (android/README.md):
-//   - libpocketslicer_jni.so, the engine, from engine/CMakeLists.txt with the
-//     Android toolchain, stripped into <pocketslicer.jniLibsDir>/arm64-v8a/;
-//   - the engine's data files from the pinned OrcaSlicer source (engine/fetch_orca.sh);
-//   - the built-in profile, Rey's Ender 3 Pro desktop project from the test corpus.
 val repoRoot = rootProject.layout.projectDirectory.dir("..")
 val jniLibsDir = providers.gradleProperty("pocketslicer.jniLibsDir")
     .map { file(it) }
@@ -16,8 +11,6 @@ val orcaResources = repoRoot.dir("engine/third_party/OrcaSlicer/resources")
 val builtInProfile = repoRoot.file("test-corpus/orca/ender3pro_profile.3mf")
 val engineAssetsDir = layout.buildDirectory.dir("generated/engineAssets")
 
-// The commit the APK is built from, for the About screen's source link (AGPL-3.0:
-// the exact source of the installed build). CI sets GITHUB_SHA; local builds ask git.
 val sourceRevision: String = providers.environmentVariable("GITHUB_SHA").orNull
     ?: runCatching {
         providers.exec {
@@ -26,12 +19,9 @@ val sourceRevision: String = providers.environmentVariable("GITHUB_SHA").orNull
             isIgnoreExitValue = true
         }.standardOutput.asText.get().trim()
     }.getOrDefault("")
-// The pinned engine release (engine/fetch_orca.sh), shown with the credit.
 val engineVersion: String = Regex("""ORCA_TAG=v(\S+)""")
     .find(repoRoot.file("engine/fetch_orca.sh").asFile.readText())?.groupValues?.get(1) ?: "unknown"
 
-// A private release key, when one is given (android/README.md); otherwise
-// release builds keep the committed debug key so they install over Rey's copy.
 val releaseStore = providers.gradleProperty("pocketslicer.releaseStoreFile").orNull
 
 android {
@@ -42,22 +32,18 @@ android {
 
     defaultConfig {
         applicationId = "io.github.reyvanza.pocketslicer"
-        minSdk = 29 // the engine is built for API 29 (engine/android/toolchain.cmake)
+        minSdk = 29
         targetSdk = 36
         versionCode = 5
         versionName = "0.9.0-beta.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += "arm64-v8a" } // the only ABI the engine is built for
+        ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "SOURCE_REVISION", "\"$sourceRevision\"")
         buildConfigField("String", "ENGINE_VERSION", "\"$engineVersion\"")
         buildConfigField("String", "SOURCE_URL", "\"https://github.com/ReyvanZA/PocketSlicer\"")
     }
 
     signingConfigs {
-        // A fixed debug key in the repository, so every build (CI or local)
-        // installs over the last one on the phone. Android refuses an update
-        // signed with another key, and each CI machine would make its own.
-        // It is a debug key with the standard public passwords, not a secret.
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
@@ -77,9 +63,6 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            // The release APK is signed with the private release key only. Without
-            // the key properties it is not signed, and packageRelease below fails:
-            // the public debug key must never sign a release.
             signingConfig = releaseStore?.let { signingConfigs.getByName("release") }
         }
     }
@@ -95,16 +78,13 @@ android {
         getByName("main") {
             jniLibs.directories += jniLibsDir.get().path
         }
-        // The generated test models and the OrcaSlicer files, used by the on-phone tests.
         getByName("androidTest") {
             assets.directories += repoRoot.dir("test-corpus/generated").asFile.path
             assets.directories += repoRoot.dir("test-corpus/orca").asFile.path
         }
     }
     packaging {
-        // Stripped before it gets here; AGP would otherwise need the NDK to strip it.
         jniLibs.keepDebugSymbols += "**/libpocketslicer_jni.so"
-        // Uncompressed and page-aligned, so the phone maps it in place.
         jniLibs.useLegacyPackaging = false
     }
     testOptions {
@@ -122,8 +102,6 @@ kotlin {
     }
 }
 
-// Copies the engine's data files (info/, flush/) and the built-in profile into
-// the APK's assets under engine/, and the licence texts under legal/.
 abstract class EngineAssetsTask : Sync() {
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 }
@@ -132,7 +110,6 @@ val prepareEngineAssets by tasks.registering(EngineAssetsTask::class) {
     from(orcaResources.dir("info")) { into("engine/resources/info") }
     from(orcaResources.dir("flush")) { into("engine/resources/flush") }
     from(builtInProfile) { into("engine"); rename { "builtin_profile.3mf" } }
-    // The licence texts the About screen shows.
     from(repoRoot.file("LICENSE")) { into("legal") }
     from(repoRoot.file("THIRD_PARTY_NOTICES.md")) { into("legal") }
     outputDir.set(engineAssetsDir)
@@ -179,12 +156,11 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.kotlinx.coroutines.android)
 
-    // Leak checks in debug builds (docs/PLAN.md quality gates).
     debugImplementation(libs.leakcanary.android)
     debugImplementation(libs.compose.ui.test.manifest)
 
     testImplementation(libs.junit)
-    testImplementation(libs.json) // Android's org.json is a stub on the JVM
+    testImplementation(libs.json)
     testImplementation(libs.kotlinx.coroutines.test)
 
     androidTestImplementation(libs.androidx.test.runner)
@@ -197,9 +173,6 @@ dependencies {
     androidTestImplementation(libs.kotlinx.coroutines.test)
 }
 
-// A release APK needs the private release key (android/README.md, "Publishing a beta").
-// Failing here, instead of falling back to the committed debug key, keeps anyone
-// from building an APK that installs over a real release.
 val hasReleaseKey = releaseStore != null
 tasks.matching { it.name == "packageRelease" || it.name == "bundleRelease" }.configureEach {
     doFirst {
