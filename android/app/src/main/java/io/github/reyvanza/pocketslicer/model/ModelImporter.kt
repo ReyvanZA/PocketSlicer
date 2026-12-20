@@ -16,6 +16,7 @@ data class ImportedModel(
 class ModelImporter(private val resolver: ContentResolver, private val importDir: File) {
 
     fun import(uri: Uri): ImportedModel {
+        if (!UriPolicy.isOpenableScheme(uri.scheme)) throw IOException("Only files shared by another app can be opened")
         var name: String? = null
         var size = -1L
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->

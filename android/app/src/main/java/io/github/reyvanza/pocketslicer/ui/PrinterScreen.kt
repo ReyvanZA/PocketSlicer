@@ -52,11 +52,11 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
             controller.messageShown()
         }
     }
-    var address by rememberSaveable { mutableStateOf(state.config?.address?.toString().orEmpty()) }
-    var apiKey by rememberSaveable { mutableStateOf(state.config?.apiKey.orEmpty()) }
+    var address by remember { mutableStateOf(state.config?.address?.toString().orEmpty()) }
+    var apiKey by remember { mutableStateOf(state.config?.apiKey.orEmpty()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var camOn by rememberSaveable { mutableStateOf(state.config?.webcam?.enabled ?: false) }
-    var camUrl by rememberSaveable { mutableStateOf(state.config?.webcam?.url.orEmpty()) }
+    var camUrl by remember { mutableStateOf(state.config?.webcam?.url.orEmpty()) }
     var camError by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         controller.clearCheck()
