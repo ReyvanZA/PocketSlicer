@@ -137,60 +137,54 @@ class MjpegReader(source: InputStream, private val maxFrameBytes: Int = MAX_FRAM
      */
     private fun readUntilEnd(): ByteArray? {
         val out = ByteArrayOutputStream()
-        fun next(): Int {
+        fun readByte(): Int {
             val b = input.read()
             if (b >= 0) out.write(b)
             if (out.size() > maxFrameBytes) throw IOException("The camera's image is too large")
             return b
         }
-        // Start of image.
-        var b = next()
-        while (b >= 0 && b != 0xFF) b = next()
-        if (b < 0) return null
-        var marker = next()
-        if (marker < 0) return null
+        // After a segment: bytes up to the next FF, then the marker code after it.
+        fun markerAfterSegment(): Int {
+            var b = readByte()
+            while (b >= 0 && b != 0xFF) b = readByte()
+            return if (b < 0) -1 else readByte()
+        }
+        // Inside scan data: up to the next marker that is not FF 00 and not a restart marker.
+        fun markerAfterScan(): Int {
+            while (true) {
+                var b = readByte()
+                if (b < 0) return -1
+                if (b != 0xFF) continue
+                b = readByte()
+                while (b == 0xFF) b = readByte()
+                if (b < 0) return -1
+                if (b == 0x00 || b in 0xD0..0xD7) continue
+                return b
+            }
+        }
+        val first = readByte()
+        val second = if (first < 0) -1 else readByte()
+        if (second < 0) return null
+        if (first != 0xFF || second != 0xD8) throw IOException("The camera did not send a JPEG image")
+        var marker = markerAfterSegment()
         while (true) {
             // Fill bytes: any run of FF before the marker code.
-            while (marker == 0xFF) marker = next()
+            while (marker == 0xFF) marker = readByte()
             if (marker < 0) return null
-            when {
-                marker == 0xD9 -> return out.toByteArray()
-                marker == 0x00 || marker == 0x01 || marker in 0xD0..0xD8 -> marker = skipToMarker(::next)
-                else -> {
-                    val hi = next()
-                    val lo = next()
-                    if (lo < 0) return null
-                    var left = (hi shl 8 or lo) - 2
-                    while (left > 0) {
-                        if (next() < 0) return null
-                        left--
-                    }
-                    marker = if (marker == 0xDA) skipToMarker(::next) else expectMarker(::next)
-                }
+            if (marker == 0xD9) return out.toByteArray()
+            if (marker == 0x00 || marker == 0x01 || marker in 0xD0..0xD8) {
+                marker = markerAfterScan()
+                continue
             }
-            if (marker < 0) return null
-        }
-    }
-
-    /** After a segment the next byte must be FF; anything else is not a JPEG. */
-    private fun expectMarker(next: () -> Int): Int {
-        val b = next()
-        if (b < 0) return -1
-        if (b != 0xFF) throw IOException("The camera sent a damaged image")
-        return next()
-    }
-
-    /** Inside scan data: bytes up to the next marker (not FF 00 and not a restart marker). */
-    private fun skipToMarker(next: () -> Int): Int {
-        while (true) {
-            var b = next()
-            if (b < 0) return -1
-            if (b != 0xFF) continue
-            b = next()
-            while (b == 0xFF) b = next()
-            if (b < 0) return -1
-            if (b == 0x00 || b in 0xD0..0xD7) continue
-            return b
+            val hi = readByte()
+            val lo = readByte()
+            if (lo < 0) return null
+            var left = (hi shl 8 or lo) - 2
+            while (left > 0) {
+                if (readByte() < 0) return null
+                left--
+            }
+            marker = if (marker == 0xDA) markerAfterScan() else markerAfterSegment()
         }
     }
 

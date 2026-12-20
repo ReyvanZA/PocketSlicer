@@ -269,13 +269,13 @@ class MoonrakerClientTest {
     @Test fun aFileThatShrinksOrGrowsDuringTheUploadFailsInsteadOfBeingCut() = runBlocking {
         answer = { 201 to """{"item":{"path":"c.gcode"}}""" }
         val real = tmp.newFile("c.gcode").apply { writeBytes(ByteArray(1000)) }
-        val grown = object : java.io.File(real.path) {
+        val reportsShorter = object : java.io.File(real.path) {
             override fun length() = 500L
         }
-        val shrunk = object : java.io.File(real.path) {
+        val reportsLonger = object : java.io.File(real.path) {
             override fun length() = 1500L
         }
-        for (file in listOf(grown, shrunk)) {
+        for (file in listOf(reportsShorter, reportsLonger)) {
             try {
                 client.upload(config, file, "c.gcode", print = false, progress = {})
                 fail("expected the upload to fail")

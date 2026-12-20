@@ -343,7 +343,7 @@ class MoonrakerClient(
                 if (target == null) {
                     "The printer sent the app to another address. Use the address you open Mainsail with."
                 } else {
-                    "The printer moved to $target. Change the printer address to that. The app does not follow it, so the API key is not sent anywhere else."
+                    "The printer answered from another address, $target. Change the printer address (keep any path you use) and try again. The app does not follow it, so the API key is not sent anywhere else."
                 }
             }
             // Moonraker also answers 403 for a file it will not replace, e.g. one being printed.
