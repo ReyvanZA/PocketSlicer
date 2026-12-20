@@ -1,7 +1,6 @@
 package io.github.reyvanza.pocketslicer.ui
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,7 +47,7 @@ fun WebcamView(config: PrinterConfig, source: WebcamSource) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             try {
                 source.frames(url, config).collect { bytes ->
-                    val bmp = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+                    val bmp = withContext(Dispatchers.Default) { SafeBitmap.decode(bytes) }
                     if (bmp != null) frame = bmp
                 }
             } catch (e: CancellationException) {

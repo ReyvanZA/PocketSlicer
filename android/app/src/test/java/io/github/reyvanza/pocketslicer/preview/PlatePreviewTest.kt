@@ -111,5 +111,8 @@ class PlatePreviewTest {
         assertTrue((0 until lines.points.size / 3).all { lines.points[it * 3 + 2] in listOf(0f, 250f) })
         assertEquals(42 * 2 + 4 * 2, BedLines.of(bed, 0f).points.size / 3)
         assertFalse(BedLines.of(FloatArray(0), 250f).points.isNotEmpty())
+        assertFalse(BedLines.of(floatArrayOf(0f, 0f, 1e9f, 0f, 1e9f, 1e9f, 0f, 1e9f), 250f).points.isNotEmpty())
+        assertFalse(BedLines.of(floatArrayOf(0f, 0f, Float.NaN, 0f, 10f, 10f), 250f).points.isNotEmpty())
+        assertFalse(BedLines.of(FloatArray(4000), 250f).points.isNotEmpty())
     }
 }
