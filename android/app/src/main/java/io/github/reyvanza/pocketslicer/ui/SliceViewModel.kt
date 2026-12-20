@@ -36,6 +36,7 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
         client,
         Dispatchers.IO,
         File(app.cacheDir, "profile-work"),
+        "${io.github.reyvanza.pocketslicer.BuildConfig.VERSION_CODE}-${io.github.reyvanza.pocketslicer.BuildConfig.SOURCE_REVISION}",
     )
     val editor = PresetEditController(viewModelScope, client, profiles)
     val printer = PrinterController(viewModelScope, PrinterStore(File(app.filesDir, "printer.json"), KeystoreSecretBox()), MoonrakerClient(), Dispatchers.IO)

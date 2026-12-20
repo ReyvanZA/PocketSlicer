@@ -383,6 +383,19 @@ class SliceControllerTest {
     }
 
     @Test
+    fun pendingChangesAreOnlyWhatTheUserChanged() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        val basics = (c.state.value.profile as ProfileState.Loaded).basics
+        assertTrue(QuickSettings().overrides(basics).isNotEmpty() || c.pendingChanges().isEmpty())
+        assertEquals(emptyMap<String, String>(), c.pendingChanges())
+        c.changeSettings { it.copy(walls = 4) }
+        c.setAdvanced("sparse_infill_density", "30%")
+        assertEquals(mapOf("wall_loops" to "4", "sparse_infill_density" to "30%"), c.pendingChanges())
+    }
+
+    @Test
     fun changedSettingsGoWithTheJobAndShowOnTheResult() = runTest {
         val c = controller()
         c.import { model() }

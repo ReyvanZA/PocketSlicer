@@ -494,7 +494,9 @@ class SliceController(
 
     fun pendingChanges(s: UiState = _state.value): Map<String, String> {
         val basics = (s.profile as? ProfileState.Loaded)?.basics
-        return basics?.let { s.settings.overrides(it) }.orEmpty() + s.advanced
+        val automatic = basics?.let { QuickSettings().overrides(it) }.orEmpty()
+        val chosen = basics?.let { s.settings.overrides(it) }.orEmpty().filter { (k, v) -> automatic[k] != v }
+        return chosen + s.advanced
     }
 
     private fun normalized(q: QuickSettings, p: ProfileBasics) = QuickSettings(

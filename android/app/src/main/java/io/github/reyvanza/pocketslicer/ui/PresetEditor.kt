@@ -26,6 +26,8 @@ data class PresetEditState(
     val loading: Boolean = false,
     val error: String? = null,
 ) {
+    val ready: Boolean get() = !loading && error == null && preset != null && text.isNotEmpty()
+
     fun value(def: SettingDef): String = draft[def.key] ?: PresetEdits.display(def, entries)
 
     fun visible(): List<Pair<String, List<SettingDef>>> = PresetEdits.visible(defs, advanced, query, draft.keys)
@@ -86,15 +88,15 @@ class PresetEditController(
     fun save(onDone: () -> Unit) {
         val s = _state.value
         val p = s.preset ?: return
-        if (s.loading || s.draft.isEmpty() || p.builtIn) return
-        profiles.saveEdits(p.id, s.newText()) { closed(onDone) }
+        if (!s.ready || s.draft.isEmpty() || p.builtIn) return
+        profiles.saveEdits(p.id, s.newText()) { closed(p.id, onDone) }
     }
 
     fun saveAs(name: String, onDone: () -> Unit) {
         val s = _state.value
         val p = s.preset ?: return
-        if (s.loading || name.isBlank()) return
-        profiles.saveAsNew(p.kind, name, s.newText()) { closed(onDone) }
+        if (!s.ready || name.isBlank()) return
+        profiles.saveAsNew(p.kind, name, s.newText()) { closed(p.id, onDone) }
     }
 
     fun close() {
@@ -102,7 +104,8 @@ class PresetEditController(
         _state.update { PresetEditState(advanced = it.advanced) }
     }
 
-    private fun closed(onDone: () -> Unit) {
+    private fun closed(id: String, onDone: () -> Unit) {
+        if (_state.value.preset?.id != id) return
         close()
         onDone()
     }

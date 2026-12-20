@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -32,6 +34,7 @@ data class ProfilesState(
     val presets: Map<PresetKind, List<Preset>> = PresetKind.entries.associateWith { listOf(PresetStore.BUILT_IN.getValue(it)) },
     val active: Map<PresetKind, Preset> = PresetStore.BUILT_IN,
     val profileKey: String = "",
+    val profilePath: String = "",
     val manageKind: PresetKind = PresetKind.PRINTER,
     val busy: Boolean = false,
     val report: ImportReport? = null,
@@ -49,16 +52,18 @@ class ProfilesController(
     private val importer: ProfileImporter,
     private val io: CoroutineDispatcher,
     private val work: File,
+    private val builtInVersion: String = "",
 ) {
+    private val builtInLock = Mutex()
     private val _state = MutableStateFlow(ProfilesState())
     val state: StateFlow<ProfilesState> = _state.asStateFlow()
 
     init {
         _state.value = snapshot(ProfilesState())
-        if (!store.hasBuiltInTexts()) run(null) { ensureBuiltIns(); null }
+        if (!store.hasBuiltInTexts(builtInVersion)) run(null) { ensureBuiltIns(); null }
     }
 
-    fun activeProfilePath(): String = store.activePath()
+    fun activeProfilePath(): String = _state.value.profilePath
 
     fun showKind(kind: PresetKind) = _state.update { it.copy(manageKind = kind) }
 
@@ -183,14 +188,14 @@ class ProfilesController(
 
     fun messageShown() = _state.update { it.copy(message = null) }
 
-    private suspend fun ensureBuiltIns() {
-        if (withContext(io) { store.hasBuiltInTexts() }) return
+    private suspend fun ensureBuiltIns() = builtInLock.withLock {
+        if (withContext(io) { store.hasBuiltInTexts(builtInVersion) }) return@withLock
         val file = File(work, "builtin.ini")
         withContext(io) { work.mkdirs() }
         try {
             val outcome = importer.importProfile("", file.path)
             if (!outcome.ok) error(outcome.error.ifEmpty { "Could not read the built-in profile" })
-            withContext(io) { store.installBuiltIns(file.readText()) }
+            withContext(io) { store.installBuiltIns(file.readText(), builtInVersion) }
         } finally {
             withContext(NonCancellable + io) { file.delete() }
         }
@@ -244,8 +249,9 @@ class ProfilesController(
     private fun snapshot(st: ProfilesState): ProfilesState {
         val presets = PresetKind.entries.associateWith { store.presets(it) }
         val active = PresetKind.entries.associateWith { store.active(it) }
-        val key = runCatching { store.activePath() }.getOrDefault("?") + "|" + active.values.joinToString(",") { it.id }
-        return st.copy(presets = presets, active = active, profileKey = key)
+        val path = runCatching { store.activePath() }.getOrElse { st.profilePath }
+        val key = path + "|" + active.values.joinToString(",") { it.id }
+        return st.copy(presets = presets, active = active, profileKey = key, profilePath = path)
     }
 
     companion object {

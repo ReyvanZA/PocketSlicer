@@ -16,8 +16,10 @@ class PresetStore(private val root: File) {
     private var composedFile: File? = null
 
     init {
-        if (!load()) migrate()
-        recompose()
+        if (!load()) {
+            if (!migrate()) rebuild()
+        }
+        runCatching { recompose() }
         dir.listFiles()?.filter { it.name.startsWith(COMPOSED_PREFIX) && it != composedFile }?.forEach { it.delete() }
     }
 
@@ -29,7 +31,8 @@ class PresetStore(private val root: File) {
 
     @Synchronized fun find(id: String): Preset? = BUILT_IN.values.firstOrNull { it.id == id } ?: presets.firstOrNull { it.id == id }
 
-    @Synchronized fun hasBuiltInTexts(): Boolean = PresetKind.entries.all { fileOf(builtInId(it)).isFile }
+    @Synchronized fun hasBuiltInTexts(version: String = ""): Boolean =
+        PresetKind.entries.all { fileOf(builtInId(it)).isFile } && (version.isEmpty() || builtInVersion.takeIf { it.isFile }?.readText() == version)
 
     @Synchronized fun text(id: String): String {
         val f = fileOf(id)
@@ -37,12 +40,15 @@ class PresetStore(private val root: File) {
         return f.readText()
     }
 
-    @Synchronized fun installBuiltIns(fullText: String) {
+    @Synchronized fun installBuiltIns(fullText: String, version: String = "") {
         val parts = PresetIni.split(fullText)
         dir.mkdirs()
         for (kind in PresetKind.entries) write(fileOf(builtInId(kind)), parts.getValue(kind))
+        write(builtInVersion, version)
         recompose()
     }
+
+    private val builtInVersion get() = File(dir, BUILT_IN_VERSION)
 
     @Synchronized fun activePath(): String {
         if (PresetKind.entries.all { isBuiltIn(active.getValue(it)) }) return ""
@@ -120,9 +126,10 @@ class PresetStore(private val root: File) {
             return
         }
         val text = PresetIni.compose(ids.mapValues { fileOf(it.value).readText() })
-        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+        val settings = PresetIni.render(PresetIni.entries(text).filterKeys { k -> PresetKind.entries.none { it.idKey == k } })
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(settings.toByteArray())
         val file = File(dir, COMPOSED_PREFIX + digest.take(8).joinToString("") { "%02x".format(it) } + ".ini")
-        if (!file.isFile) write(file, text)
+        if (!file.isFile || file.readText() != text) write(file, text)
         composedFile = file
     }
 
@@ -162,6 +169,7 @@ class PresetStore(private val root: File) {
     }
 
     private fun load(): Boolean {
+        if (index.isFile && readJson(index) == null) index.renameTo(File(dir, "$INDEX.corrupt-${System.currentTimeMillis()}"))
         val o = readJson(index) ?: readJson(File(dir, "$INDEX.bak")) ?: return false
         val list = o.optJSONArray("presets") ?: JSONArray()
         presets = (0 until list.length()).mapNotNull { i -> runCatching { decode(list.getJSONObject(i)) }.getOrNull() }
@@ -176,8 +184,22 @@ class PresetStore(private val root: File) {
         return true
     }
 
-    private fun migrate() {
-        val old = readJson(File(root, OLD_INDEX)) ?: return
+    private fun migrate(): Boolean {
+        val old = readJson(File(root, OLD_INDEX)) ?: readJson(File(root, "$OLD_INDEX.bak")) ?: return false
+        val written = ArrayList<File>()
+        return try {
+            migrateFrom(old, written)
+            true
+        } catch (e: Exception) {
+            written.forEach { it.delete() }
+            presets = emptyList()
+            for (kind in PresetKind.entries) active[kind] = builtInId(kind)
+            index.delete()
+            false
+        }
+    }
+
+    private fun migrateFrom(old: JSONObject, written: MutableList<File>) {
         val list = old.optJSONArray("profiles") ?: JSONArray()
         val byOldId = HashMap<String, Map<PresetKind, String>>()
         val texts = HashMap<String, String>()
@@ -209,6 +231,7 @@ class PresetStore(private val root: File) {
                 while (unique in taken) unique = capName(name, MAX_NAME - " ($n)".length) + " (${n++})"
                 val p = Preset(UUID.randomUUID().toString(), kind, unique, origin = o.optString("importedFrom"))
                 write(fileOf(p.id), PresetIni.withName(kind, body, unique))
+                written += fileOf(p.id)
                 texts[p.id] = body
                 migrated += p
                 ids[kind] = p.id
@@ -218,9 +241,28 @@ class PresetStore(private val root: File) {
         presets = migrated
         byOldId[old.optString("active")]?.let { active.putAll(it) }
         save()
-        recompose()
         for (oldId in byOldId.keys) File(root, "$oldId.ini").delete()
         File(root, OLD_INDEX).renameTo(File(root, "$OLD_INDEX.migrated"))
+        File(root, "$OLD_INDEX.bak").delete()
+    }
+
+    private fun rebuild() {
+        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".ini") && !f.name.startsWith(COMPOSED_PREFIX) && !f.name.startsWith("builtin-") }
+            ?: return
+        if (files.isEmpty()) return
+        val found = ArrayList<Preset>()
+        for (f in files.sortedBy { it.name }) {
+            val e = runCatching { PresetIni.entries(f.readText()) }.getOrNull() ?: continue
+            val kind = e.keys.groupingBy { PresetKind.of(it) }.eachCount().maxByOrNull { it.value }?.key ?: continue
+            val name = capName(e[kind.idKey]?.let(PresetIni::firstString).orEmpty()).ifEmpty { DEFAULT_NAME.getValue(kind) }
+            val taken = (found.filter { it.kind == kind }.map { it.name } + BUILT_IN.getValue(kind).name).toSet()
+            var unique = name
+            var n = 2
+            while (unique in taken) unique = capName(name, MAX_NAME - " ($n)".length) + " (${n++})"
+            found += Preset(f.name.removeSuffix(".ini"), kind, unique, origin = RECOVERED)
+        }
+        presets = found
+        runCatching { save() }
     }
 
     private fun readJson(file: File): JSONObject? =
@@ -246,6 +288,8 @@ class PresetStore(private val root: File) {
         private const val COMPOSED_PREFIX = "active-"
         private const val OLD_INDEX = "profiles.json"
         private const val OLD_BUILT_IN = "builtin"
+        private const val BUILT_IN_VERSION = "builtin.version"
+        const val RECOVERED = "Recovered"
 
         fun builtInId(kind: PresetKind) = "builtin-${kind.name.lowercase()}"
 

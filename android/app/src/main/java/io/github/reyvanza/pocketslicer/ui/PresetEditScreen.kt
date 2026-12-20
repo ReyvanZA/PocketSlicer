@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -50,11 +51,17 @@ fun PresetEditScreen(editor: PresetEditController, profiles: ProfilesController,
     val snackbar = remember { SnackbarHostState() }
     var confirmLeave by remember { mutableStateOf(false) }
     var saveAsOpen by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     val leave = {
         editor.close()
         onBack()
     }
-    val back = { if (s.draft.isNotEmpty()) confirmLeave = true else leave() }
+    val back = {
+        focus.clearFocus()
+        if (!profileState.busy) {
+            if (editor.state.value.draft.isNotEmpty()) confirmLeave = true else leave()
+        }
+    }
     BackHandler(onBack = back)
     LaunchedEffect(profileState.message) {
         profileState.message?.let {
@@ -135,12 +142,16 @@ fun PresetEditScreen(editor: PresetEditController, profiles: ProfilesController,
                 } else {
                     Text("", Modifier.weight(1f))
                 }
-                OutlinedButton(onClick = { saveAsOpen = true }, enabled = !busy, modifier = Modifier.testTag("editSaveAs")) {
+                OutlinedButton(
+                    onClick = { focus.clearFocus(); saveAsOpen = true },
+                    enabled = !busy && s.ready,
+                    modifier = Modifier.testTag("editSaveAs"),
+                ) {
                     Text(stringResource(R.string.save_as_new))
                 }
                 Button(
-                    onClick = { editor.save(onBack) },
-                    enabled = !busy && !preset.builtIn && s.draft.isNotEmpty(),
+                    onClick = { focus.clearFocus(); editor.save(onBack) },
+                    enabled = !busy && s.ready && !preset.builtIn && s.draft.isNotEmpty(),
                     modifier = Modifier.testTag("editSave"),
                 ) { Text(stringResource(R.string.save)) }
             }
@@ -152,7 +163,11 @@ fun PresetEditScreen(editor: PresetEditController, profiles: ProfilesController,
             onDismissRequest = { confirmLeave = false },
             title = { Text(stringResource(R.string.edit_discard_title)) },
             confirmButton = {
-                TextButton(onClick = { confirmLeave = false; leave() }, modifier = Modifier.testTag("editDiscard")) {
+                TextButton(
+                    onClick = { confirmLeave = false; leave() },
+                    enabled = !profileState.busy,
+                    modifier = Modifier.testTag("editDiscard"),
+                ) {
                     Text(stringResource(R.string.edit_discard))
                 }
             },

@@ -120,4 +120,22 @@ class PresetEditControllerTest {
         assertEquals("Big Ender", profiles.state.value.active(PresetKind.PRINTER).name)
         assertTrue(File(profiles.activeProfilePath()).readText().contains("printable_area = 0x0,250x0,250x220,0x220"))
     }
+
+    @Test
+    fun nothingIsSavedWhenTheProfileCouldNotBeRead() = runTest {
+        setup()
+        val store = PresetStore(File(tmp.root, "p"))
+        val ghost = store.add(PresetKind.MATERIAL, "Ghost", "nozzle_temperature = 1\n")
+        val again = ProfilesController(this, PresetStore(File(tmp.root, "p")), importer, StandardTestDispatcher(testScheduler), File(tmp.root, "w"))
+        advanceUntilIdle()
+        File(tmp.root, "p/presets/${ghost.id}.ini").delete()
+        val e2 = PresetEditController(this, client, again)
+        e2.open(ghost.id)
+        advanceUntilIdle()
+        assertTrue(e2.state.value.error != null)
+        assertFalse(e2.state.value.ready)
+        e2.saveAs("Copy") {}
+        advanceUntilIdle()
+        assertEquals(listOf("PLA", "Ghost"), again.state.value.presets(PresetKind.MATERIAL).map { it.name })
+    }
 }
