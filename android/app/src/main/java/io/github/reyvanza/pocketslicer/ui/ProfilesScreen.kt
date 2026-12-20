@@ -179,13 +179,11 @@ private fun ProfileRow(
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.edit)) }, onClick = { menu = false; onEdit() })
-                    if (!profile.builtIn) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.rename)) },
-                            onClick = { menu = false; onRename() },
-                            modifier = Modifier.testTag("menuRename"),
-                        )
-                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.rename)) },
+                        onClick = { menu = false; onRename() },
+                        modifier = Modifier.testTag("menuRename"),
+                    )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.duplicate)) },
                         onClick = { menu = false; onDuplicate() },
