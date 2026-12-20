@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -58,7 +59,7 @@ bool parse_int(const char *text, int &out)
 }
 
 int main(int argc, char **argv)
-{
+try {
     std::string                                      model_path, out_path, profile_path, save_profile_path;
     std::string                                      resources = PS_DEFAULT_RESOURCES_DIR;
     std::vector<std::pair<std::string, std::string>> settings;
@@ -276,4 +277,11 @@ int main(int argc, char **argv)
                       << " s, " << result.filament_mm << " mm filament\n";
     }
     return 0;
+}
+catch (const std::exception &e) {
+    std::cerr << "pslice: " << e.what() << "\n";
+    return 1;
+} catch (...) {
+    std::cerr << "pslice: unknown error\n";
+    return 1;
 }

@@ -1444,7 +1444,7 @@ std::vector<Message> Engine::validate()
 }
 
 SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn progress)
-{
+try {
     SliceResult result;
     Impl       &d = *m_impl;
     d.cancel_requested = false;
@@ -1473,9 +1473,11 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
         return result;
     }
 
-    int reported = -1;
-    auto report  = [&progress, &reported](int percent, const std::string &stage) {
+    std::mutex report_mutex;
+    int        reported = -1;
+    auto       report   = [&progress, &reported, &report_mutex](int percent, const std::string &stage) {
         percent = std::min(percent, 99);
+        std::lock_guard<std::mutex> lock(report_mutex);
         if (progress && percent > reported) {
             reported = percent;
             progress(percent, stage);
@@ -1539,6 +1541,14 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
         result.error = e.what();
     }
     return result;
+} catch (const std::bad_alloc &) {
+    SliceResult failed;
+    failed.error = OUT_OF_MEMORY_ERROR;
+    return failed;
+} catch (const std::exception &e) {
+    SliceResult failed;
+    failed.error = e.what();
+    return failed;
 }
 
 void Engine::cancel()

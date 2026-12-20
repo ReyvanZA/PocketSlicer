@@ -42,6 +42,31 @@ class JniBindingTests(unittest.TestCase):
 
         self.assertIn("Java_io_github_reyvanza_pocketslicer_*;", EXPORTS.read_text(encoding="utf-8"))
 
+    def test_a_closed_handle_cannot_reach_the_engine_unguarded(self):
+        source = CPP.read_text(encoding="utf-8")
+        self.assertRegex(source, r"if \(handle == 0\)\s+throw std::runtime_error")
+        bodies = re.split(r"JNIEXPORT\s+\w+\s+JNICALL\s+" + PREFIX, source)[1:]
+        self.assertGreaterEqual(len(bodies), 10)
+        for body in bodies:
+            name = body.split("(")[0]
+            if name in ("nativeDestroy", "nativeCancel") or "session_of(" not in body:
+                continue
+            self.assertIn("bridge::guarded", body, name)
+            self.assertLess(body.index("bridge::guarded"), body.index("session_of("), name)
+
+    def test_a_failed_string_allocation_is_not_returned_as_null(self):
+        source = CPP.read_text(encoding="utf-8")
+        to_java = source[source.index("jstring to_java"):source.index("Session *session_of")]
+        self.assertIn("ExceptionCheck", to_java)
+        self.assertIn("ExceptionClear", to_java)
+
+    def test_the_kotlin_handle_is_read_once(self):
+        source = KOTLIN.read_text(encoding="utf-8")
+        live = source[source.index("private fun live()"):]
+        live = live[:live.index("}\n", live.index("return"))]
+        self.assertEqual(1, live.count("handle"), live)
+        self.assertIn("val h = handle", live)
+
     def test_parsers_see_a_mismatch(self):
         kotlin = kotlin_natives("@JvmStatic external fun nativeX(handle: Long, path: String): String")
         cpp = cpp_natives(f"JNIEXPORT jstring JNICALL {PREFIX}nativeX(JNIEnv *env, jclass, jlong handle)")
