@@ -13,7 +13,11 @@ import java.net.UnknownHostException
 import java.util.UUID
 
 /** Where to send G-code: the printer's Mainsail address and, if Moonraker asks for one, its API key. */
-data class PrinterConfig(val address: PrinterAddress, val apiKey: String = "")
+data class PrinterConfig(
+    val address: PrinterAddress,
+    val apiKey: String = "",
+    val webcam: WebcamConfig = WebcamConfig(),
+)
 
 /** What the connection test found. */
 data class PrinterStatus(
@@ -44,6 +48,13 @@ data class PrintSnapshot(
     val finished: Boolean get() = state == "complete" || state == "cancelled" || state == "error" || state == "standby"
 }
 
+/** What can be done to the print that is running. [path] is Moonraker's endpoint. */
+enum class PrintAction(val path: String) {
+    PAUSE("/printer/print/pause"),
+    RESUME("/printer/print/resume"),
+    CANCEL("/printer/print/cancel"),
+}
+
 /** The upload's outcome. [remoteName] is the file's path in the printer's G-code folder. */
 data class UploadResult(val remoteName: String, val printStarted: Boolean, val printQueued: Boolean)
 
@@ -59,6 +70,12 @@ interface PrinterLink {
 
     /** The current print job, progress and temperatures. */
     suspend fun printSnapshot(config: PrinterConfig): PrintSnapshot
+
+    /** Pauses, resumes or cancels the print that is running. */
+    suspend fun control(config: PrinterConfig, action: PrintAction)
+
+    /** The cameras the printer knows (Moonraker's webcam list); empty if it has none. */
+    suspend fun webcams(config: PrinterConfig): List<WebcamSuggestion>
 
     /**
      * Uploads [file] to the printer's G-code folder as [name], and starts
@@ -102,6 +119,32 @@ class MoonrakerClient(
         val conn = open(config, "/printer/objects/query?print_stats&virtual_sdcard&extruder&heater_bed")
         try {
             return parseSnapshot(readResponse(conn, config))
+        } catch (e: IOException) {
+            throw explain(e, config)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    override suspend fun control(config: PrinterConfig, action: PrintAction) {
+        val conn = open(config, action.path)
+        try {
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.setFixedLengthStreamingMode(0)
+            conn.outputStream.close()
+            readResponse(conn, config)
+        } catch (e: IOException) {
+            throw explain(e, config)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    override suspend fun webcams(config: PrinterConfig): List<WebcamSuggestion> {
+        val conn = open(config, "/server/webcams/list")
+        try {
+            return WebcamConfig.parseList(readResponse(conn, config))
         } catch (e: IOException) {
             throw explain(e, config)
         } finally {

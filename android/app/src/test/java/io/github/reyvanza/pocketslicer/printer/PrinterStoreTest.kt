@@ -25,6 +25,7 @@ class PrinterStoreTest {
         file.parentFile.mkdirs()
         file.writeText("{not json")
         assertNull(PrinterStore(file).load())
+        file.parentFile.mkdirs()
         file.writeText("""{"address":"not an address"}""")
         assertNull(PrinterStore(file).load())
     }
@@ -34,5 +35,17 @@ class PrinterStoreTest {
         store.save(PrinterConfig(PrinterAddress.parse("192.168.1.50")!!))
         store.clear()
         assertNull(store.load())
+    }
+
+    @Test fun savesTheCameraSetting() {
+        val config = PrinterConfig(PrinterAddress.parse("192.168.1.50")!!, "k", WebcamConfig(true, "/webcam/?action=stream"))
+        PrinterStore(file).save(config)
+        assertEquals(config, PrinterStore(file).load())
+    }
+
+    @Test fun anOlderFileWithoutACameraLoadsWithItOff() {
+        file.parentFile.mkdirs()
+        file.writeText("""{"address":"http://192.168.1.50","apiKey":"k"}""")
+        assertEquals(WebcamConfig(), PrinterStore(file).load()?.webcam)
     }
 }
