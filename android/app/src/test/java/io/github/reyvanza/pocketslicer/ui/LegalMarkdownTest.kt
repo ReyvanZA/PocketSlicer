@@ -27,7 +27,6 @@ class LegalMarkdownTest {
         assertTrue(LegalMarkdown.Line("Slicing engine", heading = true) in lines)
         assertTrue(LegalMarkdown.Line("• OrcaSlicer 2.5.3 libslic3r – AGPL-3.0") in lines)
         assertTrue(LegalMarkdown.Line("• Boost – BSL-1.0") in lines)
-        // the header row and the separator are gone
         assertFalse(lines.any { it.text.contains("---") || it.text.contains("Component") })
         assertFalse(lines.any { it.text.contains('|') || it.text.contains('`') || it.text.contains("**") })
     }
@@ -35,7 +34,7 @@ class LegalMarkdownTest {
     @Test
     fun theBundledNoticesFileHasNoMarkdownLeft() {
         val file = java.io.File("../../THIRD_PARTY_NOTICES.md").takeIf { it.isFile } ?: java.io.File("../THIRD_PARTY_NOTICES.md")
-        if (!file.isFile) return // run from another directory
+        if (!file.isFile) return
         val lines = LegalMarkdown.toLines(file.readText())
         assertTrue(lines.size > 10)
         assertFalse(lines.any { it.text.startsWith("#") || it.text.contains("](") || it.text.contains("| ---") })

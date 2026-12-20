@@ -17,7 +17,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** A crash of the engine process becomes an error result; the app lives on and can slice again. */
 @RunWith(AndroidJUnit4::class)
 class EngineCrashTest {
     private val context get() = TestModels.target
@@ -35,7 +34,6 @@ class EngineCrashTest {
             delay(300)
             client.crashEngineForTest()
             val crashed = withTimeout(30_000) { running.await() }
-            // The slice may have finished in the 300 ms on a fast phone.
             if (crashed.status != JobResult.Status.OK) {
                 assertEquals(JobResult.Status.ENGINE_CRASHED, crashed.status)
             }
@@ -44,13 +42,10 @@ class EngineCrashTest {
             assertEquals(again.error, JobResult.Status.OK, again.status)
             assertNotEquals("a new engine process", firstPid, client.enginePid())
 
-            // Android restarts a crashed service after a back-off that grows with
-            // each crash; the app must not wait for it. Crash the idle engine a few
-            // times in a row: each next slice still gets a new engine at once.
             var pid = client.enginePid()
             for (round in 1..3) {
                 client.crashEngineForTest()
-                delay(1_000) // lets the death notice arrive first
+                delay(1_000)
                 val next = withTimeout(30_000) {
                     client.slice(SliceJob(10L + round, model.file.path, out, model.displayName)) {}
                 }

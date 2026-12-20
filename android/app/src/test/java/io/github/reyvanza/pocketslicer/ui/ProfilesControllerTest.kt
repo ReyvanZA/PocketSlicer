@@ -38,7 +38,6 @@ class ProfilesControllerTest {
             ),
         )
         var gate: CompletableDeferred<Unit>? = null
-        /** What each call found in its source file when it was made. */
         val sourceTexts = mutableListOf<String?>()
 
         override suspend fun importProfile(sourcePath: String, targetPath: String): ProfileOutcome {
@@ -74,7 +73,7 @@ class ProfilesControllerTest {
         val added = s.active
         assertEquals("Ender-3 Pro 0.6 nozzle · PLA 0.20mm 0.6", added.name)
         assertEquals(listOf("future_key"), added.unknownKeys)
-        assertEquals(listOf("nozzle too small"), added.problems) // errors only
+        assertEquals(listOf("nozzle too small"), added.problems)
         assertEquals("bracket.3mf", added.importedFrom)
         assertEquals(added, s.justImported)
         assertEquals("Imported ${added.name}", s.message)
@@ -142,7 +141,7 @@ class ProfilesControllerTest {
         c.duplicate(imported.id)
         advanceUntilIdle()
         assertEquals("My PLA (copy)", c.state.value.active.name)
-        assertEquals(1, importer.calls.size) // an imported profile is copied as a file
+        assertEquals(1, importer.calls.size)
 
         c.delete(imported.id)
         advanceUntilIdle()
@@ -234,7 +233,6 @@ class ProfilesControllerTest {
         assertEquals(2, s.profiles.size)
         assertEquals(s.active, s.profiles.last())
         assertEquals("Library", s.active.importedFrom)
-        // The built-in profile is written out by the engine, then the patched file is read back in place.
         assertEquals(2, importer.calls.size)
         assertEquals("", importer.calls[0].first)
         val file = importer.calls[0].second
@@ -257,11 +255,10 @@ class ProfilesControllerTest {
         val s = c.state.value
         assertEquals("Ender-3 Pro 0.6 nozzle · Generic TPU", s.active.name)
         assertEquals(3, s.profiles.size)
-        // The fake engine's file had layer_height only; it is carried over, then patched.
         val text = importer.sourceTexts.last()!!
         assertTrue(text, "layer_height = 0.2" in text)
         assertTrue(text, "filament_type = \"TPU\"" in text)
-        assertEquals(first.id, s.profiles[1].id) // the source profile is untouched
+        assertEquals(first.id, s.profiles[1].id)
     }
 
     @Test

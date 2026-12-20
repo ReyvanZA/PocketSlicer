@@ -49,7 +49,6 @@ class JobJsonTest {
     fun jobOverridesRoundTrip() {
         val job = SliceJob(1L, "/m.stl", "/m.gcode", "m.stl", linkedMapOf("layer_height" to "0.28", "support_type" to "tree(auto)"))
         assertEquals(job, JobJson.decodeJob(JobJson.encode(job)))
-        // A job from before overrides existed has none.
         assertEquals(emptyMap<String, String>(), JobJson.decodeJob("""{"id":1,"modelPath":"a","gcodePath":"b"}""").overrides)
     }
 
@@ -93,7 +92,6 @@ class JobJsonTest {
     fun plateAndPlacementSurviveTheTrip() {
         val job = SliceJob(3, "/m.3mf", "/o.gcode", "m.3mf", plateIndex = 2, centerOnBed = true, layFlat = true, scale = 25.4)
         assertEquals(job, JobJson.decodeJob(JobJson.encode(job)))
-        // A job from before plates existed slices the first plate where it is.
         val old = JobJson.decodeJob("""{"id":1,"modelPath":"/m","gcodePath":"/g","displayName":"m"}""")
         assertEquals(0, old.plateIndex)
         assertEquals(false, old.centerOnBed)
@@ -109,7 +107,6 @@ class JobJsonTest {
         assertEquals(edits, JobJson.decodeJob(JobJson.encode(job)).placement.edits)
         val request = InspectRequest(9, "/m.3mf", "/p.ini", edits = edits)
         assertEquals(request, JobJson.decodeInspectRequest(JobJson.encode(request)))
-        // Older jobs and requests have none.
         assertEquals(emptyList<ModelEdit>(), JobJson.decodeJob("""{"id":1,"modelPath":"/m","gcodePath":"/g","displayName":"m"}""").edits)
         assertEquals(emptyList<ModelEdit>(), JobJson.decodeInspectRequest("""{"id":1,"modelPath":"/m.stl"}""").edits)
     }
@@ -118,7 +115,6 @@ class JobJsonTest {
     fun inspectRequestsAndResultsSurviveTheTrip() {
         val request = InspectRequest(9, "/m.3mf", "/p.ini", 1, true, true, 0.713, "/cache/preview/plate-3.preview")
         assertEquals(request, JobJson.decodeInspectRequest(JobJson.encode(request)))
-        // A request from before the viewer asks for no preview.
         assertEquals("", JobJson.decodeInspectRequest("""{"id":1,"modelPath":"/m.stl"}""").previewPath)
 
         val inspection = ModelInspection(

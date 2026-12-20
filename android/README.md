@@ -105,6 +105,15 @@ Everything shown or exported goes through `log/Redactor`, which hides the saved 
 API key plus anything shaped like an API key, token, password, IP address, `.local` name or URL host.
 The About screen's crash-report Share goes through it too.
 
+## Privacy checks
+
+The repository is public, so CI runs `tools/privacy_scan.py` on the whole git history, on every APK it
+builds and again on the APK before it is published. It blocks private keys, tokens, key/password
+assignments, keystore files, e-mail addresses, home-directory paths, home-network addresses and `.local`
+names. To also block your own machine names, add a repository secret `PRIVACY_TERMS` (comma-separated
+words). Run it locally with `python3 tools/privacy_scan.py --history --tree` or `--zip app.apk`.
+A harmless example value goes in `ALLOWED` in the script, with the reason.
+
 ## Tests
 
 ```sh
