@@ -87,7 +87,8 @@ data class WebcamSuggestion(val name: String, val url: String)
  * has headers, a blank line and the JPEG; its Content-Length is used when given,
  * otherwise the JPEG ends at its FF D9 marker. Returns null at the end of the stream.
  */
-class MjpegReader(private val input: InputStream, private val maxFrameBytes: Int = MAX_FRAME_BYTES) {
+class MjpegReader(source: InputStream, private val maxFrameBytes: Int = MAX_FRAME_BYTES) {
+    private val input: InputStream = if (source is java.io.BufferedInputStream) source else java.io.BufferedInputStream(source, 16 * 1024)
 
     fun next(): ByteArray? {
         var length = -1
@@ -130,17 +131,66 @@ class MjpegReader(private val input: InputStream, private val maxFrameBytes: Int
         return buf
     }
 
-    /** A JPEG with no length: up to and including its FF D9. */
+    /**
+     * A JPEG with no length: read by its segments, so a FF D9 inside an embedded
+     * thumbnail (EXIF) does not end it. Ends at the real end-of-image marker.
+     */
     private fun readUntilEnd(): ByteArray? {
         val out = ByteArrayOutputStream()
-        var prev = -1
-        while (true) {
+        fun next(): Int {
             val b = input.read()
-            if (b < 0) return null
-            out.write(b)
-            if (prev == 0xFF && b == 0xD9) return out.toByteArray()
+            if (b >= 0) out.write(b)
             if (out.size() > maxFrameBytes) throw IOException("The camera's image is too large")
-            prev = b
+            return b
+        }
+        // Start of image.
+        var b = next()
+        while (b >= 0 && b != 0xFF) b = next()
+        if (b < 0) return null
+        var marker = next()
+        if (marker < 0) return null
+        while (true) {
+            // Fill bytes: any run of FF before the marker code.
+            while (marker == 0xFF) marker = next()
+            if (marker < 0) return null
+            when {
+                marker == 0xD9 -> return out.toByteArray()
+                marker == 0x00 || marker == 0x01 || marker in 0xD0..0xD8 -> marker = skipToMarker(::next)
+                else -> {
+                    val hi = next()
+                    val lo = next()
+                    if (lo < 0) return null
+                    var left = (hi shl 8 or lo) - 2
+                    while (left > 0) {
+                        if (next() < 0) return null
+                        left--
+                    }
+                    marker = if (marker == 0xDA) skipToMarker(::next) else expectMarker(::next)
+                }
+            }
+            if (marker < 0) return null
+        }
+    }
+
+    /** After a segment the next byte must be FF; anything else is not a JPEG. */
+    private fun expectMarker(next: () -> Int): Int {
+        val b = next()
+        if (b < 0) return -1
+        if (b != 0xFF) throw IOException("The camera sent a damaged image")
+        return next()
+    }
+
+    /** Inside scan data: bytes up to the next marker (not FF 00 and not a restart marker). */
+    private fun skipToMarker(next: () -> Int): Int {
+        while (true) {
+            var b = next()
+            if (b < 0) return -1
+            if (b != 0xFF) continue
+            b = next()
+            while (b == 0xFF) b = next()
+            if (b < 0) return -1
+            if (b == 0x00 || b in 0xD0..0xD7) continue
+            return b
         }
     }
 
