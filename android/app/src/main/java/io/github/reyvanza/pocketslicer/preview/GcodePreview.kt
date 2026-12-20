@@ -70,6 +70,8 @@ class GcodePreview(
         const val VERTEX_BYTES = 16
 
         const val MAX_SEGMENTS = 4_000_000
+        const val MAX_LAYERS = 100_000
+        const val MAX_BED_POINTS = 1000
 
         fun read(file: File, maxSegments: Int = MAX_SEGMENTS): GcodePreview =
             file.inputStream().buffered(1 shl 16).use { parse(it, maxSegments) }
@@ -158,6 +160,7 @@ private class GcodeParser(private val maxSegments: Int) {
     }
 
     private fun newLayer() {
+        if (layerZ.size >= GcodePreview.MAX_LAYERS) throw GcodePreview.TooLargeException(segments)
         layerZ += currentLayerZ
         layerEnd += segments.toInt()
         currentLayerZ = Float.NaN
@@ -390,6 +393,7 @@ private class GcodeParser(private val maxSegments: Int) {
                 val py = xy[1].trim().toFloatOrNull()
                 if (px == null || py == null || !px.isFinite() || !py.isFinite()) return FloatArray(0)
                 out += px; out += py
+                if (out.size > 2 * GcodePreview.MAX_BED_POINTS) return FloatArray(0)
             }
             return if (out.size >= 6) out.toFloatArray() else FloatArray(0)
         }
