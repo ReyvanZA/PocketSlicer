@@ -23,9 +23,18 @@ fun interface HttpFetch {
     fun get(url: String): HttpReply
 }
 
-/** The real thing: no cookies, no credentials, redirects left to the caller. */
-class UrlConnectionFetch(private val timeoutMs: Int = 20_000) : HttpFetch {
+/**
+ * The real thing: no cookies, no credentials, redirects left to the caller. The
+ * host of every request, so every redirect too, must resolve to public addresses only.
+ * [hostCheck] returns the reason a host is refused, or null.
+ */
+class UrlConnectionFetch(
+    private val timeoutMs: Int = 20_000,
+    private val hostCheck: (String) -> String? = { HostPolicy.refusal(it) },
+) : HttpFetch {
     override fun get(url: String): HttpReply {
+        val host = URI(url).host ?: throw IOException("This link has no host")
+        hostCheck(host)?.let { throw IOException(it) }
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
