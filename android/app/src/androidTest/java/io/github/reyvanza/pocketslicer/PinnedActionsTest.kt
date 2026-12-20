@@ -1,6 +1,7 @@
 package io.github.reyvanza.pocketslicer
 
 import android.content.Intent
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
@@ -38,6 +39,8 @@ class PinnedActionsTest {
 
             compose.onNodeWithTag("slice").assertIsEnabled().performClick()
             compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("pinnedSend")).fetchSemanticsNodes().isNotEmpty() }
+            // Progress/result must be on screen on the Slice tab without scrolling.
+            compose.onNodeWithTag("result").assertIsDisplayed()
             compose.onNodeWithTag("pinnedSend").performClick()
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("sendToPrinter")).fetchSemanticsNodes().isNotEmpty() }
         }

@@ -88,4 +88,12 @@ class PhoneLayoutTest {
         assertFalse(PhoneLayout.chipsEnabled(Phase.Ready, true, false))
         assertFalse(PhoneLayout.chipsEnabled(Phase.Ready, false, true))
     }
+
+    @Test
+    fun sliceStatusIsShownForSlicingAndSlicedOnly() {
+        assertTrue(PhoneLayout.showsStatus(Phase.Slicing(5, "x")))
+        assertTrue(PhoneLayout.showsStatus(sliced))
+        assertFalse(PhoneLayout.showsStatus(Phase.Ready))
+        assertFalse(PhoneLayout.showsStatus(Phase.NoModel))
+    }
 }

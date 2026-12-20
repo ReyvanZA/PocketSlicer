@@ -92,6 +92,9 @@ fun SliceScreen(
     val slicedGcode = (state.phase as? Phase.Sliced)?.let { SlicedGcode(it.gcode, it.sliceId) }
     LaunchedEffect(slicedGcode) { toolpathCache.keepOnly(slicedGcode) }
     val focusManager = LocalFocusManager.current
+    val sliceScroll = rememberScrollState()
+    val showStatus = PhoneLayout.showsStatus(state.phase)
+    LaunchedEffect(showStatus) { if (showStatus) sliceScroll.animateScrollTo(0) }
     var linkDialog by rememberSaveable { mutableStateOf(false) }
     var linkText by rememberSaveable { mutableStateOf("") }
     val shared by sharedLink.collectAsStateWithLifecycle()
@@ -269,7 +272,7 @@ fun SliceScreen(
                 }
             }
             Destination.SLICE -> Column(
-                Modifier.fillMaxSize().padding(padding).imePadding().padding(Spacing.screen).verticalScroll(rememberScrollState()),
+                Modifier.fillMaxSize().padding(padding).imePadding().padding(Spacing.screen).verticalScroll(sliceScroll),
                 verticalArrangement = Arrangement.spacedBy(Spacing.section),
             ) {
                 SliceContent(
@@ -380,6 +383,7 @@ private fun SliceContent(
         onEdit = onEditProfile,
         onAddFromLibrary = profiles::addFromLibrary,
     )
+    SliceStatus(state, controller, onSave, onShare, onPreviewGcode)
     var saveOpen by rememberSaveable { mutableStateOf(false) }
     val pending = controller.pendingChanges(state)
     if (state.model == null) {
@@ -419,6 +423,34 @@ private fun SliceContent(
         )
     }
 
+    Text(
+        stringResource(R.string.credit),
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(top = Spacing.footerTop),
+    )
+}
+
+@Composable
+private fun Messages(messages: List<EngineMessage>) {
+    for (m in messages) {
+        val color = when (m.severity) {
+            EngineMessage.Severity.ERROR -> MaterialTheme.colorScheme.error
+            EngineMessage.Severity.WARNING -> MaterialTheme.colorScheme.tertiary
+            EngineMessage.Severity.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        Text(m.text, color = color, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun SliceStatus(
+    state: UiState,
+    controller: SliceController,
+    onSave: (suggestedName: String) -> Unit,
+    onShare: (File) -> Unit,
+    onPreviewGcode: () -> Unit,
+) {
+    val phase = state.phase
     when (phase) {
         Phase.Importing -> LinearProgressIndicator(Modifier.fillMaxWidth())
         is Phase.Slicing -> {
@@ -461,22 +493,5 @@ private fun SliceContent(
             modifier = Modifier.testTag("error"),
         )
         Phase.NoModel, Phase.Ready -> Unit
-    }
-    Text(
-        stringResource(R.string.credit),
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(top = Spacing.footerTop),
-    )
-}
-
-@Composable
-private fun Messages(messages: List<EngineMessage>) {
-    for (m in messages) {
-        val color = when (m.severity) {
-            EngineMessage.Severity.ERROR -> MaterialTheme.colorScheme.error
-            EngineMessage.Severity.WARNING -> MaterialTheme.colorScheme.tertiary
-            EngineMessage.Severity.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
-        }
-        Text(m.text, color = color, style = MaterialTheme.typography.bodySmall)
     }
 }
