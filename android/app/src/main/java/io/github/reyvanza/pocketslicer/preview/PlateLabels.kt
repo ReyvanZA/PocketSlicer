@@ -25,7 +25,9 @@ object PlateLabels {
         }
         val cx = (minX + maxX) / 2
         val cy = (minY + maxY) / 2
-        val h = (min(maxX - minX, maxY - minY) * 0.06f).coerceIn(5f, 14f)
+        // Text is about 4 heights long; keep it within the shorter edge on tiny beds.
+        val short = min(maxX - minX, maxY - minY)
+        val h = min((short * 0.06f).coerceIn(5f, 14f), short / 5f)
         val gap = h * 0.6f
         val out = ArrayList<Float>()
         // (text, centre of its baseline, reading direction, glyph-up direction)
@@ -37,8 +39,9 @@ object PlateLabels {
     }
 
     private fun text(s: String, ox: Float, oy: Float, rx: Float, ry: Float, ux: Float, uy: Float, h: Float, out: MutableList<Float>) {
-        // The baseline's middle is at (ox, oy); the letters grow along (ux, uy), away from the plate's edge only for FRONT/BACK/LEFT/RIGHT
-        // whose "up" points toward the plate, so move the text outward by its own height.
+        // (ox, oy) is the middle of the text's outer edge, (rx, ry) the reading direction and (ux, uy) the glyph-up
+        // direction, which points toward the plate. A glyph spans [-h, 0] along up, so the text sits between the
+        // gap and the plate's edge, never over the plate.
         val total = (s.length * ADVANCE - (ADVANCE - W)) * h
         for ((i, ch) in s.withIndex()) {
             val gx0 = -total / 2 + i * ADVANCE * h

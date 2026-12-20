@@ -114,6 +114,7 @@ class PreviewRenderer : GLSurfaceView.Renderer {
             GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
         }
         lines?.let { l ->
+            GLES30.glLineWidth(1f.coerceIn(lineWidthRange[0], lineWidthRange[1]))
             GLES30.glEnableVertexAttribArray(0)
             GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, l.position(0))
             GLES30.glUniform4f(lineColor, 0.72f, 0.74f, 0.77f, 1f)
