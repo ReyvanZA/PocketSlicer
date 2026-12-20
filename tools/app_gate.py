@@ -33,6 +33,9 @@ instrumentation tests in android/app/src/androidTest:
   phone: the camera shows only when switched on; pause, resume and cancel
   (with its confirmation) reach the printer.
 
+The screen is kept awake and unlocked for the run (the phone's stay-on setting is
+restored afterwards), because a sleeping phone fails UI tests.
+
 Prints each test's result and the memory readings the cycle test logs. Both
 APKs are uninstalled afterwards unless --keep-installed (the app itself is
 kept when it was already installed, so Rey's copy survives a run).
@@ -100,6 +103,18 @@ def parse_instrumentation(output):
 def memory_lines(logcat):
     return [line.split(f"{LOG_TAG}:", 1)[1].strip() for line in logcat.splitlines() if f"{LOG_TAG}:" in line]
 
+def keep_awake(adb):
+    previous = adb.shell("settings get global stay_on_while_plugged_in", check=False).stdout.strip()
+    if not previous.isdigit():
+        previous = "0"
+    adb.shell("svc power stayon true", check=False)
+    adb.shell("input keyevent KEYCODE_WAKEUP", check=False)
+    adb.shell("wm dismiss-keyguard", check=False)
+    return previous
+
+def restore_awake(adb, previous):
+    adb.shell(f"settings put global stay_on_while_plugged_in {previous}", check=False)
+
 def main(argv=None, adb_factory=Adb):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--apk", required=True, type=Path)
@@ -116,7 +131,9 @@ def main(argv=None, adb_factory=Adb):
 
     adb = adb_factory(args.adb, args.serial)
     had_app = True
+    awake = None
     try:
+        awake = keep_awake(adb)
         listed = adb.shell(f"pm list packages {PACKAGE}").stdout.splitlines()
         had_app = f"package:{PACKAGE}" in (line.strip() for line in listed)
         adb.run("install", "-r", "-t", str(args.apk))
@@ -132,6 +149,8 @@ def main(argv=None, adb_factory=Adb):
         print(f"error: {e}", file=sys.stderr)
         return 2
     finally:
+        if awake is not None:
+            restore_awake(adb, awake)
         if not args.keep_installed:
             adb.run("uninstall", TEST_PACKAGE, check=False)
             if not had_app:
