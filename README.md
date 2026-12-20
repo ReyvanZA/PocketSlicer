@@ -163,12 +163,12 @@ we learn from your feedback.
 | 10 | Import STEP models | On hold |
 | 11 | Travel moves in the G-code preview | On hold |
 | 12 | Pause, resume and cancel a print from the phone, with a confirmation before cancel (on the Print screen) | Done |
-| 13 | A small material and printer profile library (Add from library… in the chip sheets: a few printers and generic PLA, PETG, ABS, ASA, TPU on top of your profile) | In progress |
-| 14 | Auto-orient a model for the least support (one tap in the 3D view, Undo goes back) | In progress |
+| 13 | A small material and printer profile library (Add from library… in the chip sheets: a few printers and generic PLA, PETG, ABS, ASA, TPU on top of your profile) | Done |
+| 14 | Auto-orient a model for the least support (one tap in the 3D view, Undo goes back) | Done |
 | 15 | Phone layout, step 1 of 4: bottom bar with Prepare, Slice and Print, and a ⋮ menu (Log, About, Printer setup, Manage profiles) with real Back navigation (PR 38) | Done |
 | 16 | Phone layout, step 2 of 4: a pinned Open model, Slice (then Send to printer) button above the bottom bar; printer, material and process chips on Slice that open bottom sheets; the model card under the 3D view on Prepare (PR 39) | Done |
 | 17 | Phone layout, step 3 of 4: Print screen, the one place after slicing: send to printer, live progress and temperatures, pause, resume and cancel | Done |
-| 18 | Phone layout, step 4 of 4: profile library and auto-orient | In progress |
+| 18 | Phone layout, step 4 of 4: profile library and auto-orient | Done |
 | 19 | FRONT label lying on the build plate in the 3D view, fixed to the plate so it reads upside down from the back | Done |
 | 20 | Printer camera: switch it on in the printer setup with its stream or snapshot address (the printer can suggest it), and the Print screen shows the live view | Done |
 
