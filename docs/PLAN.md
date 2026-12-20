@@ -24,6 +24,11 @@ decisions the code depends on.
 
 ## Additions to v1 agreed with the owner
 
+- Phone layout (Rey, 2026-12-19, proposal approved with its recommendations): three bottom
+  destinations, Prepare, Slice and Print; the profile library behind profile chips; the model card
+  merged into the 3D view. Built in four sequential pull requests. Step 1: the bottom bar and ⋮ menu
+  with a real back stack (`ui/AppNav.kt`); screens moved under their destination without redesign.
+
 - Send to printer (Rey, 2026-12-19): set up a Klipper printer by its Mainsail address
   (optional Moonraker API key), test the connection, then "Send to printer" (upload only, with
   "View in printer" opening Mainsail's G-code viewer) or "Print" (upload and start, after a
@@ -35,8 +40,8 @@ decisions the code depends on.
   layer slider, "only this layer" and a colour key. Travel moves are not shown. Read in the app
   from the sliced file; at most 4 million extrusion segments are drawn.
 
-- Log viewer (Rey, 2026-12-19): a document icon at the top right
-  opens the app log and local crash reports with Share and Save; local only, with the printer
+- Log viewer (Rey, 2026-12-19): the ⋮ menu at the top right
+  (Log, About, Printer setup, Manage profiles) opens the app log and local crash reports with Share and Save; local only, with the printer
   address and API key redacted (`log/Redactor`).
 
 - Open from a link (Rey, 2026-12-19): share a link from the browser to PocketSlicer, or paste one

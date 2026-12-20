@@ -122,8 +122,8 @@ adb install -r PocketSlicer-<version>.apk
    PocketSlicer comes with an Ender 3 Pro profile, so you can also try it straight away.
 2. **Open a model.** Tap **Open model**, or open an STL or 3MF from your downloads with PocketSlicer.
 3. **Check the plate.** Too big or drawn in inches? One tap fixes it: **Scale to fit** or **Inches → mm**.
-   Open the **3D view** tab to see it on the bed.
-4. **Slice.** Tap **Slice**, then **Preview** to go through the G-code layer by layer, coloured by
+   Open the **3D view** tab on Prepare to see it on the bed.
+4. **Slice.** Tap **Slice** at the bottom, then **Preview** to go through the G-code layer by layer, coloured by
    feature (walls, infill, supports). Then **Save G-code** or **Share G-code** to put it on the
    printer's SD card, a USB stick or your printer's web interface, or send it to a Klipper printer
    through Mainsail.
@@ -151,7 +151,7 @@ we learn from your feedback.
 
 | # | Feature | Status |
 | --- | --- | --- |
-| 1 | Log and crash report viewer (document icon at the top right; share and save, printer address and API key hidden) | Done |
+| 1 | Log and crash report viewer (in the ⋮ menu at the top right; share and save, printer address and API key hidden) | Done |
 | 2 | Open models and save G-code with Google Drive or OneDrive, through Android's own file picker | On hold |
 | 3 | Print monitoring from Mainsail: progress, temperatures and state of the print started from the app (pause and cancel are not included) | Done |
 | 4 | G-code thumbnail (PNG) embedded for Mainsail | Done |
@@ -165,6 +165,10 @@ we learn from your feedback.
 | 12 | Pause, resume and cancel a print from the phone (follows print monitoring) | Planned |
 | 13 | A small material and printer profile library | Planned |
 | 14 | Auto-orient a model for the least support | Planned |
+| 15 | Phone layout, step 1 of 4: bottom bar with Prepare, Slice and Print, and a ⋮ menu (Log, About, Printer setup, Manage profiles) with real Back navigation (PR 38) | In progress |
+| 16 | Phone layout, step 2 of 4: pinned actions and profile chips with bottom sheets | Planned |
+| 17 | Phone layout, step 3 of 4: Print screen | Planned |
+| 18 | Phone layout, step 4 of 4: profile library and auto-orient | Planned |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, tablet layout and landscape, sending to OctoPrint or PrusaLink, a webcam view,

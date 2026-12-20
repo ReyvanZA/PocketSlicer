@@ -43,7 +43,9 @@ class OpenWithTest {
             // The model check's result lengthens the screen and can push Slice below
             // the bottom edge, where a tap lands outside the window: wait for it, then scroll.
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("slice").performScrollTo().assertIsEnabled().performClick()
+            compose.onNodeWithText("Powered by the OrcaSlicer engine").performScrollTo().assertExists()
+            compose.onNodeWithTag("navSlice").performClick()
+            compose.onNodeWithTag("slice").assertIsEnabled().performClick()
             // Waits for the result or an error, and names the error instead of timing out.
             compose.waitUntil(120_000) {
                 compose.onAllNodes(hasTestTag("result")).fetchSemanticsNodes().isNotEmpty() ||
@@ -54,7 +56,6 @@ class OpenWithTest {
             org.junit.Assert.assertTrue("Slice failed: $errors", errors.isEmpty())
             // Named like the desktop: model, filament, layer height, time.
             compose.onNode(hasText("cube_20mm_PLA_0.2mm_", substring = true)).assertExists()
-            compose.onNodeWithText("Powered by the OrcaSlicer engine").assertExists()
         }
     }
 

@@ -111,8 +111,11 @@ class SendToPrinterTest {
             .setClass(TestModels.target, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("slice").performScrollTo().assertIsEnabled().performClick()
-            compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("sendToPrinter")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("navSlice").performClick()
+            compose.onNodeWithTag("slice").assertIsEnabled().performClick()
+            compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("result")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("navPrint").performClick()
+            compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("sendToPrinter")).fetchSemanticsNodes().isNotEmpty() }
 
             compose.onNodeWithTag("sendToPrinter").performScrollTo().performClick()
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("viewInPrinter")).fetchSemanticsNodes().isNotEmpty() }

@@ -30,6 +30,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -56,7 +58,7 @@ import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import java.io.File
 
-/** The main screen: profile, open, slice, save. */
+/** The app's three destinations (Prepare, Slice, Print) under one top bar with the overflow menu and a bottom bar. */
 @Composable
 fun SliceScreen(
     controller: SliceController,
@@ -75,7 +77,9 @@ fun SliceScreen(
     printer: PrinterController,
     onPrinterSettings: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    tab: MainTab = MainTab.SLICE,
+    destination: Destination = Destination.PREPARE,
+    onDestination: (Destination) -> Unit = {},
+    tab: MainTab = MainTab.MODEL,
     onTab: (MainTab) -> Unit = {},
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
@@ -142,231 +146,328 @@ fun SliceScreen(
         }
     }
 
-    run {
-        Scaffold(
-            snackbarHost = { SnackbarHost(snackbar) },
-            topBar = {
-                PrimaryTabRow(selectedTabIndex = tab.ordinal, modifier = Modifier.statusBarsPadding()) {
-                    Tab(
-                        selected = tab == MainTab.SLICE,
-                        onClick = { onTab(MainTab.SLICE) },
-                        text = { Text(stringResource(R.string.tab_slice)) },
-                        modifier = Modifier.testTag("tabSlice"),
-                    )
-                    Tab(
-                        selected = tab == MainTab.PREVIEW,
+    val phase = state.phase
+    val busy = phase is Phase.Importing || phase is Phase.Slicing
+    // A new import or slice would delete the G-code being sent.
+    val uploading = printerState.send is SendState.Sending
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = Spacing.screen, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                var menuOpen by remember { mutableStateOf(false) }
+                val moreLabel = stringResource(R.string.more_options)
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("menu").semantics { contentDescription = moreLabel }) {
+                        Text("⋮", style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {})
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.log_open)) },
+                            onClick = { menuOpen = false; onLog() },
+                            modifier = Modifier.testTag("log"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.about)) },
+                            onClick = { menuOpen = false; onAbout() },
+                            modifier = Modifier.testTag("about"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.printer_setup)) },
+                            enabled = !busy,
+                            onClick = { menuOpen = false; onPrinterSettings() },
+                            modifier = Modifier.testTag("printerSettings"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.manage_profiles)) },
+                            enabled = !busy && !uploading,
+                            onClick = { menuOpen = false; onProfiles() },
+                            modifier = Modifier.testTag("manageProfiles"),
+                        )
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            NavigationBar {
+                for ((dest, glyph, label, tag) in listOf(
+                    NavItem(Destination.PREPARE, "✎", R.string.nav_prepare, "navPrepare"),
+                    NavItem(Destination.SLICE, "▶", R.string.nav_slice, "navSlice"),
+                    NavItem(Destination.PRINT, "⎙", R.string.nav_print, "navPrint"),
+                )) {
+                    NavigationBarItem(
+                        selected = destination == dest,
                         onClick = {
                             // A scale still being typed is applied first (on leaving the field).
                             focusManager.clearFocus()
-                            onTab(MainTab.PREVIEW)
+                            onDestination(dest)
                         },
-                        text = { Text(stringResource(R.string.tab_preview)) },
-                        modifier = Modifier.testTag("tabPreview"),
+                        icon = { Text(glyph, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {}) },
+                        label = { Text(stringResource(label)) },
+                        modifier = Modifier.testTag(tag),
                     )
                 }
-            },
-        ) { padding ->
-            if (tab == MainTab.PREVIEW) {
-                PreviewTab(
-                    state,
-                    Modifier.fillMaxSize().padding(padding),
-                    toolpathCache,
-                    ModelEditActions(controller::edit, controller::undoEdit, controller::resetEdits, controller::selectCopy),
-                )
-                return@Scaffold
             }
-            Column(
+        },
+    ) { padding ->
+        when (destination) {
+            Destination.PREPARE -> Column(Modifier.fillMaxSize().padding(padding)) {
+                PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+                    Tab(
+                        selected = tab == MainTab.MODEL,
+                        onClick = { onTab(MainTab.MODEL) },
+                        text = { Text(stringResource(R.string.tab_model)) },
+                        modifier = Modifier.testTag("tabModel"),
+                    )
+                    Tab(
+                        selected = tab == MainTab.VIEW,
+                        onClick = {
+                            // A scale still being typed is applied first (on leaving the field).
+                            focusManager.clearFocus()
+                            onTab(MainTab.VIEW)
+                        },
+                        text = { Text(stringResource(R.string.tab_preview)) },
+                        modifier = Modifier.testTag("tabView"),
+                    )
+                }
+                if (tab == MainTab.VIEW) {
+                    PreviewTab(
+                        state,
+                        Modifier.fillMaxWidth().weight(1f),
+                        toolpathCache,
+                        ModelEditActions(controller::edit, controller::undoEdit, controller::resetEdits, controller::selectCopy),
+                    )
+                } else {
+                    Column(
+                        Modifier.fillMaxWidth().weight(1f).imePadding().padding(Spacing.screen).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.section),
+                    ) {
+                        PrepareContent(
+                            state, profileState, profiles, controller, busy, uploading,
+                            onProfiles, onUseProjectSettings, onAdvanced, onOpen, openLink = { linkDialog = true },
+                        )
+                    }
+                }
+            }
+            Destination.SLICE -> Column(
                 Modifier.fillMaxSize().padding(padding).imePadding().padding(Spacing.screen).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.section),
             ) {
-                val phase = state.phase
-                val busy = phase is Phase.Importing || phase is Phase.Slicing
-                // A new import or slice would delete the G-code being sent.
-                val uploading = printerState.send is SendState.Sending
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    // Log viewer: what is happening in the app, with export. Left of the menu.
-                    val logLabel = stringResource(R.string.log_open)
-                    IconButton(onClick = onLog, modifier = Modifier.testTag("log").semantics { contentDescription = logLabel }) {
-                        Text("📄", style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {})
-                    }
-                    var menuOpen by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("menu")) {
-                            Text("☰", style = MaterialTheme.typography.titleLarge)
-                        }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.printer)) },
-                                enabled = !busy,
-                                onClick = { menuOpen = false; onPrinterSettings() },
-                                modifier = Modifier.testTag("printerSettings"),
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.about)) },
-                                onClick = { menuOpen = false; onAbout() },
-                                modifier = Modifier.testTag("about"),
-                            )
-                        }
-                    }
-                }
-                var switchOpen by remember { mutableStateOf(false) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.profile_label, profileState.active.name) + if (profileState.profiles.size > 1) " ▾" else "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 2,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !busy && !uploading && !profileState.busy && profileState.profiles.size > 1) { switchOpen = true }
-                                .testTag("activeProfile"),
-                        )
-                        DropdownMenu(expanded = switchOpen, onDismissRequest = { switchOpen = false }) {
-                            for (p in profileState.profiles) {
-                                DropdownMenuItem(
-                                    text = { Text((if (p.id == profileState.active.id) "✓ " else "") + p.name, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                                    onClick = { switchOpen = false; if (p.id != profileState.active.id) profiles.select(p.id) },
-                                    modifier = Modifier.testTag("switchProfile:${p.name}"),
-                                )
-                            }
-                        }
-                    }
-                    TextButton(onClick = onProfiles, enabled = !busy && !uploading, modifier = Modifier.testTag("profiles")) {
-                        Text(stringResource(R.string.change))
-                    }
-                }
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(Spacing.cardPadding)) {
-                        val model = state.model
-                        if (model == null) {
-                            Text(stringResource(R.string.no_model))
-                        } else {
-                            Text(model.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("modelName"))
-                            Text("${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}")
-                            ModelDetails(
-                                state = state,
-                                enabled = !busy && !profileState.busy,
-                                onSelectPlate = controller::selectPlate,
-                                onCenterOnBed = controller::setCenterOnBed,
-                                onUseProjectSettings = onUseProjectSettings,
-                                onLayFlat = controller::setLayFlat,
-                                onScale = controller::setScale,
-                                onScaleBy = controller::scaleBy,
-                                onScaleToFit = controller::scaleToFit,
-                            )
-                        }
-                    }
-                }
-
-                if (state.model != null) {
-                    SettingsCard(
-                        profile = state.profile,
-                        settings = state.settings,
-                        enabled = !busy,
-                        onChange = controller::changeSettings,
-                        onReset = controller::resetSettings,
-                        onRetry = controller::loadProfile,
-                        thumbnail = state.thumbnail,
-                        onThumbnail = controller::setThumbnail,
-                    )
-                    OutlinedButton(onClick = onAdvanced, enabled = !busy, modifier = Modifier.testTag("advanced")) {
-                        Text(
-                            if (state.advanced.isEmpty()) stringResource(R.string.advanced_open)
-                            else stringResource(R.string.advanced_open) + " · " +
-                                pluralStringResource(R.plurals.advanced_changed_count, state.advanced.size, state.advanced.size),
-                        )
-                    }
-                }
-
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.inner), verticalArrangement = Arrangement.spacedBy(Spacing.inner)) {
-                    OutlinedButton(onClick = onOpen, enabled = !busy && !uploading) { Text(stringResource(R.string.open_model)) }
-                    OutlinedButton(onClick = { linkDialog = true }, enabled = !busy && !uploading) { Text(stringResource(R.string.open_link)) }
-                    Button(
-                        onClick = {
-                            // A scale still being typed is applied first (on leaving the field).
-                            focusManager.clearFocus()
-                            onSlice()
-                        },
-                        enabled = !busy && !uploading && state.model != null,
-                        modifier = Modifier.testTag("slice"),
-                    ) {
-                        Text(stringResource(R.string.slice))
-                    }
-                }
-
-                when (phase) {
-                    Phase.Importing -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    is Phase.Slicing -> {
-                        LinearProgressIndicator(
-                            progress = { phase.percent.coerceIn(0, 100) / 100f },
-                            modifier = Modifier.fillMaxWidth().testTag("progress"),
-                        )
-                        Text(if (phase.canceling) "Canceling…" else "${phase.percent}%  ${phase.stage}")
-                        OutlinedButton(onClick = controller::cancel, enabled = !phase.canceling) {
-                            Text(stringResource(R.string.cancel))
-                        }
-                    }
-                    is Phase.Sliced -> {
-                        Card(Modifier.fillMaxWidth().testTag("result")) {
-                            Column(Modifier.padding(Spacing.cardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(phase.gcodeName, style = MaterialTheme.typography.titleMedium)
-                                phase.settingsSummary?.let { Text(it, modifier = Modifier.testTag("resultSettings")) }
-                                phase.stats?.let { s ->
-                                    Text("Print time: ${Format.duration(s.printTimeS)}")
-                                    Text("Filament: ${Format.filament(s.filamentMm, s.filamentG)}")
-                                    Text("Layers: ${s.layerCount}")
-                                    if (s.cost.isFinite() && s.cost > 0) Text(stringResource(R.string.result_cost, Format.cost(s.cost)))
-                                }
-                            }
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.inner)) {
-                            Button(onClick = { onSave(phase.gcodeName) }, modifier = Modifier.testTag("save")) {
-                                Text(stringResource(R.string.save_gcode))
-                            }
-                            OutlinedButton(onClick = { onShare(phase.gcode) }) { Text(stringResource(R.string.share_gcode)) }
-                            OutlinedButton(onClick = { onTab(MainTab.PREVIEW) }, modifier = Modifier.testTag("previewGcode")) {
-                                Text(stringResource(R.string.preview_gcode))
-                            }
-                        }
-                        SendToPrinter(
-                            gcode = phase.gcode,
-                            state = printerState,
-                            onSend = printer::send,
-                            onCancel = printer::cancelSend,
-                            onSetUp = onPrinterSettings,
-                            onOpenUrl = onOpenUrl,
-                            onStartMonitor = printer::startMonitoring,
-                            onStopMonitor = printer::stopMonitoring,
-                        )
-                        Messages(phase.warnings)
-                    }
-                    is Phase.Failed -> Text(
-                        phase.error,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.testTag("error"),
-                    )
-                    Phase.NoModel, Phase.Ready -> Unit
-                }
-                Messages(state.notices)
-
-                Text(
-                    stringResource(R.string.credit),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = Spacing.footerTop),
+                SliceContent(
+                    state, controller, busy, uploading, onSlice, onSave, onShare,
+                    onPreviewGcode = { onTab(MainTab.VIEW); onDestination(Destination.PREPARE) },
+                    focusManager,
                 )
+            }
+            Destination.PRINT -> Column(
+                Modifier.fillMaxSize().padding(padding).padding(Spacing.screen).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.section),
+            ) {
+                val sliced = state.phase as? Phase.Sliced
+                if (sliced == null) {
+                    Text(stringResource(R.string.print_nothing), modifier = Modifier.testTag("printNothing"))
+                } else {
+                    Text(sliced.gcodeName, style = MaterialTheme.typography.titleMedium)
+                    SendToPrinter(
+                        gcode = sliced.gcode,
+                        state = printerState,
+                        onSend = printer::send,
+                        onCancel = printer::cancelSend,
+                        onSetUp = onPrinterSettings,
+                        onOpenUrl = onOpenUrl,
+                        onStartMonitor = printer::startMonitoring,
+                        onStopMonitor = printer::stopMonitoring,
+                    )
+                }
             }
         }
     }
 }
 
-/** The main screen's tabs. */
-enum class MainTab { SLICE, PREVIEW }
+private data class NavItem(val destination: Destination, val glyph: String, val label: Int, val tag: String)
+
+/** Prepare: profile, model, its settings, and opening a model. */
+@Composable
+private fun PrepareContent(
+    state: UiState,
+    profileState: ProfilesState,
+    profiles: ProfilesController,
+    controller: SliceController,
+    busy: Boolean,
+    uploading: Boolean,
+    onProfiles: () -> Unit,
+    onUseProjectSettings: () -> Unit,
+    onAdvanced: () -> Unit,
+    onOpen: () -> Unit,
+    openLink: () -> Unit,
+) {
+    var switchOpen by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.profile_label, profileState.active.name) + if (profileState.profiles.size > 1) " ▾" else "",
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !busy && !uploading && !profileState.busy && profileState.profiles.size > 1) { switchOpen = true }
+                    .testTag("activeProfile"),
+            )
+            DropdownMenu(expanded = switchOpen, onDismissRequest = { switchOpen = false }) {
+                for (p in profileState.profiles) {
+                    DropdownMenuItem(
+                        text = { Text((if (p.id == profileState.active.id) "✓ " else "") + p.name, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                        onClick = { switchOpen = false; if (p.id != profileState.active.id) profiles.select(p.id) },
+                        modifier = Modifier.testTag("switchProfile:${p.name}"),
+                    )
+                }
+            }
+        }
+        TextButton(onClick = onProfiles, enabled = !busy && !uploading, modifier = Modifier.testTag("profiles")) {
+            Text(stringResource(R.string.change))
+        }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(Spacing.cardPadding)) {
+            val model = state.model
+            if (model == null) {
+                Text(stringResource(R.string.no_model))
+            } else {
+                Text(model.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("modelName"))
+                Text("${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}")
+                ModelDetails(
+                    state = state,
+                    enabled = !busy && !profileState.busy,
+                    onSelectPlate = controller::selectPlate,
+                    onCenterOnBed = controller::setCenterOnBed,
+                    onUseProjectSettings = onUseProjectSettings,
+                    onLayFlat = controller::setLayFlat,
+                    onScale = controller::setScale,
+                    onScaleBy = controller::scaleBy,
+                    onScaleToFit = controller::scaleToFit,
+                )
+            }
+        }
+    }
+
+    if (state.model != null) {
+        SettingsCard(
+            profile = state.profile,
+            settings = state.settings,
+            enabled = !busy,
+            onChange = controller::changeSettings,
+            onReset = controller::resetSettings,
+            onRetry = controller::loadProfile,
+            thumbnail = state.thumbnail,
+            onThumbnail = controller::setThumbnail,
+        )
+        OutlinedButton(onClick = onAdvanced, enabled = !busy, modifier = Modifier.testTag("advanced")) {
+            Text(
+                if (state.advanced.isEmpty()) stringResource(R.string.advanced_open)
+                else stringResource(R.string.advanced_open) + " · " +
+                    pluralStringResource(R.plurals.advanced_changed_count, state.advanced.size, state.advanced.size),
+            )
+        }
+    }
+
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.inner), verticalArrangement = Arrangement.spacedBy(Spacing.inner)) {
+        OutlinedButton(onClick = onOpen, enabled = !busy && !uploading) { Text(stringResource(R.string.open_model)) }
+        OutlinedButton(onClick = openLink, enabled = !busy && !uploading) { Text(stringResource(R.string.open_link)) }
+    }
+    Messages(state.notices)
+
+    Text(
+        stringResource(R.string.credit),
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(top = Spacing.footerTop),
+    )
+}
+
+/** Slice: start, progress, and the result with save, share and the G-code preview. */
+@Composable
+private fun SliceContent(
+    state: UiState,
+    controller: SliceController,
+    busy: Boolean,
+    uploading: Boolean,
+    onSlice: () -> Unit,
+    onSave: (suggestedName: String) -> Unit,
+    onShare: (File) -> Unit,
+    onPreviewGcode: () -> Unit,
+    focusManager: androidx.compose.ui.focus.FocusManager,
+) {
+    val phase = state.phase
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.inner), verticalArrangement = Arrangement.spacedBy(Spacing.inner)) {
+        Button(
+            onClick = {
+                // A scale still being typed is applied first (on leaving the field).
+                focusManager.clearFocus()
+                onSlice()
+            },
+            enabled = !busy && !uploading && state.model != null,
+            modifier = Modifier.testTag("slice"),
+        ) {
+            Text(stringResource(R.string.slice))
+        }
+    }
+    if (state.model == null) Text(stringResource(R.string.slice_needs_model), style = MaterialTheme.typography.bodySmall)
+
+    when (phase) {
+        Phase.Importing -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        is Phase.Slicing -> {
+            LinearProgressIndicator(
+                progress = { phase.percent.coerceIn(0, 100) / 100f },
+                modifier = Modifier.fillMaxWidth().testTag("progress"),
+            )
+            Text(if (phase.canceling) "Canceling…" else "${phase.percent}%  ${phase.stage}")
+            OutlinedButton(onClick = controller::cancel, enabled = !phase.canceling) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+        is Phase.Sliced -> {
+            Card(Modifier.fillMaxWidth().testTag("result")) {
+                Column(Modifier.padding(Spacing.cardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(phase.gcodeName, style = MaterialTheme.typography.titleMedium)
+                    phase.settingsSummary?.let { Text(it, modifier = Modifier.testTag("resultSettings")) }
+                    phase.stats?.let { s ->
+                        Text("Print time: ${Format.duration(s.printTimeS)}")
+                        Text("Filament: ${Format.filament(s.filamentMm, s.filamentG)}")
+                        Text("Layers: ${s.layerCount}")
+                        if (s.cost.isFinite() && s.cost > 0) Text(stringResource(R.string.result_cost, Format.cost(s.cost)))
+                    }
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.inner)) {
+                Button(onClick = { onSave(phase.gcodeName) }, modifier = Modifier.testTag("save")) {
+                    Text(stringResource(R.string.save_gcode))
+                }
+                OutlinedButton(onClick = { onShare(phase.gcode) }) { Text(stringResource(R.string.share_gcode)) }
+                OutlinedButton(onClick = onPreviewGcode, modifier = Modifier.testTag("previewGcode")) {
+                    Text(stringResource(R.string.preview_gcode))
+                }
+            }
+            Messages(phase.warnings)
+        }
+        is Phase.Failed -> Text(
+            phase.error,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.testTag("error"),
+        )
+        Phase.NoModel, Phase.Ready -> Unit
+    }
+}
+
+/** Prepare's two views: the model and its settings, and the 3D view. */
+enum class MainTab { MODEL, VIEW }
 
 @Composable
 private fun Messages(messages: List<EngineMessage>) {
