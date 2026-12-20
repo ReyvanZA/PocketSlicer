@@ -175,8 +175,9 @@ dependencies {
 
 val hasReleaseKey = releaseStore != null
 tasks.matching { it.name == "packageRelease" || it.name == "bundleRelease" }.configureEach {
+    val keyPresent = hasReleaseKey
     doFirst {
-        check(hasReleaseKey) {
+        check(keyPresent) {
             "A release build needs the release key: set pocketslicer.releaseStoreFile, releaseStorePassword, " +
                 "releaseKeyAlias and releaseKeyPassword (android/README.md). Debug builds use the debug key."
         }
