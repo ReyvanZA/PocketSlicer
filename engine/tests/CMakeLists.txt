@@ -1,4 +1,3 @@
-# Catch2 v3 as vendored by upstream OrcaSlicer (tests/catch2).
 set(CATCH_INSTALL_DOCS OFF CACHE BOOL "" FORCE)
 set(CATCH_INSTALL_EXTRAS OFF CACHE BOOL "" FORCE)
 add_subdirectory("${ORCA_SOURCE_DIR}/tests/catch2" catch2 EXCLUDE_FROM_ALL)

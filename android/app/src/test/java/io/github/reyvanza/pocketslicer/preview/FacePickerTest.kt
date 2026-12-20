@@ -12,15 +12,14 @@ import kotlin.math.PI
 
 class FacePickerTest {
     private val outward = intArrayOf(
-        0, 3, 2, 0, 2, 1, // bottom
-        4, 5, 6, 4, 6, 7, // top
-        0, 1, 5, 0, 5, 4, // front (y = 0)
-        3, 7, 6, 3, 6, 2, // back
-        0, 4, 7, 0, 7, 3, // left
-        1, 2, 6, 1, 6, 5, // right
+        0, 3, 2, 0, 2, 1,
+        4, 5, 6, 4, 6, 7,
+        0, 1, 5, 0, 5, 4,
+        3, 7, 6, 3, 6, 2,
+        0, 4, 7, 0, 7, 3,
+        1, 2, 6, 1, 6, 5,
     )
 
-    /** A box with its corner at (x, y, z), [size] mm, as a mesh's vertices (x, y, z) and triangles. */
     private fun box(x: Float, y: Float, z: Float, size: Float, flipped: Boolean = false): Pair<FloatArray, IntArray> {
         val corners = listOf(0 to 0, 1 to 0, 1 to 1, 0 to 1)
         val v = FloatArray(24)
@@ -57,12 +56,10 @@ class FacePickerTest {
     fun theRayThroughTheMiddleOfTheViewRunsAlongTheCameraAxis() {
         val r = front.ray(50f, 50f, 100f, 100f)
         assertArrayEquals(floatArrayOf(110f, -90f, 10f, 0f, 1f, 0f), r, 1e-4f)
-        // Right of the middle is +X seen from the front; up on the screen is +Z.
         val right = front.ray(100f, 50f, 100f, 100f)
         assertTrue(right[3] > 0.1f)
         val up = front.ray(50f, 0f, 100f, 100f)
         assertTrue(up[5] > 0.1f)
-        // Unit length, and it agrees with the projection: a point on the ray lands on that pixel.
         val len = Math.sqrt((right[3] * right[3] + right[4] * right[4] + right[5] * right[5]).toDouble())
         assertEquals(1.0, len, 1e-5)
         val m = Mat4.multiply(front.projectionMatrix(1f, 200f), front.viewMatrix())
@@ -113,8 +110,8 @@ class FacePickerTest {
     fun theCloserOfTwoModelsWinsAndNegativeVolumesAreNotTouched() {
         val near = plate(
             Triple(box(100f, 100f, 0f, 20f), PlatePreview.Kind.PART, 0),
-            Triple(box(100f, 40f, 0f, 20f), PlatePreview.Kind.PART, 3), // nearer the viewer at y 40..60
-            Triple(box(100f, 0f, 0f, 20f), PlatePreview.Kind.NEGATIVE_VOLUME, 5), // nearest, but see-through
+            Triple(box(100f, 40f, 0f, 20f), PlatePreview.Kind.PART, 3),
+            Triple(box(100f, 0f, 0f, 20f), PlatePreview.Kind.NEGATIVE_VOLUME, 5),
         )
         val hit = FacePicker.pick(near, front.ray(50f, 50f, 100f, 100f))!!
         assertEquals(3, hit.mesh.copy)
@@ -126,7 +123,6 @@ class FacePickerTest {
         val p = plate(Triple(box(100f, 100f, 0f, 20f), PlatePreview.Kind.PART, 0))
         assertNull(FacePicker.pick(p, front.ray(2f, 2f, 100f, 100f)))
         assertNull(FacePicker.pick(plate(), front.ray(50f, 50f, 100f, 100f)))
-        // Behind the viewer: not a hit.
         val behind = floatArrayOf(110f, 0f, 10f, 0f, -1f, 0f)
         assertNull(FacePicker.pick(p, behind))
     }
@@ -135,7 +131,7 @@ class FacePickerTest {
     fun aRayMeetsAHorizontalPlaneOnlyAheadOfIt() {
         val down = floatArrayOf(10f, 20f, 100f, 0.6f, 0f, -0.8f)
         assertArrayEquals(floatArrayOf(85f, 20f), FacePicker.onPlane(down, 0f)!!, 1e-3f)
-        assertNull(FacePicker.onPlane(floatArrayOf(0f, 0f, 10f, 1f, 0f, 0f), 0f)) // level
-        assertNull(FacePicker.onPlane(floatArrayOf(0f, 0f, 10f, 0f, 1f, 0.5f), 0f)) // away from it
+        assertNull(FacePicker.onPlane(floatArrayOf(0f, 0f, 10f, 1f, 0f, 0f), 0f))
+        assertNull(FacePicker.onPlane(floatArrayOf(0f, 0f, 10f, 0f, 1f, 0.5f), 0f))
     }
 }

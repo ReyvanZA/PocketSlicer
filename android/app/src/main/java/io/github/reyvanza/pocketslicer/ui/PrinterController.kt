@@ -31,34 +31,27 @@ sealed interface CheckState {
     data class Failed(val error: String) : CheckState
 }
 
-/** Sending one G-code to the printer. [gcode] ties the state to the result it belongs to. */
 sealed interface SendState {
     data object Idle : SendState
     data class Sending(val gcode: File, val print: Boolean, val percent: Int = 0) : SendState
     data class Sent(
         val gcode: File,
         val print: Boolean,
-        /** The file's name on the printer. */
         val remoteName: String,
         val printStarted: Boolean,
         val printQueued: Boolean,
-        /** Where it went, for "View in printer". */
         val address: PrinterAddress,
     ) : SendState
     data class Failed(val gcode: File, val print: Boolean, val error: String) : SendState
 }
 
-/** Watching the print on the printer. */
 sealed interface MonitorState {
     data object Idle : MonitorState
-    /** Asked, no answer yet. */
     data object Connecting : MonitorState
     data class Live(val snapshot: PrintSnapshot) : MonitorState
-    /** The last reading failed; the earlier one, if any, is kept. */
     data class Lost(val error: String, val last: PrintSnapshot?) : MonitorState
 }
 
-/** Looking up the cameras the printer knows. */
 sealed interface CameraLookup {
     data object Idle : CameraLookup
     data object Looking : CameraLookup
@@ -67,23 +60,15 @@ sealed interface CameraLookup {
 }
 
 data class PrinterUiState(
-    /** A pause, resume or cancel is on its way to the printer. */
     val controlling: PrintAction? = null,
     val cameraLookup: CameraLookup = CameraLookup.Idle,
     val monitor: MonitorState = MonitorState.Idle,
-    /** The saved connection; null until one is set up. */
     val config: PrinterConfig? = null,
     val check: CheckState = CheckState.Idle,
     val send: SendState = SendState.Idle,
-    /** A one-off message for the screen; cleared with [PrinterController.messageShown]. */
     val message: String? = null,
 )
 
-/**
- * The printer connection (Mainsail / Moonraker): set it up, test it, and send
- * a sliced G-code, with or without starting the print. No Android types, so
- * it is unit-tested on the JVM with a fake [PrinterLink]. Call from the main thread.
- */
 class PrinterController(
     private val scope: CoroutineScope,
     private val store: PrinterStore,
@@ -95,14 +80,11 @@ class PrinterController(
     val state: StateFlow<PrinterUiState> = _state.asStateFlow()
 
     private var checking: Job? = null
-    /** Set by [cancelSend]; the upload checks it between chunks. */
     @Volatile private var cancelRequested = false
-    /** The result being sent left the screen during the upload, so its outcome goes in a message. */
     private var resultGone = false
 
     val sendingNow: Boolean get() = _state.value.send is SendState.Sending
 
-    /** Reads the settings form; an error message for the screen when the address is not one. */
     fun configFrom(addressText: String, apiKey: String): Result<PrinterConfig> {
         val address = PrinterAddress.parse(addressText)
             ?: return Result.failure(
@@ -115,7 +97,6 @@ class PrinterController(
         return Result.success(PrinterConfig(address, apiKey.trim()))
     }
 
-    /** Saves the connection. Returns an error for the screen, or null when saved. */
     fun save(addressText: String, apiKey: String, webcamEnabled: Boolean = false, webcamUrl: String = ""): String? {
         val parsed = configFrom(addressText, apiKey).getOrElse { return it.message }
         WebcamConfig.problem(webcamEnabled, webcamUrl, parsed.address)?.let { return it }
@@ -128,7 +109,6 @@ class PrinterController(
         return null
     }
 
-    /** Forgets the connection. Not while a G-code is being sent. */
     fun forget() {
         if (sendingNow) return
         checking?.cancel()
@@ -137,7 +117,6 @@ class PrinterController(
         _state.update { PrinterUiState(message = "Printer removed") }
     }
 
-    /** Tests a connection (the one being typed, saved or not): reaches Moonraker and reads Klipper's state. */
     fun test(addressText: String, apiKey: String) {
         val config = configFrom(addressText, apiKey).getOrElse { e ->
             _state.update { it.copy(check = CheckState.Failed(e.message.orEmpty())) }
@@ -157,16 +136,11 @@ class PrinterController(
         }
     }
 
-    /** The test result belongs to the values tested; editing them clears it. */
     fun clearCheck() {
         checking?.cancel()
         _state.update { it.copy(check = CheckState.Idle) }
     }
 
-    /**
-     * Uploads [gcode] to the saved printer's G-code folder under its own name,
-     * and starts printing it when [print] is true. One at a time.
-     */
     fun send(gcode: File, print: Boolean) {
         val config = _state.value.config ?: return
         if (sendingNow) return
@@ -194,25 +168,14 @@ class PrinterController(
                 SendState.Failed(gcode, print, e.message ?: e.javaClass.simpleName)
             }
             Log.i(TAG, if (next is SendState.Failed) "Send failed: ${next.error}" else "Send finished")
-            // The result's card shows the outcome; a message too would cover the buttons
-            // under it. Only a result that has left the screen needs the message.
             _state.update { it.copy(send = next, message = if (resultGone) sentMessage(next) else null) }
         }
     }
 
-    /**
-     * Stops the upload while the file is still being sent. Once all of it is
-     * sent the printer may already be printing it, so the answer is awaited and shown.
-     */
     fun cancelSend() {
         if (sendingNow) cancelRequested = true
     }
 
-    /**
-     * The sliced result changed (a new slice, an import, or changed settings):
-     * a finished send belonged to the old one. While sending, the outcome is
-     * kept and also shown as a message, since its card is gone.
-     */
     fun resultChanged() {
         if (sendingNow) {
             resultGone = true
@@ -223,10 +186,6 @@ class PrinterController(
 
     private var monitoring: Job? = null
 
-    /**
-     * Reads the printer's print job every few seconds until [stopMonitoring],
-     * or until the job is over (complete, cancelled, error). Safe to call again.
-     */
     fun startMonitoring() {
         val config = _state.value.config ?: return
         if (monitoring?.isActive == true) return
@@ -239,8 +198,6 @@ class PrinterController(
                 try {
                     val snap = withContext(io) { link.printSnapshot(config) }
                     if (!snap.finished) seenActive = true
-                    // Right after a print starts the printer can still report the last job's
-                    // "complete" or "standby"; wait for it to move on before believing it.
                     val stale = snap.finished && !seenActive && polls <= STALE_POLLS
                     if (!stale) _state.update { it.copy(monitor = MonitorState.Live(snap)) }
                     if (snap.finished && !stale) return@launch
@@ -261,10 +218,6 @@ class PrinterController(
         }
     }
 
-    /**
-     * Pauses, resumes or cancels the running print, then reads the printer once
-     * so the screen shows the new state. One at a time.
-     */
     fun control(action: PrintAction) {
         val config = _state.value.config ?: return
         if (_state.value.controlling != null) return
@@ -280,7 +233,6 @@ class PrinterController(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    // The next poll shows the state; the control itself went through.
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -293,7 +245,6 @@ class PrinterController(
 
     private var looking: Job? = null
 
-    /** Asks the printer at the address and key being typed (saved or not) which cameras it knows, to fill in the camera address. */
     fun findCameras(addressText: String, apiKey: String) {
         val config = configFrom(addressText, apiKey).getOrElse { e ->
             _state.update { it.copy(cameraLookup = CameraLookup.Failed(e.message.orEmpty())) }
@@ -340,7 +291,6 @@ class PrinterController(
 
     private companion object {
         const val TAG = "PrinterController"
-        /** Polls that may still show the previous job before a finished state is believed. */
         const val STALE_POLLS = 5
     }
 }

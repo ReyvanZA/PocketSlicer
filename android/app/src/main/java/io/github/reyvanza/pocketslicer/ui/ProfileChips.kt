@@ -33,11 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.reyvanza.pocketslicer.R
 
-/**
- * Printer, material and process chips for the active profile. A chip opens a bottom sheet with a
- * radio list of the saved profiles and a link to the Profiles screen. A profile is one printer,
- * material and process together, so choosing in any sheet switches the whole profile.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileChipRow(
@@ -47,7 +42,6 @@ fun ProfileChipRow(
     onManage: () -> Unit,
     onAddFromLibrary: (printerId: String?, materialId: String?) -> Unit,
 ) {
-    // Saved as a name so it survives rotation; null is closed.
     var openKind by rememberSaveable { mutableStateOf<String?>(null) }
     var libraryOpen by rememberSaveable { mutableStateOf(false) }
     val kind = openKind?.let { name -> ChipKind.entries.firstOrNull { it.name == name } }
@@ -97,7 +91,6 @@ fun ProfileChipRow(
             }
         }
     }
-    // A slice or upload that starts closes the dialog for good; it does not come back when that ends.
     LaunchedEffect(enabled) { if (!enabled) libraryOpen = false }
     if (libraryOpen && enabled) {
         LibraryDialog(

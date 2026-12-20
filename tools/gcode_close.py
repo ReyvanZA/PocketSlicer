@@ -27,10 +27,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import gcode_diff  # noqa: E402
+import gcode_diff
 
 BBOX_TOLERANCE_MM = 0.01
-TOTALS_TOLERANCE = 0.001  # 0.1 %
+TOTALS_TOLERANCE = 0.001
 MIN_POINT_MATCH = 0.90
 MOVE = re.compile(r"^G[0123](?=\s)")
 AXIS = re.compile(r"\s([XYE])(-?\d*\.?\d+)")
@@ -40,14 +40,12 @@ TOTALS = {
         r"^; estimated printing time \(normal mode\) = (?:(\d+)d )?(?:(\d+)h )?(?:(\d+)m )?(\d+)s"),
 }
 
-
 class Summary:
-    """What the close-match rules look at, read from one G-code file."""
 
     def __init__(self, lines):
         self.config = []
         self.z = []
-        self.layers = [[]]  # extrusion end points per layer, in 0.001 mm units
+        self.layers = [[]]
         x = y = None
         self.bbox = None
         self.totals = {}
@@ -86,16 +84,12 @@ class Summary:
                         else:
                             self.totals[key] = sum(float(v) for v in m.group(1).split(","))
 
-
 def _hits(reference, points):
-    """How many of `points` lie within one unit of a point in `reference`."""
     ref = set(reference)
     return sum(1 for x, y in points
                if any((x + dx, y + dy) in ref for dx in (-1, 0, 1) for dy in (-1, 0, 1)))
 
-
 def compare(golden_lines, candidate_lines):
-    """Return (ok, report lines) for the close-match rules."""
     g, c = Summary(golden_lines), Summary(candidate_lines)
     problems = []
 
@@ -134,8 +128,7 @@ def compare(golden_lines, candidate_lines):
         for index, (gl, cl) in enumerate(zip(g.layers, c.layers)):
             if bool(gl) != bool(cl):
                 problems.append(f"layer {index} has extrusions in only one file")
-            # Both directions: candidate points found in the golden file, and
-            # golden points found in the candidate (catches missing extrusions).
+
             hits += _hits(gl, cl) + _hits(cl, gl)
             total += len(cl) + len(gl)
         share = hits / total if total else 1.0
@@ -143,7 +136,6 @@ def compare(golden_lines, candidate_lines):
             problems.append(f"only {share:.1%} of points match desktop (need {MIN_POINT_MATCH:.0%})")
     summary = f"{len(c.layers) - 1} layers, {share:.1%} of points identical"
     return not problems, ([summary] + problems)
-
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -159,7 +151,6 @@ def main(argv=None):
     ok, report = compare(golden, candidate)
     print(("close match: " if ok else "not a close match: ") + "\n  ".join(report))
     return 0 if ok else 1
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -51,7 +51,6 @@ class RedactorTest {
 
     @Test
     fun ignoresBlankAndTooShortSecrets() {
-        // A "key" of one letter would otherwise wipe every such letter from the log.
         val out = Redactor(listOf("", " ", "a", "ab")).redact("banana and abacus")
         assertEquals("banana and abacus", out)
     }

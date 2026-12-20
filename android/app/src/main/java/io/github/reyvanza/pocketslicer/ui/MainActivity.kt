@@ -45,7 +45,6 @@ class MainActivity : ComponentActivity() {
         if (uri != null) viewModel.save(uri, displayName(uri) ?: "G-code")
     }
 
-    /** The exported log is written to the cache first, so a rotation between the dialog and its result loses nothing. */
     private val createLog = registerForActivityResult(ActivityResultContracts.CreateDocument(LOG_MIME)) { uri ->
         if (uri != null) saveLog(uri)
     }
@@ -55,7 +54,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        // Slicing works either way; without the permission the progress notification is hidden.
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,7 +64,6 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 var navState by rememberSaveable { mutableStateOf(BackStack.START.encode()) }
                 val nav = BackStack.decode(navState)
-                // Real back stack: Back closes a screen opened on top, then leaves Slice or Print for Prepare.
                 BackHandler(enabled = nav.canGoBack) { nav.back()?.let { navState = it.encode() } }
                 val goBack = { nav.back()?.let { navState = it.encode() }; Unit }
                 fun open(route: Route) { navState = nav.open(route).encode() }
@@ -131,9 +128,7 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
-    /** "Open with" (ACTION_VIEW) and the share sheet (ACTION_SEND). */
     private fun handleIntent(intent: Intent?) {
-        // A browser shares a page's address as text; a file manager shares the file itself.
         if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
             viewModel.shareLink(intent.getStringExtra(Intent.EXTRA_TEXT))
             return
@@ -148,12 +143,10 @@ class MainActivity : ComponentActivity() {
 
     private fun openSource() = openUrl(BuildConfig.SOURCE_URL)
 
-    /** Opens a web page in the browser, e.g. the printer's Mainsail. */
     private fun openUrl(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
     }
 
-    /** Crash reports go out only when the user shares them (AboutScreen). */
     private fun shareText(text: String) {
         val send = Intent(Intent.ACTION_SEND)
             .setType("text/plain")
@@ -162,14 +155,12 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, null))
     }
 
-    /** The app log and crash reports, with the printer address and API key hidden. */
     private fun buildLog(): String {
         val crashes = runCatching { PocketSlicerApp.reports(application).shareText() }
             .getOrElse { "(could not read the crash reports: ${it.message ?: it.javaClass.simpleName})" }
         return LogReport.build(PocketSlicerApp.about(), Logcat().read(), crashes, redactor())
     }
 
-    /** Hides the saved printer address and API key (and anything shaped like them) from text that leaves the viewer. */
     private fun redactor(): Redactor {
         val config = viewModel.printer.state.value.config
         return Redactor(listOfNotNull(config?.apiKey, config?.address?.toString(), config?.address?.host))
@@ -231,7 +222,6 @@ class MainActivity : ComponentActivity() {
         }
 
     companion object {
-        /** No registered type exists; this one keeps the .gcode name in the save dialog. */
         const val GCODE_MIME = "text/x-gcode"
         const val LOG_MIME = "text/plain"
         private const val LOG_FILE = "pocketslicer-log.txt"

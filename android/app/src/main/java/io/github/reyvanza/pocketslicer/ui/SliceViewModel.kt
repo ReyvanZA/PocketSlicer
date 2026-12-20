@@ -24,7 +24,6 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
 
-/** Holds the controllers across screen rotations; owns the engine connection. */
 class SliceViewModel(app: Application, private val saved: androidx.lifecycle.SavedStateHandle) : AndroidViewModel(app) {
     private val client = EngineClient(app)
     private val importer = ModelImporter(app.contentResolver, File(app.cacheDir, "import"))
@@ -44,16 +43,13 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
     val advanced = AdvancedSettingsController(viewModelScope, client, profiles::activeProfilePath)
 
     init {
-        // Android may end the app in the background: the model and choices come back from the saved state.
         SavedSession.fromJson(saved.get<String>(SESSION_KEY))?.let(controller::restore)
         viewModelScope.launch {
             controller.state.map { it.session() }.filterNotNull().distinctUntilChanged().collect { saved[SESSION_KEY] = it.toJson() }
         }
-        // A different profile means different values behind the quick settings.
         viewModelScope.launch {
             profiles.state.map { it.active.id }.distinctUntilChanged().drop(1).collect { controller.profileChanged() }
         }
-        // A send belongs to the result it was made for; results with the same name must not inherit it.
         viewModelScope.launch {
             controller.state.map { it.phase }.distinctUntilChanged().collect { if (it !is Phase.Sliced) printer.resultChanged() }
         }
@@ -61,12 +57,10 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
 
     fun open(uri: Uri) = controller.import { importer.import(uri) }
 
-    /** A link another app shared with us. It only fills the "Open link" dialog: the user confirms before anything is fetched. */
     val sharedLink = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     fun shareLink(text: String?) { sharedLink.value = text?.takeIf { it.isNotBlank() } }
 
-    /** Downloads the model behind a shared or pasted link (ModelUrl says which links work). */
     fun openLink(text: String?) = controller.import {
         when (val link = ModelUrl.resolve(text)) {
             is ModelLink.Unsupported -> throw IOException(link.reason)
@@ -76,7 +70,7 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
                     val got = downloader.download(link.url, link.nameHint, target)
                     importer.importFile(got.displayName, target)
                 } finally {
-                    target.delete() // a failed or refused download leaves nothing behind
+                    target.delete()
                 }
             }
         }
@@ -85,7 +79,6 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
     fun save(uri: Uri, name: String) =
         controller.save({ getApplication<Application>().contentResolver.openOutputStream(uri, "wt") }, name)
 
-    /** Copies a picked OrcaSlicer file into the cache, named so the engine knows its kind. */
     fun importProfile(uri: Uri) = profiles.import {
         val resolver = getApplication<Application>().contentResolver
         var size: Long? = null
@@ -108,11 +101,9 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
         PickedProfileFile(name, target)
     }
 
-    /** Imports the open project's own settings as a profile, which then becomes the active one. */
     fun useProjectSettings() {
         val model = controller.state.value.model ?: return
         profiles.import {
-            // The import deletes its source afterwards, so it gets a copy.
             val dir = File(getApplication<Application>().cacheDir, "profile-import")
             dir.deleteRecursively()
             val target = File(dir, "source.3mf")

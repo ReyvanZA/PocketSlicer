@@ -10,24 +10,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** What the advanced list shows: OrcaSlicer's settings and the active profile's own values. */
 data class AdvancedState(
     val defs: List<SettingDef> = emptyList(),
-    /** The profile's own value of each setting (OrcaSlicer text format). */
     val values: Map<String, String> = emptyMap(),
-    /** The profile the values came from ("" = built-in). */
     val profilePath: String? = null,
     val loading: Boolean = false,
     val error: String? = null,
     val query: String = "",
-    /** Show advanced and expert settings too, not only the simple ones. */
     val showAll: Boolean = false,
 ) {
-    /** The settings to list for [query] and [showAll], grouped by category in OrcaSlicer's order. */
     fun visible(changed: Set<String> = emptySet()): List<Pair<String, List<SettingDef>>> {
         val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         return defs.asSequence()
-            // A search, or a change, shows a setting whatever its level.
             .filter { showAll || words.isNotEmpty() || it.mode == "simple" || it.key in changed }
             .filter { d ->
                 val text = "${d.label} ${d.key} ${d.category} ${d.tooltip}".lowercase()
@@ -38,11 +32,6 @@ data class AdvancedState(
     }
 }
 
-/**
- * Loads the advanced list for the active profile. The changes themselves live
- * in [SliceController] (UiState.advanced), next to the quick settings. Main
- * thread; no Android types, so it is unit-tested on the JVM.
- */
 class AdvancedSettingsController(
     private val scope: CoroutineScope,
     private val client: SliceClient,
@@ -51,7 +40,6 @@ class AdvancedSettingsController(
     private val _state = MutableStateFlow(AdvancedState())
     val state: StateFlow<AdvancedState> = _state.asStateFlow()
 
-    /** Reads the list and the active profile's values, unless already read for that profile. */
     fun load() {
         val s = _state.value
         val path = profilePath()
@@ -67,7 +55,6 @@ class AdvancedSettingsController(
             } catch (e: Exception) {
                 _state.update { it.copy(loading = false, error = e.message ?: e.javaClass.simpleName) }
             }
-            // The profile changed while reading: read again for the new one.
             if (path != profilePath()) load()
         }
     }

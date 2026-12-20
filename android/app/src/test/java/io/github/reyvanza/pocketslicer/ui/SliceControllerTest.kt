@@ -60,9 +60,7 @@ class SliceControllerTest {
             return values()
         }
 
-        /** Every inspect() call: plate and centring. */
         val inspections = mutableListOf<Pair<Int, Boolean>>()
-        /** Answers inspect(); the default describes two plates, falling back to the first for others. */
         val placements = mutableListOf<Placement>()
         var fitScale = 0.5
         var inspection: suspend (Int, Boolean) -> ModelInspection = { plate, _ ->
@@ -74,11 +72,8 @@ class SliceControllerTest {
                 info = ModelInfo(plates, if (plate in plates.indices) plate else 0, listOf(ObjectSummary("cube", 20.0, 20.0, 20.0)), fitScale),
             )
         }
-        /** The preview path of each inspect() call. */
         val previewPaths = mutableListOf<String>()
-        /** When set, inspect() reports this instead of writing the preview it was asked for. */
         var previewError: String? = null
-        /** When set, an inspection with edits fails as the engine does for an edit naming no copy. */
         var failWhenEdited = false
         override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String): ModelInspection {
             inspections += placement.plate to placement.centerOnBed
@@ -204,7 +199,6 @@ class SliceControllerTest {
             ids += sliced.sliceId
             files += sliced.gcode
         }
-        // Same model, no stats: the same file name both times, but not the same slice.
         assertEquals(files[0], files[1])
         assertTrue(ids[0] != ids[1])
     }
@@ -282,7 +276,7 @@ class SliceControllerTest {
         c.slice()
         advanceUntilIdle()
         c.cancel()
-        c.cancel() // a second tap sends nothing more
+        c.cancel()
         val id = client.jobs.single().id
         assertEquals(listOf(id), client.canceled)
         assertEquals(true, (c.state.value.phase as Phase.Slicing).canceling)
@@ -317,7 +311,7 @@ class SliceControllerTest {
     @Test
     fun busyStatesIgnoreNewWork() = runTest {
         val c = controller()
-        c.slice() // no model
+        c.slice()
         assertEquals(Phase.NoModel, c.state.value.phase)
         c.import { model() }
         advanceUntilIdle()
@@ -391,7 +385,6 @@ class SliceControllerTest {
 
     @Test
     fun aFailedImportKeepsAProfileThatLoadedMeanwhile() = runTest {
-        // The profile read is still running when a second, failing import starts.
         val gate = CompletableDeferred<Unit>()
         val slow = object : SliceClient by client {
             override suspend fun profileValues(keys: List<String>, profilePath: String): Map<String, String> { gate.await(); return ENDER }
@@ -428,7 +421,7 @@ class SliceControllerTest {
         client.reply.complete(JobResult(client.jobs.single().id, JobResult.Status.OK))
         advanceUntilIdle()
         assertTrue(c.state.value.phase is Phase.Sliced)
-        c.changeSettings { it } // no change keeps the result
+        c.changeSettings { it }
         assertTrue(c.state.value.phase is Phase.Sliced)
         c.changeSettings { it.copy(layerHeight = 0.16) }
         assertEquals(Phase.Ready, c.state.value.phase)
@@ -452,7 +445,7 @@ class SliceControllerTest {
         c.import { model() }
         advanceUntilIdle()
         c.changeSettings { it.copy(walls = 2) }
-        c.changeSettings { it.copy(walls = 3) } // back to the profile's 3
+        c.changeSettings { it.copy(walls = 3) }
         assertEquals(QuickSettings(), c.state.value.settings)
         c.changeSettings { it.copy(walls = 99) }
         assertEquals(QuickSettings.MAX_WALLS, c.state.value.settings.walls)
@@ -469,7 +462,7 @@ class SliceControllerTest {
         c.import { model() }
         advanceUntilIdle()
         assertEquals(ProfileState.Failed("The engine process stopped"), c.state.value.profile)
-        c.changeSettings { it.copy(walls = 5) } // nothing to change against
+        c.changeSettings { it.copy(walls = 5) }
         assertEquals(QuickSettings(), c.state.value.settings)
         c.slice()
         advanceUntilIdle()
@@ -503,7 +496,6 @@ class SliceControllerTest {
         val c = controller()
         c.import { model() }
         advanceUntilIdle()
-        // the active profile changed since the quick settings read it
         profilePath = "/profiles/other.ini"
         c.slice()
         advanceUntilIdle()
@@ -645,7 +637,6 @@ class SliceControllerTest {
         c.changeSettings { it.copy(walls = 5) }
         c.import { model() }
         advanceUntilIdle()
-        // The profile changed, but profileChanged() has not run yet.
         profilePath = "/files/profiles/petg.ini"
         c.slice()
         advanceUntilIdle()
@@ -672,7 +663,7 @@ class SliceControllerTest {
         c2.loadProfile()
         advanceUntilIdle()
         profilePath = "/files/profiles/new.ini"
-        c2.profileChanged() // the read in flight is for the old profile
+        c2.profileChanged()
         gate.complete(Unit)
         advanceUntilIdle()
         assertEquals(listOf("", "/files/profiles/new.ini"), client.profilePathsRead)
@@ -718,7 +709,7 @@ class SliceControllerTest {
         advanceUntilIdle()
         c.slice()
         advanceUntilIdle()
-        c.selectPlate(1) // busy: ignored
+        c.selectPlate(1)
         c.setCenterOnBed(true)
         assertEquals(0, c.state.value.plate)
         assertFalse(c.state.value.centerOnBed)
@@ -729,7 +720,7 @@ class SliceControllerTest {
         assertTrue(c.state.value.phase is Phase.Sliced)
         c.selectPlate(1)
         assertEquals(Phase.Ready, c.state.value.phase)
-        c.selectPlate(7) // not a plate
+        c.selectPlate(7)
         assertEquals(1, c.state.value.plate)
         advanceUntilIdle()
     }
@@ -745,7 +736,6 @@ class SliceControllerTest {
         }
         c.import { model() }
         advanceUntilIdle()
-        // The first answer is held back; a centring choice asks again.
         assertTrue(c.state.value.inspecting)
         c.setCenterOnBed(true)
         advanceUntilIdle()
@@ -766,13 +756,11 @@ class SliceControllerTest {
         client.inspection = { _, _ -> ModelInspection(false, "The slicing engine stopped unexpectedly. Please try again.") }
         c.setCenterOnBed(true)
         advanceUntilIdle()
-        // The last description stays on screen, without its stale fit factor.
         assertEquals(described!!.copy(info = described.info.copy(fitScale = 0.0)), c.state.value.inspection)
         val error = c.state.value.notices.single()
         assertEquals(EngineMessage.Severity.ERROR, error.severity)
         assertTrue(error.text.startsWith("The slicing engine stopped"))
 
-        // A later slice that works does not keep showing the old error.
         c.slice()
         advanceUntilIdle()
         val job = client.jobs.single()
@@ -867,12 +855,10 @@ class SliceControllerTest {
         c.import { model() }
         advanceUntilIdle()
         c.edit(ModelEdit.Rotate(0, 0, 15.0))
-        // No advance: the engine has not answered, so the next edit would be measured on a stale view.
         c.edit(ModelEdit.Move(0, 0, 5.0, 0.0))
         c.undoEdit()
         advanceUntilIdle()
         assertEquals(listOf<ModelEdit>(ModelEdit.Rotate(0, 0, 15.0)), c.state.value.edits)
-        // Nothing to take back, or an invalid edit: no new inspection.
         val count = client.placements.size
         c.edit(ModelEdit.Move(0, 0, Double.NaN, 0.0))
         c.resetEdits()
@@ -905,11 +891,10 @@ class SliceControllerTest {
         c.import { model() }
         advanceUntilIdle()
         assertTrue(c.edit(ModelEdit.LayOnFace(0, 0, 0.0, 0.0, 1.0)))
-        assertEquals(false, c.edit(ModelEdit.Move(0, 0, 1.0, 1.0))) // still inspecting
+        assertEquals(false, c.edit(ModelEdit.Move(0, 0, 1.0, 1.0)))
         advanceUntilIdle()
         assertEquals(false, c.edit(ModelEdit.Move(0, 0, Double.NaN, 1.0)))
         assertNull(c.state.value.message)
-        // Fill the list with edits that never fold together.
         repeat(ModelEdit.MAX_EDITS) {
             c.edit(ModelEdit.LayOnFace(0, 0, 0.0, 0.0, 1.0 + it))
             advanceUntilIdle()
@@ -943,8 +928,8 @@ class SliceControllerTest {
         advanceUntilIdle()
         c.setScale(2.0)
         advanceUntilIdle()
-        client.fitScale = 0.33337 // relative to the 200 % now shown
-        c.setScale(2.0) // unchanged: no new inspection
+        client.fitScale = 0.33337
+        c.setScale(2.0)
         c.setLayFlat(true)
         advanceUntilIdle()
         c.scaleToFit()
@@ -956,18 +941,17 @@ class SliceControllerTest {
     @Test
     fun scalesThatCannotWorkAreIgnored() = runTest {
         val c = controller()
-        c.setScale(2.0) // no model yet
+        c.setScale(2.0)
         assertEquals(1.0, c.state.value.scale, 0.0)
         c.import { model() }
         advanceUntilIdle()
         for (bad in listOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY, 2000.0)) c.setScale(bad)
         assertEquals(1.0, c.state.value.scale, 0.0)
-        client.fitScale = 0.0 // the engine could not tell
+        client.fitScale = 0.0
         c.setLayFlat(true)
         advanceUntilIdle()
         c.scaleToFit()
         assertEquals(1.0, c.state.value.scale, 0.0)
-        // Repeated taps do not pile up float noise.
         c.scaleBy(0.1)
         c.scaleBy(10.0)
         assertEquals(1.0, c.state.value.scale, 0.0)
@@ -984,7 +968,7 @@ class SliceControllerTest {
         c.scaleBy(25.4)
         advanceUntilIdle()
         assertEquals(0.0, c.state.value.inspection!!.info.fitScale, 0.0)
-        c.scaleToFit() // the old factor was for 100 %, not 2540 %
+        c.scaleToFit()
         assertEquals(25.4, c.state.value.scale, 0.0)
         client.inspection = default
         advanceUntilIdle()
@@ -997,8 +981,8 @@ class SliceControllerTest {
         advanceUntilIdle()
         c.setAdvanced("sparse_infill_density", "40%", "15%")
         c.setAdvanced("ironing_type", "top", "no ironing")
-        c.setAdvanced("wall_loops", "9", "3") // a quick setting's key: refused
-        c.setAdvanced("ironing_type", "no ironing", "no ironing") // back to the profile's value
+        c.setAdvanced("wall_loops", "9", "3")
+        c.setAdvanced("ironing_type", "no ironing", "no ironing")
         assertEquals(mapOf("sparse_infill_density" to "40%"), c.state.value.advanced)
         c.slice()
         advanceUntilIdle()
@@ -1008,11 +992,9 @@ class SliceControllerTest {
         File(job.gcodePath).writeText("G28\n")
         client.reply.complete(JobResult(job.id, JobResult.Status.OK, stats = SliceStats(83 * 60.0, 1.0, 1.0, 5, 0.1, "PLA", 0.2)))
         advanceUntilIdle()
-        // The finished G-code is named like the desktop's: model, filament, layers, time.
         val sliced = c.state.value.phase as Phase.Sliced
         assertEquals("Cube 20_PLA_0.2mm_1h23m.gcode", sliced.gcodeName)
         assertEquals("G28\n", sliced.gcode.readText())
-        // A change clears the old result; a new profile clears the changes.
         c.setAdvanced("sparse_infill_density", null)
         assertEquals(Phase.Ready, c.state.value.phase)
         c.setAdvanced("sparse_infill_density", "30%")
@@ -1091,7 +1073,6 @@ class SliceControllerTest {
 
         client.inspection = { _, _ -> ModelInspection(true, info = ModelInfo(listOf(PlateInfo(0, "", 1)))) }
         c.import { model() }
-        // The old model's view goes as soon as the new one is open.
         advanceUntilIdle()
         val next = c.state.value.preview!!
         assertFalse(shown.exists())

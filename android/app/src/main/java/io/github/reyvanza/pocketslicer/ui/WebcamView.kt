@@ -36,10 +36,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * The printer's live camera. Shows nothing at all when the camera is off in the
- * printer settings. Reads only while on screen, and reconnects on "Try again".
- */
 @Composable
 fun WebcamView(config: PrinterConfig, source: WebcamSource) {
     val url = config.webcam.resolve(config.address) ?: return
@@ -47,13 +43,11 @@ fun WebcamView(config: PrinterConfig, source: WebcamSource) {
     var error by remember(config) { mutableStateOf<String?>(null) }
     var attempt by remember(config) { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // Reads only while the app is on screen; in the background the connection is closed.
     LaunchedEffect(config, attempt, lifecycle) {
         error = null
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             try {
                 source.frames(url, config).collect { bytes ->
-                    // Decoding a picture is work for a background thread.
                     val bmp = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
                     if (bmp != null) frame = bmp
                 }
@@ -62,7 +56,6 @@ fun WebcamView(config: PrinterConfig, source: WebcamSource) {
             } catch (e: Exception) {
                 frame = null
                 error = e.message ?: e.javaClass.simpleName
-                // Stay stopped until "Try again", also across the app coming back.
                 awaitCancellation()
             }
         }

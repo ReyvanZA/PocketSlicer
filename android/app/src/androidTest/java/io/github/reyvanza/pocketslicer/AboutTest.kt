@@ -19,7 +19,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The About screen: credit, version, licence texts, and the opt-in crash reports (off by default). */
 @RunWith(AndroidJUnit4::class)
 class AboutTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -43,7 +42,6 @@ class AboutTest {
 
             compose.onNodeWithTag("crashReports").performScrollTo().assertIsOff().performClick().assertIsOn()
             assertTrue(reports.enabled)
-            // A crash is kept once the user has opted in.
             reports.recordCrash("test", "main", IllegalStateException("on-phone test"))
             assertTrue(reports.list().single().readText().contains("on-phone test"))
             compose.onNodeWithTag("crashReports").performClick().assertIsOff()

@@ -1,4 +1,3 @@
-"""Unit tests for tools/android_gate.py (adb is replaced by a fake)."""
 import contextlib
 import importlib.util
 import io
@@ -17,10 +16,7 @@ _spec.loader.exec_module(ag)
 
 GOLDEN = "; HEADER_BLOCK_START\n; HEADER_BLOCK_END\nG28\nG1 X1 E1\n"
 
-
 class FakeAdb:
-    """Stands in for subprocess.run on adb. Records calls; `pslice` handles shell
-    commands that run pslice and returns (returncode, stdout)."""
 
     def __init__(self, pslice=None, fail_on=None, pulled=GOLDEN):
         self.calls = []
@@ -53,7 +49,6 @@ class FakeAdb:
     def shell_commands(self):
         return [c[-1] for c in self.calls if "shell" in c]
 
-
 class ParseAndEvaluateTests(unittest.TestCase):
     def test_parse_times(self):
         out = "wrote x\ntime load_s 0.75\ntime slice_s 3.5\ntime slice_s 2\n"
@@ -70,7 +65,6 @@ class ParseAndEvaluateTests(unittest.TestCase):
         ok, _ = ag.evaluate_speed([(1.0, 5.0), (2.0, 18.5)], 20)
         self.assertFalse(ok)
         self.assertFalse(ag.evaluate_speed([], 20)[0])
-
 
 class DeviceRunnerTests(unittest.TestCase):
     def test_maps_paths_and_pulls_output(self):
@@ -102,7 +96,6 @@ class DeviceRunnerTests(unittest.TestCase):
         fake = FakeAdb()
         ag.Adb("adb", "R5CX123", run=fake).shell("true")
         self.assertEqual(fake.calls[0][:3], ["adb", "-s", "R5CX123"])
-
 
 class MainTests(unittest.TestCase):
     def setUp(self):
@@ -158,7 +151,7 @@ class MainTests(unittest.TestCase):
         self.assertEqual(self.main(fake, "--skip-speed", "--cxx-shared", str(cxx)), 0)
         self.assertIn(["adb", "push", str(cxx), ag.REMOTE + "/libc++_shared.so"], fake.calls)
         slices = [c for c in fake.shell_commands() if "/pslice " in c]
-        self.assertEqual(len(slices), 1)  # golden only, no timed runs
+        self.assertEqual(len(slices), 1)
         self.assertTrue(slices[0].startswith(
             f"TMPDIR={ag.REMOTE}/tmp LD_LIBRARY_PATH={ag.REMOTE} LD_HWASAN=1 {ag.REMOTE}/pslice"))
 
@@ -210,7 +203,6 @@ class MainTests(unittest.TestCase):
         self.assertEqual(self.main(FakeAdb(), "--runs", "0"), 2)
         self.assertEqual(self.main(FakeAdb(), "--cxx-shared", "/no/such.so"), 2)
         self.assertEqual(self.main(FakeAdb(), "--soak-runs", "5", "--soak-warmup", "5"), 2)
-
 
 if __name__ == "__main__":
     unittest.main()

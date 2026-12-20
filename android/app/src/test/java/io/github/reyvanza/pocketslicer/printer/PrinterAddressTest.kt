@@ -49,7 +49,6 @@ class PrinterAddressTest {
             assertEquals(bad, message, PrinterAddress.portProblem(bad))
             assertNull(bad, parsed(bad))
         }
-        // wrong in other ways too: the generic message applies
         for (other in listOf("ftp://host:0", "user:pw@host:0", ":0", "http://:80x")) assertNull(other, PrinterAddress.portProblem(other))
         assertNull(PrinterAddress.portProblem("[::1]:7125"))
     }

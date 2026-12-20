@@ -5,46 +5,30 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/**
- * Finds the way to stand one copy on the bed that needs the least support, from the
- * triangles of its [PlatePreview] meshes (bed coordinates, outward winding). The answer is
- * a face to lay on the bed, so it is applied as a [ModelEdit.LayOnFace] and undone like one.
- * Plain maths, no Android types.
- */
 object AutoOrient {
-    /** A downward face steeper than this from the vertical needs support (45 degrees, OrcaSlicer's default). */
     private const val OVERHANG_COS = 0.7071
 
-    /** A candidate base must be at least this share of the copy's surface, or it would topple. */
     private const val MIN_BASE_SHARE = 0.01
 
-    /** Faces within this of the lowest point count as lying on the bed (mm). */
     private const val BASE_BAND_MM = 0.2
 
-    /** Faces within this angle (cos) of the candidate are its base. */
     private const val BASE_COS = 0.99
 
-    /** An orientation must beat the current one by this much of its score to be offered. */
     const val MIN_GAIN = 0.02
 
     private const val MAX_CANDIDATES = 32
 
-    /** Most triangles scored per candidate; a larger copy is sampled evenly. */
     private const val MAX_SCORED = 150_000
 
     class Suggestion(
-        /** Outward normal of the face to lay on the bed. */
         val normal: DoubleArray,
-        /** Share of the surface that would overhang now and after (0 to 1). */
         val overhangNow: Double,
         val overhangAfter: Double,
     )
 
-    /** What [suggest] found. [Better] carries the orientation; [AlreadyBest] means none gains enough. */
     sealed interface Outcome {
         class Better(val suggestion: Suggestion) : Outcome
         data object AlreadyBest : Outcome
-        /** Nothing to orient: no triangles for that copy. */
         data object Empty : Outcome
     }
 
@@ -63,7 +47,6 @@ object AutoOrient {
         return Outcome.Better(Suggestion(normal, now.overhang, found.overhang))
     }
 
-    /** The edit that applies [s] to the copy. */
     fun edit(objectIndex: Int, copy: Int, s: Suggestion): ModelEdit =
         ModelEdit.LayOnFace(objectIndex, copy, s.normal[0], s.normal[1], s.normal[2])
 
@@ -77,8 +60,6 @@ object AutoOrient {
         var total = 0
         for (m in plate.meshes) if (m.kind == PlatePreview.Kind.PART && m.objectIndex == objectIndex && m.copy == copy) total += m.count / 3
         if (total == 0) return Tris(0, DoubleArray(0), DoubleArray(0), DoubleArray(0), 0.0)
-        // A big copy is sampled by a hash of the triangle's place, not every Nth one: a regular
-        // order in the file cannot line up with a regular step.
         val sampled = total > MAX_SCORED
         val threshold = if (sampled) (MAX_SCORED.toLong() * 0x1_0000_0000L / total) else 0x1_0000_0000L
         val kept = if (sampled) MAX_SCORED + MAX_SCORED / 8 + 64 else total
@@ -122,9 +103,8 @@ object AutoOrient {
         return Tris(n, v, normal, area, sum)
     }
 
-    /** Down directions to try: the biggest groups of faces, and the six axes. */
     private fun candidates(t: Tris): List<DoubleArray> {
-        val groups = HashMap<Long, DoubleArray>() // quantised normal -> area, nx, ny, nz sums
+        val groups = HashMap<Long, DoubleArray>()
         for (i in 0 until t.count) {
             if (t.area[i] <= 0.0) continue
             val nx = t.normal[i * 3]; val ny = t.normal[i * 3 + 1]; val nz = t.normal[i * 3 + 2]
@@ -143,15 +123,9 @@ object AutoOrient {
         return out
     }
 
-    private fun q(x: Double): Long = Math.round(x * 10.0) + 16 // 0..32, fits 16 bits
+    private fun q(x: Double): Long = Math.round(x * 10.0) + 16
 
-    /**
-     * How bad standing the copy with the face of outward normal [n] on the bed is: the share of
-     * its surface that overhangs, with a little for height (a taller print is slower and wobblier)
-     * and less for a bigger base. Null when [requireBase] and the base is too small to stand on.
-     */
     private fun score(t: Tris, n: DoubleArray, requireBase: Boolean): Score? {
-        // Height above the bed along up = -n.
         var lowest = Double.MAX_VALUE
         var highest = -Double.MAX_VALUE
         for (i in 0 until t.count * 3) {
@@ -164,7 +138,7 @@ object AutoOrient {
         for (i in 0 until t.count) {
             val a = t.area[i]
             if (a <= 0.0) continue
-            val d = t.normal[i * 3] * n[0] + t.normal[i * 3 + 1] * n[1] + t.normal[i * 3 + 2] * n[2] // 1 = faces the bed
+            val d = t.normal[i * 3] * n[0] + t.normal[i * 3 + 1] * n[1] + t.normal[i * 3 + 2] * n[2]
             if (d <= OVERHANG_COS) continue
             var top = Double.MAX_VALUE
             for (k in 0 until 3) {
