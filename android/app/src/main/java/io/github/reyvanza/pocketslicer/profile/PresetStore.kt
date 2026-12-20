@@ -12,6 +12,7 @@ class PresetStore(private val root: File) {
     private val index = File(dir, INDEX)
     private var presets: List<Preset> = emptyList()
     private val active = PresetKind.entries.associateWith { builtInId(it) }.toMutableMap()
+    private val builtInNames = HashMap<PresetKind, String>()
 
     private var composedFile: File? = null
 
@@ -23,13 +24,19 @@ class PresetStore(private val root: File) {
         dir.listFiles()?.filter { it.name.startsWith(COMPOSED_PREFIX) && it != composedFile }?.forEach { it.delete() }
     }
 
-    @Synchronized fun presets(kind: PresetKind): List<Preset> = listOf(BUILT_IN.getValue(kind)) + presets.filter { it.kind == kind }
+    @Synchronized fun presets(kind: PresetKind): List<Preset> = listOf(builtIn(kind)) + presets.filter { it.kind == kind }
 
-    @Synchronized fun active(kind: PresetKind): Preset = find(active.getValue(kind)) ?: BUILT_IN.getValue(kind)
+    @Synchronized fun active(kind: PresetKind): Preset = find(active.getValue(kind)) ?: builtIn(kind)
 
     @Synchronized fun activeIds(): Map<PresetKind, String> = PresetKind.entries.associateWith { active(it).id }
 
-    @Synchronized fun find(id: String): Preset? = BUILT_IN.values.firstOrNull { it.id == id } ?: presets.firstOrNull { it.id == id }
+    @Synchronized fun find(id: String): Preset? =
+        PresetKind.entries.firstOrNull { builtInId(it) == id }?.let(::builtIn) ?: presets.firstOrNull { it.id == id }
+
+    private fun builtIn(kind: PresetKind): Preset {
+        val p = BUILT_IN.getValue(kind)
+        return builtInNames[kind]?.let { p.copy(name = it) } ?: p
+    }
 
     @Synchronized fun hasBuiltInTexts(version: String = ""): Boolean =
         PresetKind.entries.all { fileOf(builtInId(it)).isFile } && (version.isEmpty() || builtInVersion.takeIf { it.isFile }?.readText() == version)
@@ -87,9 +94,14 @@ class PresetStore(private val root: File) {
     }
 
     @Synchronized fun rename(id: String, name: String): String {
-        val p = presets.firstOrNull { it.id == id } ?: throw IllegalArgumentException("A built-in profile cannot be renamed")
         val wanted = capName(name)
         require(wanted.isNotEmpty()) { "A profile needs a name" }
+        PresetKind.entries.firstOrNull { builtInId(it) == id }?.let { kind ->
+            val unique = if (wanted == builtIn(kind).name) wanted else uniqueName(kind, wanted, except = id)
+            changing { if (unique == BUILT_IN.getValue(kind).name) builtInNames.remove(kind) else builtInNames[kind] = unique }
+            return unique
+        }
+        val p = presets.firstOrNull { it.id == id } ?: throw IllegalArgumentException("No profile $id")
         val unique = if (wanted == p.name) wanted else uniqueName(p.kind, wanted, except = id)
         val old = text(id)
         write(fileOf(id), PresetIni.withName(p.kind, old, unique))
@@ -125,7 +137,10 @@ class PresetStore(private val root: File) {
             composedFile = null
             return
         }
-        val text = PresetIni.compose(ids.mapValues { fileOf(it.value).readText() })
+        val text = PresetIni.compose(ids.mapValues { (kind, id) ->
+            val t = fileOf(id).readText()
+            if (isBuiltIn(id) && kind in builtInNames) PresetIni.withName(kind, t, builtIn(kind).name) else t
+        })
         val settings = PresetIni.render(PresetIni.entries(text).filterKeys { k -> PresetKind.entries.none { it.idKey == k } })
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest(settings.toByteArray())
         val file = File(dir, COMPOSED_PREFIX + digest.take(8).joinToString("") { "%02x".format(it) } + ".ini")
@@ -134,13 +149,15 @@ class PresetStore(private val root: File) {
     }
 
     private fun changing(change: () -> Unit) {
-        val old = presets to active.toMap()
+        val old = Triple(presets, active.toMap(), builtInNames.toMap())
         change()
         try {
             save()
         } catch (e: Exception) {
             presets = old.first
             active.putAll(old.second)
+            builtInNames.clear()
+            builtInNames.putAll(old.third)
             throw e
         }
         recompose()
@@ -176,6 +193,11 @@ class PresetStore(private val root: File) {
             .filter { !isBuiltIn(it.id) && fileOf(it.id).isFile }
             .distinctBy { it.id }
             .map { it.copy(name = capName(it.name).ifEmpty { DEFAULT_NAME.getValue(it.kind) }) }
+        val names = o.optJSONObject("builtInNames") ?: JSONObject()
+        for (kind in PresetKind.entries) {
+            val n = capName(names.optString(kind.name))
+            if (n.isNotEmpty() && n != BUILT_IN.getValue(kind).name && presets.none { it.kind == kind && it.name == n }) builtInNames[kind] = n
+        }
         val a = o.optJSONObject("active") ?: JSONObject()
         for (kind in PresetKind.entries) {
             val id = a.optString(kind.name, builtInId(kind))
@@ -277,6 +299,7 @@ class PresetStore(private val root: File) {
         val o = JSONObject()
             .put("active", JSONObject().apply { for ((k, v) in active) put(k.name, v) })
             .put("presets", JSONArray().apply { presets.forEach { put(encode(it)) } })
+            .put("builtInNames", JSONObject().apply { for ((k, v) in builtInNames) put(k.name, v) })
         if (readJson(index) != null) runCatching { index.copyTo(File(dir, "$INDEX.bak"), overwrite = true) }
         write(index, o.toString(2))
     }
