@@ -53,6 +53,8 @@ class PreviewRenderer : GLSurfaceView.Renderer {
     private var lines: FloatBuffer? = null
     private var lineCount = 0
     private var gridLines = 0
+    private var labels: FloatBuffer? = null
+    private var labelCount = 0
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         // A new context: every earlier GL object is gone.
@@ -112,12 +114,22 @@ class PreviewRenderer : GLSurfaceView.Renderer {
             GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
         }
         lines?.let { l ->
+            GLES30.glLineWidth(1f.coerceIn(lineWidthRange[0], lineWidthRange[1]))
             GLES30.glEnableVertexAttribArray(0)
             GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, l.position(0))
             GLES30.glUniform4f(lineColor, 0.72f, 0.74f, 0.77f, 1f)
             GLES30.glDrawArrays(GLES30.GL_LINES, 0, gridLines)
             GLES30.glUniform4f(lineColor, 0.45f, 0.47f, 0.5f, 1f)
             GLES30.glDrawArrays(GLES30.GL_LINES, gridLines, lineCount - gridLines)
+        }
+
+        // FRONT / BACK / LEFT / RIGHT, lying on the plate's plane beside each edge.
+        labels?.let { l ->
+            GLES30.glLineWidth(2f.coerceIn(lineWidthRange[0], lineWidthRange[1]))
+            GLES30.glEnableVertexAttribArray(0)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, l.position(0))
+            GLES30.glUniform4f(lineColor, 0.3f, 0.33f, 0.38f, 1f)
+            GLES30.glDrawArrays(GLES30.GL_LINES, 0, labelCount)
         }
 
         if (tp != null) {
@@ -203,6 +215,9 @@ class PreviewRenderer : GLSurfaceView.Renderer {
         lines = if (bedLines.points.isNotEmpty()) floats(bedLines.points) else null
         lineCount = bedLines.points.size / 3
         gridLines = bedLines.gridPoints
+        val text = PlateLabels.of(outline)
+        labels = if (text.isNotEmpty()) floats(text) else null
+        labelCount = text.size / 3
         bedOf = outline
         bedHeightOf = height
     }
