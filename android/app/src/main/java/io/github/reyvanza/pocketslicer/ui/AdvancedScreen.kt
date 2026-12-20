@@ -64,7 +64,7 @@ fun AdvancedScreen(advanced: AdvancedSettingsController, controller: SliceContro
             }
             OutlinedTextField(
                 value = list.query,
-                onValueChange = { advanced.search(InputRules.search(it)) },
+                onValueChange = { advanced.search(InputRules.search(it, list.query)) },
                 singleLine = true,
                 label = { Text(stringResource(R.string.advanced_search)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Search),
@@ -173,7 +173,7 @@ private fun SettingEditor(def: SettingDef, value: String, enabled: Boolean, onCh
             val error = SettingValues.check(def, text)
             OutlinedTextField(
                 value = text,
-                onValueChange = { text = InputRules.setting(def, it) },
+                onValueChange = { text = InputRules.setting(def, it, text) },
                 enabled = enabled,
                 singleLine = true,
                 isError = error != null,

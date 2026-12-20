@@ -7,53 +7,48 @@ object InputRules {
 
     const val NUMBER_MAX_CHARS = 16
     const val SCALE_MAX_CHARS = 9
-    const val ADDRESS_MAX_CHARS = 253
+    const val ADDRESS_MAX_CHARS = 2048
     const val API_KEY_MAX_CHARS = 256
     const val URL_MAX_CHARS = 2048
     const val NAME_MAX_CHARS = 64
     const val SEARCH_MAX_CHARS = 64
     const val SETTING_TEXT_MAX_CHARS = 512
 
-    fun number(text: String, decimal: Boolean, negative: Boolean, percent: Boolean, maxChars: Int = NUMBER_MAX_CHARS): String {
-        val out = StringBuilder()
+    private fun number(text: String, previous: String, decimal: Boolean, negative: Boolean, percent: Boolean, maxChars: Int): String {
+        if (text.length > maxChars) return previous
         var separator = false
-        for (c in text) {
-            if (out.length >= maxChars) break
-            when {
-                c in '0'..'9' -> if (!out.endsWith('%')) out.append(c)
-                (c == '.' || c == ',') && decimal && !separator && !out.endsWith('%') -> {
+        for ((i, c) in text.withIndex()) {
+            val ok = when {
+                c in '0'..'9' -> true
+                (c == '.' || c == ',') && decimal && !separator -> {
                     separator = true
-                    out.append(c)
+                    true
                 }
-                c == '-' && negative && out.isEmpty() -> out.append(c)
-                c == '%' && percent && out.isNotEmpty() && !out.endsWith('%') -> out.append(c)
+                c == '-' -> negative && i == 0
+                c == '%' -> percent && i == text.lastIndex && i > 0 && text[i - 1] in '0'..'9'
+                else -> false
             }
+            if (!ok) return previous
         }
-        return out.toString()
+        return text
     }
 
-    fun singleLine(text: String, maxChars: Int, allowSpaces: Boolean = true): String {
-        val out = StringBuilder()
-        for (c in text) {
-            if (out.length >= maxChars) break
-            if (c.isISOControl()) continue
-            if (!allowSpaces && c.isWhitespace()) continue
-            out.append(c)
-        }
-        return out.toString()
+    private fun singleLine(text: String, previous: String, maxChars: Int, allowSpaces: Boolean): String {
+        val clean = text.filter { !it.isISOControl() && (allowSpaces || !it.isWhitespace()) }
+        return if (clean.length > maxChars) previous else clean
     }
 
-    fun scale(text: String): String = number(text, decimal = true, negative = false, percent = false, maxChars = SCALE_MAX_CHARS)
+    fun scale(text: String, previous: String): String = number(text, previous, decimal = true, negative = false, percent = false, maxChars = SCALE_MAX_CHARS)
 
-    fun address(text: String): String = singleLine(text, ADDRESS_MAX_CHARS, allowSpaces = false)
+    fun address(text: String, previous: String): String = singleLine(text, previous, ADDRESS_MAX_CHARS, allowSpaces = false)
 
-    fun apiKey(text: String): String = singleLine(text, API_KEY_MAX_CHARS, allowSpaces = false)
+    fun apiKey(text: String, previous: String): String = singleLine(text, previous, API_KEY_MAX_CHARS, allowSpaces = false)
 
-    fun url(text: String): String = singleLine(text, URL_MAX_CHARS, allowSpaces = false)
+    fun url(text: String, previous: String): String = singleLine(text, previous, URL_MAX_CHARS, allowSpaces = false)
 
-    fun name(text: String): String = singleLine(text, NAME_MAX_CHARS)
+    fun name(text: String, previous: String): String = singleLine(text, previous, NAME_MAX_CHARS, allowSpaces = true)
 
-    fun search(text: String): String = singleLine(text, SEARCH_MAX_CHARS)
+    fun search(text: String, previous: String): String = singleLine(text, previous, SEARCH_MAX_CHARS, allowSpaces = true)
 
     fun isNumeric(def: SettingDef): Boolean = def.type in NUMERIC_TYPES
 
@@ -62,12 +57,11 @@ object InputRules {
         return min == null || min < 0
     }
 
-    fun setting(def: SettingDef, text: String): String = when (def.type) {
-        "int" -> number(text, decimal = false, negative = allowsNegative(def), percent = false)
-        "float" -> number(text, decimal = true, negative = allowsNegative(def), percent = false)
-        "percent" -> number(text, decimal = true, negative = allowsNegative(def), percent = true)
-        "float_or_percent" -> number(text, decimal = true, negative = allowsNegative(def), percent = true)
-        else -> singleLine(text, SETTING_TEXT_MAX_CHARS)
+    fun setting(def: SettingDef, text: String, previous: String): String = when (def.type) {
+        "int" -> number(text, previous, decimal = false, negative = allowsNegative(def), percent = false, maxChars = NUMBER_MAX_CHARS)
+        "float" -> number(text, previous, decimal = true, negative = allowsNegative(def), percent = false, maxChars = NUMBER_MAX_CHARS)
+        "percent", "float_or_percent" -> number(text, previous, decimal = true, negative = allowsNegative(def), percent = true, maxChars = NUMBER_MAX_CHARS)
+        else -> singleLine(text, previous, SETTING_TEXT_MAX_CHARS, allowSpaces = true)
     }
 
     fun keyboard(def: SettingDef): KeyboardType = when (def.type) {

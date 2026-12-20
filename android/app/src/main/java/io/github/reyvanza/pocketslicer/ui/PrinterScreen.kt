@@ -74,7 +74,7 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
             OutlinedTextField(
                 value = address,
                 onValueChange = {
-                    address = InputRules.address(it)
+                    address = InputRules.address(it, address)
                     error = null
                     controller.clearCheck()
                 },
@@ -89,7 +89,7 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
             OutlinedTextField(
                 value = apiKey,
                 onValueChange = {
-                    apiKey = InputRules.apiKey(it)
+                    apiKey = InputRules.apiKey(it, apiKey)
                     controller.clearCheck()
                 },
                 label = { Text(stringResource(R.string.printer_api_key)) },
@@ -109,7 +109,7 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
             if (camOn) {
                 OutlinedTextField(
                     value = camUrl,
-                    onValueChange = { camUrl = InputRules.url(it); camError = null; controller.clearCameraLookup() },
+                    onValueChange = { camUrl = InputRules.url(it, camUrl); camError = null; controller.clearCameraLookup() },
                     label = { Text(stringResource(R.string.webcam_url)) },
                     placeholder = { Text("/webcam/?action=stream") },
                     singleLine = true,

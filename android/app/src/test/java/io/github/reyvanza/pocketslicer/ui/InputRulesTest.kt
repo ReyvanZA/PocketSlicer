@@ -9,57 +9,78 @@ import org.junit.Test
 
 class InputRulesTest {
     private fun def(type: String, key: String = "k", min: Double? = null) = SettingDef(key, "K", "C", type = type, min = min)
+    private val nonNegative = 0.0
 
     @Test
-    fun wholeNumbersDropEverythingButDigits() {
-        assertEquals("205", InputRules.setting(def("int", min = 0.0), "2a0.5"))
-        assertEquals("-5", InputRules.setting(def("int"), "-5"))
-        assertEquals("5", InputRules.setting(def("int", min = 0.0), "-5"))
-        assertEquals("5", InputRules.setting(def("int"), "5-"))
+    fun wholeNumbersTakeOnlyDigits() {
+        assertEquals("205", InputRules.setting(def("int", min = nonNegative), "205", "20"))
+        assertEquals("20", InputRules.setting(def("int", min = nonNegative), "20.5", "20"))
+        assertEquals("20", InputRules.setting(def("int", min = nonNegative), "20a", "20"))
+        assertEquals("-5", InputRules.setting(def("int"), "-5", ""))
+        assertEquals("5", InputRules.setting(def("int", min = nonNegative), "-5", "5"))
+        assertEquals("5", InputRules.setting(def("int"), "5-", "5"))
+    }
+
+    @Test
+    fun aPasteWithForeignCharactersIsRejectedNotRewritten() {
+        assertEquals("0.2", InputRules.setting(def("float", min = nonNegative), "1e-5", "0.2"))
+        assertEquals("0.2", InputRules.setting(def("float", min = nonNegative), "+5", "0.2"))
+        assertEquals("0.2", InputRules.setting(def("float", min = nonNegative), "1 000", "0.2"))
     }
 
     @Test
     fun decimalsKeepOneSeparator() {
-        assertEquals("0.2", InputRules.setting(def("float", min = 0.0), "0.2"))
-        assertEquals("0,2", InputRules.setting(def("float", min = 0.0), "0,2"))
-        assertEquals("1.25", InputRules.setting(def("float", min = 0.0), "1.2.5"))
-        assertEquals("12", InputRules.setting(def("float", min = 0.0), "1e2"))
+        assertEquals("0.2", InputRules.setting(def("float", min = nonNegative), "0.2", ""))
+        assertEquals("0,2", InputRules.setting(def("float", min = nonNegative), "0,2", ""))
+        assertEquals("1.2", InputRules.setting(def("float", min = nonNegative), "1.2.", "1.2"))
     }
 
     @Test
-    fun percentSignOnlyAtTheEndOfPercentTypes() {
-        assertEquals("15%", InputRules.setting(def("percent", min = 0.0), "15%"))
-        assertEquals("15%", InputRules.setting(def("percent", min = 0.0), "15%%7"))
-        assertEquals("15", InputRules.setting(def("float", min = 0.0), "15%"))
-        assertEquals("", InputRules.setting(def("percent", min = 0.0), "%"))
+    fun percentSignOnlyAfterADigitAtTheEndOfPercentTypes() {
+        assertEquals("15%", InputRules.setting(def("percent", min = nonNegative), "15%", "15"))
+        assertEquals("15%", InputRules.setting(def("percent", min = nonNegative), "15%%", "15%"))
+        assertEquals("15%", InputRules.setting(def("percent", min = nonNegative), "15%7", "15%"))
+        assertEquals("", InputRules.setting(def("percent", min = nonNegative), "%", ""))
+        assertEquals("-", InputRules.setting(def("percent"), "-", ""))
+        assertEquals("-", InputRules.setting(def("percent"), "-%", "-"))
+        assertEquals("15", InputRules.setting(def("float", min = nonNegative), "15%", "15"))
+        assertEquals("15%", InputRules.setting(def("float_or_percent", min = nonNegative), "15%", "15"))
     }
 
     @Test
     fun negativeOnlyWhereTheRangeAllowsIt() {
         assertTrue(InputRules.allowsNegative(def("float")))
         assertTrue(InputRules.allowsNegative(def("float", min = -5.0)))
-        assertFalse(InputRules.allowsNegative(def("float", min = 0.0)))
+        assertFalse(InputRules.allowsNegative(def("float", min = nonNegative)))
         assertFalse(InputRules.allowsNegative(def("float", key = "layer_height")))
-        assertEquals("10", InputRules.setting(def("float", key = "nozzle_temperature"), "-10"))
+        assertEquals("1", InputRules.setting(def("float", key = "nozzle_temperature"), "-10", "1"))
     }
 
     @Test
-    fun numbersAreCappedInLength() {
-        assertEquals(InputRules.NUMBER_MAX_CHARS, InputRules.setting(def("int", min = 0.0), "9".repeat(100)).length)
-        assertEquals(InputRules.SCALE_MAX_CHARS, InputRules.scale("1".repeat(100)).length)
+    fun overLongInputKeepsThePreviousText() {
+        val full = "9".repeat(InputRules.NUMBER_MAX_CHARS)
+        assertEquals(full, InputRules.setting(def("int", min = nonNegative), full, ""))
+        assertEquals(full, InputRules.setting(def("int", min = nonNegative), full + "9", full))
+        assertEquals("100", InputRules.scale("1".repeat(50), "100"))
+        assertEquals("100", InputRules.address("a".repeat(InputRules.ADDRESS_MAX_CHARS + 1), "100"))
+        assertEquals("k", InputRules.apiKey("k".repeat(InputRules.API_KEY_MAX_CHARS + 1), "k"))
+        assertEquals("u", InputRules.url("a".repeat(InputRules.URL_MAX_CHARS + 1), "u"))
+        assertEquals("n", InputRules.name("n".repeat(InputRules.NAME_MAX_CHARS + 1), "n"))
+        assertEquals("s", InputRules.search("s".repeat(InputRules.SEARCH_MAX_CHARS + 1), "s"))
+        assertEquals("t", InputRules.setting(def("string"), "x".repeat(InputRules.SETTING_TEXT_MAX_CHARS + 1), "t"))
     }
 
     @Test
     fun scaleTakesDigitsAndOneSeparator() {
-        assertEquals("102.5", InputRules.scale("10x2.5"))
-        assertEquals("100", InputRules.scale("-100%"))
+        assertEquals("102.5", InputRules.scale("102.5", "102."))
+        assertEquals("100", InputRules.scale("-100", "100"))
+        assertEquals("100", InputRules.scale("100%", "100"))
     }
 
     @Test
     fun textSettingsAreOneLine() {
-        assertEquals("ab", InputRules.setting(def("string"), "a\nb"))
-        assertEquals("a b", InputRules.setting(def("string"), "a b"))
-        assertEquals(InputRules.SETTING_TEXT_MAX_CHARS, InputRules.setting(def("string"), "x".repeat(2000)).length)
+        assertEquals("ab", InputRules.setting(def("string"), "a\nb", ""))
+        assertEquals("a b", InputRules.setting(def("string"), "a b", ""))
     }
 
     @Test
@@ -75,19 +96,14 @@ class InputRulesTest {
 
     @Test
     fun addressKeyAndUrlLoseWhitespaceAndLineBreaks() {
-        assertEquals("192.168.1.50:7125", InputRules.address(" 192.168.1.50 :7125\n"))
-        assertEquals("abc123", InputRules.apiKey("abc 123\r\n"))
-        assertEquals("http://a/b", InputRules.url("http://a/ b\t"))
-        assertEquals(InputRules.URL_MAX_CHARS, InputRules.url("a".repeat(5000)).length)
-        assertEquals(InputRules.ADDRESS_MAX_CHARS, InputRules.address("a".repeat(500)).length)
-        assertEquals(InputRules.API_KEY_MAX_CHARS, InputRules.apiKey("k".repeat(500)).length)
+        assertEquals("192.168.1.50:7125", InputRules.address(" 192.168.1.50 :7125\n", ""))
+        assertEquals("abc123", InputRules.apiKey("abc 123\r\n", ""))
+        assertEquals("http://a/b", InputRules.url("http://a/ b\t", ""))
     }
 
     @Test
     fun namesAndSearchKeepSpacesButNotControlCharacters() {
-        assertEquals("My profile", InputRules.name("My\n profile"))
-        assertEquals(InputRules.NAME_MAX_CHARS, InputRules.name("n".repeat(200)).length)
-        assertEquals("layer height", InputRules.search("layer\u0007 height"))
-        assertEquals(InputRules.SEARCH_MAX_CHARS, InputRules.search("s".repeat(200)).length)
+        assertEquals("My profile", InputRules.name("My\n profile", ""))
+        assertEquals("layer height", InputRules.search("layer\u0007 height", ""))
     }
 }

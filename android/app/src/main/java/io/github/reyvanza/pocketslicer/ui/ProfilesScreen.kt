@@ -207,11 +207,11 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onRename: (Stri
         title = { Text(stringResource(R.string.rename)) },
         text = { OutlinedTextField(
             value = name,
-            onValueChange = { name = InputRules.name(it) },
+            onValueChange = { name = InputRules.name(it, name) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         ) },
-        confirmButton = { TextButton(onClick = { onRename(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.ok)) } },
+        confirmButton = { TextButton(onClick = { onRename(name.trim()) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

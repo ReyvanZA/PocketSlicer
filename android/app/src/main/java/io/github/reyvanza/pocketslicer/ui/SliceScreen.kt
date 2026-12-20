@@ -108,7 +108,7 @@ fun SliceScreen(
                     Text(stringResource(R.string.open_link_hint), style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = linkText,
-                        onValueChange = { linkText = InputRules.url(it) },
+                        onValueChange = { linkText = InputRules.url(it, linkText) },
                         label = { Text(stringResource(R.string.open_link_field)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),

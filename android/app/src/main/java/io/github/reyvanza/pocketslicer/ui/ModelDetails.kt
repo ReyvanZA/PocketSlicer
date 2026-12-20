@@ -195,7 +195,7 @@ private fun SizeTools(
         Text(stringResource(R.string.scale), modifier = Modifier.weight(1f))
         OutlinedTextField(
             value = text,
-            onValueChange = { text = InputRules.scale(it) },
+            onValueChange = { text = InputRules.scale(it, text) },
             enabled = enabled,
             singleLine = true,
             suffix = { Text("%") },
