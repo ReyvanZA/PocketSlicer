@@ -209,6 +209,19 @@ class GcodePreviewTest {
     }
 
     @Test
+    fun tooManyLayersIsRefused() {
+        val text = buildString { for (i in 1..GcodePreview.MAX_LAYERS + 2) append(";LAYER_CHANGE\n;Z:${i * 0.01}\n") }
+        assertThrows(GcodePreview.TooLargeException::class.java) { parse(text) }
+    }
+
+    @Test
+    fun aBedOutlineWithTooManyPointsIsIgnored() {
+        val points = (0..GcodePreview.MAX_BED_POINTS + 5).joinToString(",") { "${it}x${it}" }
+        assertEquals(0, parse("; printable_area = $points\n").bed.size)
+        assertEquals(8, parse("; printable_area = 0x0,220x0,220x220,0x220\n").bed.size)
+    }
+
+    @Test
     fun unknownTypesAreOther() {
         assertEquals(Role.OTHER, Role.of("Something new"))
         assertEquals(Role.INTERNAL_BRIDGE, Role.of("Internal Bridge"))
