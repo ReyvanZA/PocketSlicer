@@ -54,7 +54,8 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
         }
     }
     var address by rememberSaveable { mutableStateOf(state.config?.address?.toString().orEmpty()) }
-    var apiKey by rememberSaveable { mutableStateOf(state.config?.apiKey.orEmpty()) }
+    // Not saveable: the key must not be written into the saved-state bundle.
+    var apiKey by remember { mutableStateOf(state.config?.apiKey.orEmpty()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var camOn by rememberSaveable { mutableStateOf(state.config?.webcam?.enabled ?: false) }
     var camUrl by rememberSaveable { mutableStateOf(state.config?.webcam?.url.orEmpty()) }
