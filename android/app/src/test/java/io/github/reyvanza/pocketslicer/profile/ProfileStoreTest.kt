@@ -132,7 +132,7 @@ class ProfileStoreTest {
         assertEquals(ProfileStore.BUILT_IN, reopened.active())
 
         File(dir, "profiles.json").writeText("{not json")
-        assertEquals(listOf(ProfileStore.BUILT_IN), ProfileStore(dir).profiles())
+        assertEquals(ProfileStore.BUILT_IN, ProfileStore(dir).profiles().first())
 
         File(dir, "profiles.json").writeText(
             """{"active":"${a.id}","profiles":[{"name":"no id"},42,{"id":"${a.id}","name":"A"},{"id":"${a.id}","name":"dup"}]}""",
@@ -164,5 +164,28 @@ class ProfileStoreTest {
         assertEquals("A", store.find(a.id)?.name)
         assertThrows(java.io.IOException::class.java) { store.delete(b.id) }
         assertEquals(listOf("builtin", a.id, b.id), store.profiles().map { it.id })
+    }
+
+    @Test
+    fun aDamagedListIsKeptAsideAndTheLastGoodCopyIsUsed() {
+        val store = ProfileStore(dir)
+        store.import("One")
+        store.import("Two")
+        File(dir, "profiles.json").writeText("{ not json")
+        val reopened = ProfileStore(dir)
+        assertEquals(listOf(ProfileStore.BUILT_IN_ID, "One"), reopened.profiles().map { if (it.id == ProfileStore.BUILT_IN_ID) it.id else it.name })
+        val aside = dir.listFiles { f -> f.name.startsWith("profiles.json.corrupt-") }!!
+        assertEquals(1, aside.size)
+        assertEquals("{ not json", aside.single().readText())
+    }
+
+    @Test
+    fun aDamagedListWithoutABackupStartsWithTheBuiltInProfileAndKeepsTheDamagedFile() {
+        dir.mkdirs()
+        File(dir, "profiles.json").writeText("{ not json")
+        val store = ProfileStore(dir)
+        assertEquals(listOf(ProfileStore.BUILT_IN_ID), store.profiles().map { it.id })
+        store.import("Three")
+        assertEquals(1, dir.listFiles { f -> f.name.startsWith("profiles.json.corrupt-") }!!.size)
     }
 }

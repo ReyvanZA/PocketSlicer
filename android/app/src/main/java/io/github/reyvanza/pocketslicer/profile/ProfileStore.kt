@@ -108,10 +108,10 @@ class ProfileStore(private val dir: File) {
 
     private fun load() {
         if (!index.isFile) return
-        val o = try {
-            JSONObject(index.readText())
-        } catch (e: Exception) {
-            return
+        val bak = File(dir, "$INDEX.bak")
+        val o = readIndex(index) ?: run {
+            index.renameTo(File(dir, "$INDEX.corrupt-${System.currentTimeMillis()}"))
+            readIndex(bak) ?: return
         }
         val list = o.optJSONArray("profiles") ?: JSONArray()
         profiles = (0 until list.length()).mapNotNull { i -> runCatching { decode(list.getJSONObject(i)) }.getOrNull() }
@@ -121,13 +121,24 @@ class ProfileStore(private val dir: File) {
         activeId = o.optString("active", BUILT_IN_ID).takeIf { id -> id == BUILT_IN_ID || profiles.any { it.id == id } } ?: BUILT_IN_ID
     }
 
+    private fun readIndex(file: File): JSONObject? =
+        if (!file.isFile) null else try {
+            JSONObject(file.readText())
+        } catch (e: Exception) {
+            null
+        }
+
     private fun save() {
         dir.mkdirs()
         val o = JSONObject()
             .put("active", activeId)
             .put("profiles", JSONArray().apply { profiles.forEach { put(encode(it)) } })
         val tmp = File(dir, "$INDEX.tmp")
-        tmp.writeText(o.toString(2))
+        java.io.FileOutputStream(tmp).use { out ->
+            out.write(o.toString(2).toByteArray())
+            out.fd.sync()
+        }
+        if (readIndex(index) != null) runCatching { index.copyTo(File(dir, "$INDEX.bak"), overwrite = true) }
         if (!tmp.renameTo(index)) {
             tmp.delete()
             throw IOException("Could not save the profile list")

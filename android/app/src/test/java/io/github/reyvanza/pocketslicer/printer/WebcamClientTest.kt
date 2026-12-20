@@ -107,4 +107,28 @@ class WebcamClientTest {
             assertTrue(e.message!!.startsWith("Could not read the camera"))
         }
     }
+
+    private fun b(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
+
+    private val jpegWithThumbnail = b(
+        0xFF, 0xD8,
+        0xFF, 0xE1, 0x00, 0x0A, 0xFF, 0xD8, 1, 2, 0xFF, 0xD9, 3, 4,
+        0xFF, 0xDA, 0x00, 0x04, 0x01, 0x02,
+        9, 9, 0xFF, 0x00, 8, 0xFF, 0xD0, 7,
+        0xFF, 0xD9,
+    )
+
+    @Test fun aPartWithoutLengthIsNotCutAtAnFfD9InsideAThumbnail() {
+        val stream = "--f\r\nContent-Type: image/jpeg\r\n\r\n".toByteArray() + jpegWithThumbnail +
+            "\r\n--f\r\nContent-Type: image/jpeg\r\n\r\n".toByteArray() + jpeg1
+        val reader = MjpegReader(java.io.ByteArrayInputStream(stream))
+        org.junit.Assert.assertArrayEquals(jpegWithThumbnail, reader.next())
+        org.junit.Assert.assertArrayEquals(jpeg1, reader.next())
+        assertNull(reader.next())
+    }
+
+    @Test fun aTruncatedLengthlessPartEndsTheStreamWithoutHanging() {
+        val stream = "--f\r\n\r\n".toByteArray() + jpegWithThumbnail.copyOf(12)
+        assertNull(MjpegReader(java.io.ByteArrayInputStream(stream)).next())
+    }
 }

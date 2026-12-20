@@ -21,9 +21,19 @@ fun interface HttpFetch {
     fun get(url: String): HttpReply
 }
 
-class UrlConnectionFetch(private val timeoutMs: Int = 20_000) : HttpFetch {
+class UrlConnectionFetch(
+    private val timeoutMs: Int = 20_000,
+    private val hostCheck: (String) -> String? = { HostPolicy.refusal(it) },
+) : HttpFetch {
     override fun get(url: String): HttpReply {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val target = try {
+            URL(url)
+        } catch (e: java.net.MalformedURLException) {
+            throw IOException("This link is not a valid address", e)
+        }
+        if (target.userInfo != null || target.host.isNullOrEmpty()) throw IOException("This link is not a valid address")
+        hostCheck(target.host)?.let { throw IOException(it) }
+        val conn = target.openConnection() as HttpURLConnection
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
         conn.instanceFollowRedirects = false

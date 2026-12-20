@@ -391,6 +391,33 @@ TEST_CASE("load_profile rejects other files")
     CHECK(p.error.find("not found") != std::string::npos);
 }
 
+TEST_CASE("a profile's post-processing command is never run and cannot be set")
+{
+    TempFile    marker("post_process_marker");
+    TempFile    profile("post_process_profile.gcode");
+    TempFile    out("post_process_out.gcode");
+    std::string gcode = read_file(GCODE);
+    const std::string empty = "; post_process = \n";
+    const size_t      at    = gcode.find(empty);
+    REQUIRE(at != std::string::npos);
+    gcode.replace(at, empty.size(), "; post_process = touch " + marker.str() + "\n");
+    std::ofstream(profile.str(), std::ios::binary) << gcode;
+
+    Engine engine;
+    REQUIRE(engine.load_profile(profile.str()).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    CHECK(engine.slice_to_file(out.str()).ok);
+    CHECK_FALSE(fs::exists(marker.path));
+    CHECK(read_file(out.str()).find("touch ") == std::string::npos);
+
+    std::string error;
+    for (const char *key : {"post_process", "slicing_pipeline_plugin", "print_plugin_config_overrides",
+                            "filament_plugin_config_overrides"}) {
+        CHECK_FALSE(engine.set_option(key, "x", &error));
+        CHECK(error.find("not allowed") != std::string::npos);
+    }
+}
+
 TEST_CASE("set_option validates keys and values")
 {
     Engine engine;

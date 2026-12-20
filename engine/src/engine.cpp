@@ -435,6 +435,30 @@ int count_layers(const Print &print)
 
 }
 
+namespace {
+
+constexpr const char *kBlockedSettings[] = {"post_process", "slicing_pipeline_plugin", "print_plugin_config_overrides",
+                                            "filament_plugin_config_overrides"};
+
+bool is_blocked_setting(const std::string &key)
+{
+    for (const char *blocked : kBlockedSettings)
+        if (key == blocked)
+            return true;
+    return false;
+}
+
+void clear_blocked_settings(DynamicPrintConfig &config)
+{
+    for (const char *key : kBlockedSettings) {
+        const ConfigOptionDef *def = print_config_def.get(key);
+        if (def != nullptr && def->default_value && config.has(key))
+            config.set_key_value(key, def->default_value->clone());
+    }
+}
+
+}
+
 struct Engine::Impl
 {
     Model                             model;
@@ -470,6 +494,7 @@ struct Engine::Impl
         if (selected < int(plate_configs.size()))
             config.apply(plate_configs[selected], true);
         config.apply(overrides, true);
+        clear_blocked_settings(config);
         config.normalize_fdm();
 
         const int filament_count = int(config.option<ConfigOptionStrings>("filament_settings_id", true)->values.size());
@@ -1300,6 +1325,11 @@ bool Engine::set_option(const std::string &key, const std::string &value, std::s
     if (def == nullptr) {
         if (error)
             *error = "Unknown setting: " + key;
+        return false;
+    }
+    if (is_blocked_setting(key)) {
+        if (error)
+            *error = "This setting can run programs and is not allowed: " + key;
         return false;
     }
     try {
