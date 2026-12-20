@@ -493,16 +493,20 @@ namespace {
 
 // Settings that make OrcaSlicer run a program or load a plug-in. A shared project or
 // profile can carry them, so they are cleared after every merge and cannot be set.
+constexpr const char *kBlockedSettings[] = {"post_process", "slicing_pipeline_plugin", "print_plugin_config_overrides",
+                                            "filament_plugin_config_overrides"};
+
 bool is_blocked_setting(const std::string &key)
 {
-    return key == "post_process" || key == "slicing_pipeline_plugin" || key == "print_plugin_config_overrides" ||
-           key == "filament_plugin_config_overrides";
+    for (const char *blocked : kBlockedSettings)
+        if (key == blocked)
+            return true;
+    return false;
 }
 
 void clear_blocked_settings(DynamicPrintConfig &config)
 {
-    for (const char *key : {"post_process", "slicing_pipeline_plugin", "print_plugin_config_overrides",
-                            "filament_plugin_config_overrides"}) {
+    for (const char *key : kBlockedSettings) {
         const ConfigOptionDef *def = print_config_def.get(key);
         if (def != nullptr && def->default_value && config.has(key))
             config.set_key_value(key, def->default_value->clone());
