@@ -19,14 +19,14 @@ class HostPolicyTest {
         for (text in listOf(
             "127.0.0.1", "10.1.2.3", "172.16.0.9", "172.31.255.1", "192.168.1.50", "169.254.169.254", "0.0.0.0", "100.64.0.1",
             "100.127.255.254", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fc00::1", "fd12:3456::1", "ff02::1",
-            "::ffff:192.168.0.1",
+            "::ffff:192.168.0.1", "64:ff9b::c0a8:1", "2002:c0a8:1::1", "::c0a8:1", "192.0.2.1", "198.18.0.1", "2001::1",
         )) {
             assertFalse(text, HostPolicy.isPublic(ip(text)))
         }
     }
 
     @Test fun publicAddressesAreAllowed() {
-        for (text in listOf("8.8.8.8", "140.82.112.3", "100.63.255.255", "100.128.0.1", "172.15.0.1", "172.32.0.1", "2606:4700::1111", "2001:db8::1")) {
+        for (text in listOf("8.8.8.8", "140.82.112.3", "100.63.255.255", "100.128.0.1", "172.15.0.1", "172.32.0.1", "2606:4700::1111", "64:ff9b::808:808", "2002:808:808::1")) {
             assertTrue(text, HostPolicy.isPublic(ip(text)))
         }
     }
@@ -54,6 +54,28 @@ class HostPolicyTest {
                 fail("expected a refusal for $url")
             } catch (e: IOException) {
                 assertTrue(e.message.orEmpty(), "private network" in e.message.orEmpty())
+            }
+        }
+    }
+
+    @Test fun aNameThatResolvesToAPrivateAddressIsRefused() {
+        val fetch = UrlConnectionFetch(hostCheck = { HostPolicy.refusal(it) { listOf(ip("10.0.0.7")) } })
+        try {
+            fetch.get("https://printables-cdn.example/a.stl")
+            fail("expected a refusal")
+        } catch (e: IOException) {
+            assertTrue(e.message.orEmpty(), "private network" in e.message.orEmpty())
+        }
+    }
+
+    @Test fun aMalformedOrTrickyLinkIsAnIoErrorNotACrash() {
+        val fetch = UrlConnectionFetch(hostCheck = { null })
+        for (url in listOf("https://user@192.168.0.1/a.stl", "https:///a.stl", "nonsense")) {
+            try {
+                fetch.get(url)
+                fail("expected an IOException for $url")
+            } catch (e: IOException) {
+                assertTrue(e.message.orEmpty(), "not a valid address" in e.message.orEmpty())
             }
         }
     }

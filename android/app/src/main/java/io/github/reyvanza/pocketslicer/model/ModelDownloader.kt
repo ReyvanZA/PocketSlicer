@@ -33,9 +33,15 @@ class UrlConnectionFetch(
     private val hostCheck: (String) -> String? = { HostPolicy.refusal(it) },
 ) : HttpFetch {
     override fun get(url: String): HttpReply {
-        val host = URI(url).host ?: throw IOException("This link has no host")
-        hostCheck(host)?.let { throw IOException(it) }
-        val conn = URL(url).openConnection() as HttpURLConnection
+        // The host is read by the same parser that opens the connection.
+        val target = try {
+            URL(url)
+        } catch (e: java.net.MalformedURLException) {
+            throw IOException("This link is not a valid address", e)
+        }
+        if (target.userInfo != null || target.host.isNullOrEmpty()) throw IOException("This link is not a valid address")
+        hostCheck(target.host)?.let { throw IOException(it) }
+        val conn = target.openConnection() as HttpURLConnection
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
         conn.instanceFollowRedirects = false
