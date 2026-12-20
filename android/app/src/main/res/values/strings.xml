@@ -191,6 +191,10 @@
     <string name="tool_turn_right">Turn 15° right</string>
     <string name="tool_undo">Undo</string>
     <string name="tool_reset_edits">Undo all</string>
+    <string name="tool_auto_orient">Auto-orient</string>
+    <string name="auto_orient_done">Turned for less support: overhang %1$d%% → %2$d%%. Undo goes back.</string>
+    <string name="auto_orient_best">This is already the best way up I can find.</string>
+    <string name="auto_orient_refused">Too many changes already; undo some first.</string>
     <string name="preview_caption">%1$s · as it will be sliced</string>
     <string name="preview_not_fitting">Orange: does not fit the bed</string>
     <string name="preview_mode_model">Model</string>
@@ -225,6 +229,11 @@
     <string name="chip_material">Material</string>
     <string name="chip_process">Process</string>
     <string name="sheet_manage">Manage profiles…</string>
+    <string name="sheet_library">Add from library…</string>
+    <string name="library_title">Add from library</string>
+    <string name="library_hint">Makes a new profile from “%1$s”, with the printer and material you choose put on top. Everything else stays as it is, including start and end G-code. Values are generic and not calibrated.</string>
+    <string name="library_keep">Keep as it is</string>
+    <string name="library_add">Add</string>
     <string name="send_to_printer_pinned">Send to printer</string>
     <string name="nav_prepare">Prepare</string>
     <string name="nav_slice">Slice</string>

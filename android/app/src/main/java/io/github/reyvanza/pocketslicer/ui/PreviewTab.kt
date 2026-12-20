@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,6 +53,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.engine.ModelEdit
+import io.github.reyvanza.pocketslicer.preview.AutoOrient
 import io.github.reyvanza.pocketslicer.preview.CopySelection
 import io.github.reyvanza.pocketslicer.preview.FacePicker
 import io.github.reyvanza.pocketslicer.preview.GcodePreview
@@ -277,7 +279,7 @@ fun PreviewTab(
                     ?: if (plates.size > 1) stringResource(R.string.plate_name, state.plate + 1) else state.model.displayName
                 Text(stringResource(R.string.preview_caption, plateName), style = MaterialTheme.typography.bodyMedium)
                 val ready = load as? PreviewLoad.Ready
-                if (ready != null) EditControls(tool, { tool = it }, state, editable, actions)
+                if (ready != null) EditControls(tool, { tool = it }, state, editable, actions, ready.plate)
                 if (ready != null && ready.plate.bed.isNotEmpty() && ready.plate.meshes.any { !it.fits }) {
                     Text(stringResource(R.string.preview_not_fitting), color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
                 }
@@ -289,7 +291,7 @@ fun PreviewTab(
 
 /** The tool choice, and turn and undo for the selected copy. */
 @Composable
-private fun EditControls(tool: ViewTool, onTool: (ViewTool) -> Unit, state: UiState, editable: Boolean, actions: ModelEditActions) {
+private fun EditControls(tool: ViewTool, onTool: (ViewTool) -> Unit, state: UiState, editable: Boolean, actions: ModelEditActions, plate: PlatePreview) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("viewTools")) {
         ViewTool.entries.forEachIndexed { i, t ->
             SegmentedButton(
@@ -307,12 +309,45 @@ private fun EditControls(tool: ViewTool, onTool: (ViewTool) -> Unit, state: UiSt
         style = MaterialTheme.typography.bodySmall,
     )
     val target = state.selectedCopy ?: CopyRef(0, 0)
+    // The note says what the last tap did; it goes when the edits change under it.
+    var note by remember { mutableStateOf<AutoOrientNote?>(null) }
+    var orienting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val editCount = state.edits.size
+    LaunchedEffect(editCount) { if (note?.afterEdits != editCount) note = null }
+    val currentEdits by rememberUpdatedState(editCount)
+    val currentTarget by rememberUpdatedState(target)
+    val onAutoOrient: () -> Unit = {
+        orienting = true
+        val startEdits = editCount
+        val startTarget = target
+        scope.launch {
+            try {
+                // Off the main thread: a big model has millions of triangles to look at.
+                val out = withContext(Dispatchers.Default) { AutoOrient.suggest(plate, startTarget.objectIndex, startTarget.copy) }
+                // The model was turned, undone or another copy picked meanwhile: the answer is for a pose that is gone.
+                if (currentEdits != startEdits || currentTarget != startTarget) return@launch
+                note = when (out) {
+                    is AutoOrient.Outcome.Better -> {
+                        val taken = actions.onEdit(AutoOrient.edit(startTarget.objectIndex, startTarget.copy, out.suggestion))
+                        if (taken) AutoOrientNote.Turned(percent(out.suggestion.overhangNow), percent(out.suggestion.overhangAfter), startEdits + 1) else AutoOrientNote.Refused(startEdits)
+                    }
+                    AutoOrient.Outcome.AlreadyBest, AutoOrient.Outcome.Empty -> AutoOrientNote.AlreadyBest(startEdits)
+                }
+            } finally {
+                orienting = false
+            }
+        }
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         TextButton(onClick = { actions.onEdit(ModelEdit.Rotate(target.objectIndex, target.copy, TURN_STEP_DEGREES)); Unit }, enabled = editable, modifier = Modifier.testTag("turnLeft")) {
             Text(stringResource(R.string.tool_turn_left))
         }
         TextButton(onClick = { actions.onEdit(ModelEdit.Rotate(target.objectIndex, target.copy, -TURN_STEP_DEGREES)); Unit }, enabled = editable, modifier = Modifier.testTag("turnRight")) {
             Text(stringResource(R.string.tool_turn_right))
+        }
+        TextButton(onClick = onAutoOrient, enabled = editable && !orienting, modifier = Modifier.testTag("autoOrient")) {
+            Text(stringResource(R.string.tool_auto_orient))
         }
         TextButton(onClick = actions.onUndo, enabled = editable && state.edits.isNotEmpty(), modifier = Modifier.testTag("undoEdit")) {
             Text(stringResource(R.string.tool_undo))
@@ -321,7 +356,28 @@ private fun EditControls(tool: ViewTool, onTool: (ViewTool) -> Unit, state: UiSt
             Text(stringResource(R.string.tool_reset_edits))
         }
     }
+    note?.let {
+        Text(
+            when (it) {
+                is AutoOrientNote.Turned -> stringResource(R.string.auto_orient_done, it.before, it.after)
+                is AutoOrientNote.AlreadyBest -> stringResource(R.string.auto_orient_best)
+                is AutoOrientNote.Refused -> stringResource(R.string.auto_orient_refused)
+            },
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("autoOrientNote"),
+        )
+    }
 }
+
+/** What the last Auto-orient tap did, kept while the edit list stays as it was after it ([afterEdits]). */
+private sealed interface AutoOrientNote {
+    val afterEdits: Int
+    data class Turned(val before: Int, val after: Int, override val afterEdits: Int) : AutoOrientNote
+    data class AlreadyBest(override val afterEdits: Int) : AutoOrientNote
+    data class Refused(override val afterEdits: Int) : AutoOrientNote
+}
+
+private fun percent(share: Double): Int = Math.round(share * 100).toInt()
 
 private const val TURN_STEP_DEGREES = 15.0
 

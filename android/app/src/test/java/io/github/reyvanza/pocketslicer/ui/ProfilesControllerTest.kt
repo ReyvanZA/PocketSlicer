@@ -38,9 +38,12 @@ class ProfilesControllerTest {
             ),
         )
         var gate: CompletableDeferred<Unit>? = null
+        /** What each call found in its source file when it was made. */
+        val sourceTexts = mutableListOf<String?>()
 
         override suspend fun importProfile(sourcePath: String, targetPath: String): ProfileOutcome {
             calls += sourcePath to targetPath
+            sourceTexts += sourcePath.takeIf { it.isNotEmpty() }?.let { File(it).takeIf { f -> f.isFile }?.readText() }
             gate?.await()
             if (outcome.ok) File(targetPath).writeText("layer_height = 0.2\n")
             return outcome
@@ -216,5 +219,70 @@ class ProfilesControllerTest {
         advanceUntilIdle()
         assertEquals(ProfileStore.BUILT_IN, c.state.value.active)
         assertEquals("No profile no-such-profile", c.state.value.message)
+    }
+
+    @Test
+    fun aLibraryProfileIsMadeFromTheBuiltInOneAndPatchedBeforeTheEngineChecksIt() = runTest {
+        val c = controller()
+        c.addFromLibrary("cr10", "petg")
+        assertTrue(c.state.value.busy)
+        advanceUntilIdle()
+
+        val s = c.state.value
+        assertFalse(s.busy)
+        assertEquals("Added Creality CR-10 · Generic PETG", s.message)
+        assertEquals(2, s.profiles.size)
+        assertEquals(s.active, s.profiles.last())
+        assertEquals("Library", s.active.importedFrom)
+        // The built-in profile is written out by the engine, then the patched file is read back in place.
+        assertEquals(2, importer.calls.size)
+        assertEquals("", importer.calls[0].first)
+        val file = importer.calls[0].second
+        assertEquals(file to file, importer.calls[1])
+        val patched = importer.sourceTexts[1]!!
+        assertTrue(patched, "printable_height = 400" in patched)
+        assertTrue(patched, "nozzle_temperature = 240" in patched)
+        assertEquals(file, c.activeProfilePath())
+    }
+
+    @Test
+    fun aLibraryProfileFromAnImportedOneCopiesItsFileAndKeepsItsOtherSettings() = runTest {
+        val c = controller()
+        c.import { picked() }
+        advanceUntilIdle()
+        val first = c.state.value.active
+        c.addFromLibrary(null, "tpu")
+        advanceUntilIdle()
+
+        val s = c.state.value
+        assertEquals("Ender-3 Pro 0.6 nozzle · Generic TPU", s.active.name)
+        assertEquals(3, s.profiles.size)
+        // The fake engine's file had layer_height only; it is carried over, then patched.
+        val text = importer.sourceTexts.last()!!
+        assertTrue(text, "layer_height = 0.2" in text)
+        assertTrue(text, "filament_type = \"TPU\"" in text)
+        assertEquals(first.id, s.profiles[1].id) // the source profile is untouched
+    }
+
+    @Test
+    fun aLibraryRefusalLeavesNoFileAndShowsTheReason() = runTest {
+        val c = controller()
+        importer.outcome = ProfileOutcome(false, "bad value")
+        c.addFromLibrary(null, "pla")
+        advanceUntilIdle()
+        val s = c.state.value
+        assertEquals(1, s.profiles.size)
+        assertTrue(s.toString(), s.message?.contains("bad value") == true)
+        assertTrue(storeDir.listFiles().orEmpty().none { it.name.endsWith(".ini") || it.name.endsWith(".patch") })
+    }
+
+    @Test
+    fun choosingNothingFromTheLibraryDoesNothing() = runTest {
+        val c = controller()
+        c.addFromLibrary(null, null)
+        c.addFromLibrary("nope", "nope")
+        advanceUntilIdle()
+        assertFalse(c.state.value.busy)
+        assertTrue(importer.calls.isEmpty())
     }
 }

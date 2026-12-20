@@ -17,6 +17,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,9 +45,11 @@ fun ProfileChipRow(
     enabled: Boolean,
     onSelect: (String) -> Unit,
     onManage: () -> Unit,
+    onAddFromLibrary: (printerId: String?, materialId: String?) -> Unit,
 ) {
     // Saved as a name so it survives rotation; null is closed.
     var openKind by rememberSaveable { mutableStateOf<String?>(null) }
+    var libraryOpen by rememberSaveable { mutableStateOf(false) }
     val kind = openKind?.let { name -> ChipKind.entries.firstOrNull { it.name == name } }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (chip in PhoneLayout.chips(profileState.active)) {
@@ -85,11 +88,23 @@ fun ProfileChipRow(
                         }
                     }
                 }
+                TextButton(onClick = { openKind = null; libraryOpen = true }, modifier = Modifier.testTag("sheetLibrary")) {
+                    Text(stringResource(R.string.sheet_library))
+                }
                 TextButton(onClick = { openKind = null; onManage() }, modifier = Modifier.testTag("sheetManage")) {
                     Text(stringResource(R.string.sheet_manage))
                 }
             }
         }
+    }
+    // A slice or upload that starts closes the dialog for good; it does not come back when that ends.
+    LaunchedEffect(enabled) { if (!enabled) libraryOpen = false }
+    if (libraryOpen && enabled) {
+        LibraryDialog(
+            activeName = profileState.active.name,
+            onAdd = { printer, material -> libraryOpen = false; onAddFromLibrary(printer, material) },
+            onDismiss = { libraryOpen = false },
+        )
     }
 }
 
