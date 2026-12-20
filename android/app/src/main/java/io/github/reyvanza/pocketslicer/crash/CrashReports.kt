@@ -8,23 +8,11 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/**
- * Opt-in crash reports, kept on the phone only. Nothing is sent anywhere: the
- * user can share the reports (About screen) or delete them. Off by default.
- *
- * Plain files, so the app and the engine process both see the same switch
- * without a shared preferences file across processes.
- */
 class CrashReports(private val dir: File, private val about: String = "") {
     private val flag get() = File(dir, ENABLED_FILE)
     private val seen get() = File(dir, LAST_EXIT_FILE)
     private val lockFile get() = File(dir, LOCK_FILE)
 
-    /**
-     * One writer at a time across the app and engine processes (a file lock) and
-     * across threads (the monitor): two reports cannot pick the same name or prune
-     * each other's file.
-     */
     private fun <T> locked(block: () -> T): T = synchronized(PROCESS_LOCK) {
         dir.mkdirs()
         java.io.RandomAccessFile(lockFile, "rw").use { raf ->
@@ -32,7 +20,6 @@ class CrashReports(private val dir: File, private val about: String = "") {
         }
     }
 
-    /** Writes [text] to [target] through a temporary file, so a kill never leaves half a file. */
     private fun writeWhole(target: File, text: String) {
         val tmp = File(dir, target.name + ".tmp")
         tmp.writeText(text)
@@ -44,10 +31,6 @@ class CrashReports(private val dir: File, private val about: String = "") {
 
     val enabled: Boolean get() = flag.isFile
 
-    /**
-     * Turning it off deletes the reports kept so far. Turning it on keeps only
-     * what happens from [nowMs]: earlier process ends were not agreed to.
-     */
     fun setEnabled(on: Boolean, nowMs: Long = System.currentTimeMillis()) {
         if (on) {
             if (enabled) return
@@ -62,28 +45,21 @@ class CrashReports(private val dir: File, private val about: String = "") {
         }
     }
 
-    /** Newest first. */
     fun list(): List<File> =
         dir.listFiles { f -> f.isFile && f.name.startsWith(PREFIX) && f.name.endsWith(SUFFIX) }
             ?.sortedByDescending { it.name }
             .orEmpty()
 
     fun deleteAll() {
-        // Also a half-written report (.tmp) that a kill left behind.
         dir.listFiles { f -> f.isFile && f.name.startsWith(PREFIX) }?.forEach { it.delete() }
     }
 
-    /** A Java/Kotlin crash in [process]; kept only when reports are on. */
     fun recordCrash(process: String, thread: String, error: Throwable, nowMs: Long = System.currentTimeMillis()) {
         if (!enabled) return
         val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
         locked { if (enabled) write(nowMs, "Crash in $process (thread $thread)", trace) }
     }
 
-    /**
-     * A process end that Android recorded (native engine crash, out of memory,
-     * not responding), read at the next start. Each one is kept once.
-     */
     fun recordExit(process: String, reason: String, description: String, timestampMs: Long) {
         if (!enabled) return
         locked {
@@ -95,7 +71,6 @@ class CrashReports(private val dir: File, private val about: String = "") {
         }
     }
 
-    /** Every report as one text, for the share sheet; cut at [maxChars]. */
     fun shareText(maxChars: Int = 100_000): String {
         val text = list().joinToString("\n\n----------\n\n") { it.readText() }
         return if (text.length > maxChars) text.take(maxChars) + "\n[cut]" else text
@@ -104,9 +79,6 @@ class CrashReports(private val dir: File, private val about: String = "") {
     private fun write(timeMs: Long, title: String, body: String) {
         dir.mkdirs()
         val stamp = format(timeMs)
-        // The lock makes the name ours. The counter is zero-padded so that, sorted by
-        // name, a later report of the same millisecond sorts after the earlier one.
-        // Past the highest one in use, not the first free one: a pruned name must not be reused.
         val used = dir.listFiles { f -> f.name.startsWith("$PREFIX$stamp-") }.orEmpty()
             .mapNotNull { it.name.removePrefix("$PREFIX$stamp-").substringBefore('.').toIntOrNull() }
         var n = (used.maxOrNull() ?: -1) + 1

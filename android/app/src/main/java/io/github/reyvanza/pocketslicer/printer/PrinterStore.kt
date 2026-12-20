@@ -5,13 +5,8 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
-/**
- * Keeps the printer connection in [file] (app-private storage, which is not
- * backed up). No Android types, so it is unit-tested on the JVM.
- */
 class PrinterStore(private val file: File) {
 
-    /** The saved connection, or null when none is set up or the file is unreadable. */
     @Synchronized fun load(): PrinterConfig? {
         if (!file.isFile) return null
         return try {
@@ -34,7 +29,6 @@ class PrinterStore(private val file: File) {
         file.parentFile?.mkdirs()
         val json = JSONObject().put(ADDRESS, config.address.toString()).put(API_KEY, config.apiKey)
             .put(WEBCAM, JSONObject().put(ENABLED, config.webcam.enabled).put(URL, config.webcam.url))
-        // Through a temporary file, so a crash never leaves half a file.
         val tmp = File(file.path + ".tmp")
         tmp.writeText(json.toString())
         if (!tmp.renameTo(file)) {

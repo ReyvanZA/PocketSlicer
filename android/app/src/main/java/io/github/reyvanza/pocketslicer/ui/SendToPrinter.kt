@@ -25,11 +25,6 @@ import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.printer.PrintAction
 import java.io.File
 
-/**
- * Under a sliced result: "Send to printer" (upload only) and "Print" (upload
- * and start, after a confirmation), the upload's progress, and afterwards
- * "View in printer", which opens the file in Mainsail's G-code viewer.
- */
 @Composable
 fun SendToPrinter(
     gcode: File,
@@ -50,7 +45,6 @@ fun SendToPrinter(
         return
     }
     var confirmPrint by rememberSaveable { mutableStateOf(false) }
-    // A send for an earlier result does not belong under this one.
     val send = state.send
     val mine = when (send) {
         SendState.Idle -> false
@@ -86,7 +80,6 @@ fun SendToPrinter(
                             else stringResource(R.string.printer_waiting, config.address.host),
                             modifier = Modifier.weight(1f),
                         )
-                        // Once all of it is sent the printer may already be printing it: no taking it back.
                         if (send.percent < 100) TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
                     }
                 }
@@ -147,7 +140,6 @@ fun SendToPrinter(
     }
 }
 
-/** Live progress and temperatures of the print just started; polls only while on screen. */
 @Composable
 fun PrintMonitor(
     monitor: MonitorState,
@@ -157,7 +149,6 @@ fun PrintMonitor(
     onControl: (PrintAction) -> Unit = {},
 ) {
     var confirmCancel by rememberSaveable { mutableStateOf(false) }
-    // The print being asked about is over: a confirmation now would stop whatever starts next.
     val runningNow = (monitor as? MonitorState.Live)?.snapshot?.state.let { it == "printing" || it == "paused" }
     if (!runningNow && confirmCancel && monitor is MonitorState.Live) confirmCancel = false
     DisposableEffect(Unit) {
@@ -200,7 +191,6 @@ fun PrintMonitor(
     }
 }
 
-/** Pause or resume, and cancel (which asks first), while the printer's job is printing or paused. */
 @Composable
 private fun PrintControls(state: String, controlling: PrintAction?, onControl: (PrintAction) -> Unit, onCancel: () -> Unit) {
     if (state != "printing" && state != "paused") return
@@ -240,7 +230,6 @@ private fun MonitorBody(s: io.github.reyvanza.pocketslicer.printer.PrintSnapshot
     Text(stringResource(R.string.monitor_elapsed, formatDuration(s.elapsedSeconds)))
 }
 
-/** 3725 -> "1 h 02 min"; under an hour "5 min 07 s". */
 fun formatDuration(seconds: Int): String {
     val h = seconds / 3600
     val m = seconds % 3600 / 60

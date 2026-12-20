@@ -13,36 +13,20 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * The extrusion moves of a G-code file, as OrcaSlicer writes it, ready to draw
- * as coloured lines (GL_LINES), layer by layer. Travel moves and retractions
- * are left out. Coordinates are the printer's, in mm, Z up.
- */
 class GcodePreview(
-    /** The bed's outline from the G-code's `printable_area`, x and y in turn; empty when it has none. */
     val bed: FloatArray,
-    /** `printable_height`; 0 when the G-code has none. */
     val height: Float,
-    /**
-     * Two vertices per segment, [VERTEX_BYTES] each: x, y, z as floats, then
-     * the feature's colour as R, G, B, A bytes. Native byte order, direct.
-     */
     val vertices: ByteBuffer,
     val segmentCount: Int,
-    /** Each layer's height (the G-code's `;Z:`), bottom first. */
     val layerZ: FloatArray,
-    /** The segments of layer i are `layerStart(i) until layerEnd[i]`. */
     val layerEnd: IntArray,
-    /** The features the G-code prints, in [Role] order. */
     val roles: List<Role>,
-    /** The box around the extrusions: min x, y, z, max x, y, z (all 0 when there are none). */
     val bounds: FloatArray,
 ) {
     val layerCount: Int get() = layerZ.size
 
     fun layerStart(layer: Int): Int = if (layer <= 0) 0 else layerEnd[layer - 1]
 
-    /** What a fresh view frames: the extrusions and the bed under them (min x, y, z, max x, y, z). */
     val frameBox: FloatArray by lazy {
         val box = if (segmentCount > 0) bounds.copyOf() else floatArrayOf(Float.MAX_VALUE, Float.MAX_VALUE, 0f, -Float.MAX_VALUE, -Float.MAX_VALUE, 0f)
         for (i in bed.indices step 2) {
@@ -52,10 +36,6 @@ class GcodePreview(
         if (box[0] > box[3]) FloatArray(6) else box.also { it[2] = minOf(it[2], 0f) }
     }
 
-    /**
-     * OrcaSlicer's feature types (the G-code's `;TYPE:` comments), with colours
-     * close to the desktop's preview.
-     */
     enum class Role(val orcaName: String, val rgb: Int) {
         OUTER_WALL("Outer wall", 0xFF7D38),
         INNER_WALL("Inner wall", 0xE6C200),
@@ -80,26 +60,20 @@ class GcodePreview(
         companion object {
             private val byName = entries.filter { it != OTHER }.associateBy { it.orcaName.lowercase() }
 
-            /** The role for a `;TYPE:` name; [OTHER] for names it does not know. */
             fun of(name: String): Role = byName[name.trim().lowercase()] ?: OTHER
         }
     }
 
-    /** The G-code has more extrusion segments than the viewer draws ([MAX_SEGMENTS]). */
     class TooLargeException(val segments: Long) : IOException("Too many moves to show: $segments")
 
     companion object {
-        /** 12 bytes of position, 4 of colour. */
         const val VERTEX_BYTES = 16
 
-        /** The most segments the viewer draws (128 MB of vertices); more throws [TooLargeException]. */
         const val MAX_SEGMENTS = 4_000_000
 
-        /** Reads [file]. Throws [IOException] when it cannot be read, [TooLargeException] when it is too big. */
         fun read(file: File, maxSegments: Int = MAX_SEGMENTS): GcodePreview =
             file.inputStream().buffered(1 shl 16).use { parse(it, maxSegments) }
 
-        /** Reads G-code from [input]; does not close it. */
         fun parse(input: InputStream, maxSegments: Int = MAX_SEGMENTS): GcodePreview {
             val parser = GcodeParser(maxSegments)
             val line = ByteArray(MAX_LINE)
@@ -116,7 +90,6 @@ class GcodePreview(
                         length = 0
                         overflow = false
                     } else if (!overflow) {
-                        // A line longer than MAX_LINE keeps its start: only the start matters here.
                         if (length < MAX_LINE) line[length++] = b else overflow = true
                     }
                 }
@@ -129,7 +102,6 @@ class GcodePreview(
     }
 }
 
-/** Reads G-code line by line; one per file. */
 private class GcodeParser(private val maxSegments: Int) {
     private var x = 0f
     private var y = 0f
@@ -153,9 +125,7 @@ private class GcodeParser(private val maxSegments: Int) {
     private var height = 0f
     private var heightSeen = false
 
-    // The words of the current command; NaN = not given or without a number.
     private val words = FloatArray(26)
-    // Which letters the command has, with or without a number (G28 X).
     private val given = BooleanArray(26)
 
     fun line(b: ByteArray, length: Int) {
@@ -195,7 +165,6 @@ private class GcodeParser(private val maxSegments: Int) {
 
     private fun command(b: ByteArray, from: Int, length: Int) {
         val stop = end(b, from, length)
-        // The command number: G1, M83, ...
         var i = from + 1
         var number = 0
         var digits = 0
@@ -204,7 +173,6 @@ private class GcodeParser(private val maxSegments: Int) {
             i++; digits++
         }
         if (digits == 0 || digits > 4) return
-        // G1.1 and the like are not plain moves.
         if (i < stop && b[i] == '.'.code.toByte()) return
         val isG = b[from] == 'G'.code.toByte() || b[from] == 'g'.code.toByte()
         if (!isG) {
@@ -225,7 +193,6 @@ private class GcodeParser(private val maxSegments: Int) {
         while (i < stop) {
             val ch = b[i].toInt().toChar().uppercaseChar()
             if (ch in 'A'..'Z') {
-                // A word's number: digits, point and sign (G-code numbers have no exponent).
                 var j = i + 1
                 while (j < stop && isNumberChar(b[j])) j++
                 words[ch - 'A'] = number(b, i + 1, j)
@@ -245,7 +212,6 @@ private class GcodeParser(private val maxSegments: Int) {
                 if (!ge.isNaN()) e = ge
             }
             28 -> {
-                // G28 homes the axes it names ("G28 X Y"), or all of them.
                 val gx = given['X' - 'A']; val gy = given['Y' - 'A']; val gz = given['Z' - 'A']
                 val all = !gx && !gy && !gz
                 if (all || gx) x = 0f
@@ -335,7 +301,6 @@ private class GcodeParser(private val maxSegments: Int) {
         if (pz > bounds[5]) bounds[5] = pz
     }
 
-    /** Room for [bytes] more: doubles the buffer, up to what [maxSegments] need. */
     private fun ensure(bytes: Int) {
         if (out.remaining() >= bytes) return
         val needed = out.position().toLong() + bytes
@@ -349,14 +314,12 @@ private class GcodeParser(private val maxSegments: Int) {
 
     fun finish(): GcodePreview {
         if (segments > maxSegments) throw GcodePreview.TooLargeException(segments)
-        // The last layer ends with the file; one without any moves is dropped.
         if (sawLayer || segments > 0) newLayer()
         while (layerEnd.size > 1 && layerEnd[layerEnd.size - 1] == layerEnd[layerEnd.size - 2]) {
             layerEnd.removeAt(layerEnd.size - 1); layerZ.removeAt(layerZ.size - 1)
         }
         out.flip()
         val box = if (segments > 0) bounds else FloatArray(6)
-        // A layer without a ;Z: and without moves takes the one below's height.
         val zs = FloatArray(layerZ.size)
         for (k in zs.indices) zs[k] = layerZ[k].takeUnless { it.isNaN() } ?: if (k > 0) zs[k - 1] else 0f
         return GcodePreview(
@@ -372,7 +335,6 @@ private class GcodeParser(private val maxSegments: Int) {
     }
 
     companion object {
-        /** Where the command ends: at a `;` comment or the line's end. */
         fun end(b: ByteArray, from: Int, length: Int): Int {
             var i = from
             while (i < length && b[i] != ';'.code.toByte()) i++
@@ -388,7 +350,6 @@ private class GcodeParser(private val maxSegments: Int) {
             return true
         }
 
-        /** A decimal number in [from, to) (sign, digits, point, digits); NaN when there is none. */
         fun number(b: ByteArray, from: Int, to: Int): Float {
             var i = from
             while (i < to && b[i] == ' '.code.toByte()) i++
@@ -420,7 +381,6 @@ private class GcodeParser(private val maxSegments: Int) {
             return (if (negative) -v else v).toFloat()
         }
 
-        /** "0x0,220x0,220x220,0x220" as x, y pairs; empty when any point is malformed. */
         fun points(text: String): FloatArray {
             val out = ArrayList<Float>()
             for (p in text.trim().split(',')) {

@@ -1,4 +1,3 @@
-"""Unit tests for tools/make_corpus.py."""
 import contextlib
 import importlib.util
 import io
@@ -18,7 +17,6 @@ _spec.loader.exec_module(mc)
 
 ENDER3PRO_BED = (220.0, 220.0, 250.0)
 
-
 def signed_volume(tris):
     total = 0.0
     for a, b, c in tris:
@@ -27,22 +25,17 @@ def signed_volume(tris):
                   + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0
     return total
 
-
 def size(tris):
     pts = [p for t in tris for p in t]
     return tuple(max(p[i] for p in pts) - min(p[i] for p in pts) for i in range(3))
-
 
 def directed_edges(tris):
     key = lambda p: tuple(round(k, 6) for k in p)
     return Counter((key(t[i]), key(t[(i + 1) % 3])) for t in tris for i in range(3))
 
-
 def is_closed_and_consistent(tris):
-    """Every edge appears exactly once in each direction (watertight, consistent winding)."""
     edges = directed_edges(tris)
     return all(n == 1 and edges.get((b, a)) == 1 for (a, b), n in edges.items())
-
 
 def read_stl(path):
     data = Path(path).read_bytes()
@@ -52,7 +45,6 @@ def read_stl(path):
         vals = struct.unpack_from("<12f", data, 84 + i * 50)
         tris.append((vals[3:6], vals[6:9], vals[9:12]))
     return data, count, tris
-
 
 class GeometryTests(unittest.TestCase):
     def test_closed_models_are_watertight_with_positive_volume(self):
@@ -92,12 +84,10 @@ class GeometryTests(unittest.TestCase):
         _, sy, sz = size(tris)
         expected_volume = math.pi * 15 ** 2 * 40
         self.assertAlmostEqual(signed_volume(tris), expected_volume, delta=expected_volume * 0.01)
-        # A cylinder (r=15, h=40) tipped 30 degrees about X: its Z extent is
-        # 40*cos30 + 30*sin30, not the upright 40.
+
         tilt = math.radians(30)
         self.assertAlmostEqual(sz, 40 * math.cos(tilt) + 30 * math.sin(tilt), delta=0.1)
         self.assertAlmostEqual(sy, 40 * math.sin(tilt) + 30 * math.cos(tilt), delta=0.1)
-
 
 class StlWriterTests(unittest.TestCase):
     def test_round_trip(self):
@@ -119,8 +109,7 @@ class StlWriterTests(unittest.TestCase):
             self.assertAlmostEqual(math.sqrt(sum(k * k for k in n)), 1.0, places=6)
 
     def test_committed_corpus_matches_generator(self):
-        # Compared within a tolerance, not byte for byte: sin/cos may differ in the
-        # last bit between platforms.
+
         with tempfile.TemporaryDirectory() as d:
             for name, make in mc.MODELS.items():
                 with self.subTest(name=name):
@@ -146,7 +135,6 @@ class StlWriterTests(unittest.TestCase):
                 sys.argv = argv
             self.assertEqual(sorted(p.name for p in Path(d).iterdir()), sorted([*mc.MODELS, *mc.PROJECTS]))
 
-
 def read_project(path):
     import json
     import xml.etree.ElementTree as ET
@@ -157,10 +145,9 @@ def read_project(path):
         main = z.read("3D/3dmodel.model").decode()
     return names, settings, project, main
 
-
 class ProjectTests(unittest.TestCase):
     def test_committed_projects_match_generator(self):
-        # Fixed zip timestamps and no floating point output, so byte for byte.
+
         with tempfile.TemporaryDirectory() as d:
             for name, make in mc.PROJECTS.items():
                 with self.subTest(name=name):
@@ -210,7 +197,6 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
         width, height = struct.unpack(">II", data[16:24])
         self.assertEqual((width, height), (4, 3))
-
 
 if __name__ == "__main__":
     unittest.main()

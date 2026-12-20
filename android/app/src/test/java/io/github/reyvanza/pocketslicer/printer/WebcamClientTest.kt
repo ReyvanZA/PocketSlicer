@@ -14,7 +14,6 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.net.InetSocketAddress
 
-/** Against a local HTTP server that serves a camera like crowsnest / mjpg-streamer. */
 class WebcamClientTest {
     private val keys = mutableListOf<String?>()
     private var handler: (HttpExchange) -> Unit = {}
@@ -51,9 +50,7 @@ class WebcamClientTest {
             }
             send(ex, "multipart/x-mixed-replace;boundary=f", body.toByteArray())
         }
-        // The stream ends after three pictures, which is then an error.
         val frames = client.frames("$base/webcam/?action=stream", config).catch { }.toList()
-        // A slow collector gets only the newest pictures, so some may be skipped; the last one is never.
         assertTrue(frames.isNotEmpty())
         assertEquals(jpeg1.toList(), frames.last().toList())
         assertTrue(frames.all { it.toList() == jpeg1.toList() || it.toList() == jpeg2.toList() })
@@ -79,7 +76,6 @@ class WebcamClientTest {
 
     @Test fun theKeyGoesOnlyToThePrinterHost() = runBlocking {
         handler = { ex -> send(ex, "image/jpeg", jpeg1) }
-        // "localhost" is another host name than the printer's 127.0.0.1.
         val url = "http://localhost:${server.address.port}/snap"
         client.frames(url, config).take(1).toList()
         assertNull(keys.single())

@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <lint>
-    <!-- The engine is built for arm64 only (the S24); there is no x86_64 build. -->
     <issue id="ChromeOsAbiSupport" severity="ignore" />
-    <!-- Backups are off (allowBackup="false"); there is nothing to describe in extraction rules. -->
     <issue id="DataExtractionRules" severity="ignore" />
-    <!-- Version updates are a deliberate change, not a lint failure. -->
     <issue id="NewerVersionAvailable" severity="ignore" />
     <issue id="GradleDependency" severity="ignore" />
     <issue id="OldTargetApi" severity="ignore" />

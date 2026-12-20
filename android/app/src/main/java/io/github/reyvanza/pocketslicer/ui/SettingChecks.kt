@@ -2,17 +2,9 @@ package io.github.reyvanza.pocketslicer.ui
 
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 
-/**
- * Sanity checks on the values a slice would use, so a nonsense value is named
- * before the engine runs (it would refuse with a message that does not say
- * which setting) or called out afterwards when it slices anyway. No Android
- * types: unit-tested on the JVM.
- */
 object SettingChecks {
-    /** A setting with a plausible range; [min] and [max] are inclusive. */
     class Range(val label: String, val unit: String, val min: Double, val max: Double)
 
-    /** An error stops the slice; a warning is shown with the result. */
     data class Issue(val key: String, val text: String, val error: Boolean) {
         fun toMessage() = EngineMessage(if (error) EngineMessage.Severity.ERROR else EngineMessage.Severity.WARNING, text)
     }
@@ -30,16 +22,12 @@ object SettingChecks {
         "travel_speed" to Range("Travel speed", "mm/s", 0.0, 10000.0),
     )
 
-    /** Largest magnitude any number setting may have; far past anything real, below what breaks the engine's arithmetic. */
     const val ABSURD = 1e9
 
-    /** The settings the pre-slice check reads from the profile. */
     val KEYS: List<String> = RANGES.keys.toList() + listOf("sparse_infill_anchor", "sparse_infill_anchor_max", "brim_type")
 
-    /** The plausible range of [key], or null when it has none. */
     fun range(key: String): Range? = RANGES[key]
 
-    /** Why [value] is out of range for [key], without naming the setting ("must be 0.01 to 10 mm"), or null. */
     fun rangeError(key: String, value: Double): String? {
         if (!value.isFinite() || kotlin.math.abs(value) > ABSURD) return "is not a usable number (too large, or not a number)"
         val r = RANGES[key] ?: return null
@@ -50,7 +38,6 @@ object SettingChecks {
         }
     }
 
-    /** Checks [values] (OrcaSlicer text values, per-filament lists allowed); only keys in [KEYS] are looked at. */
     fun check(values: Map<String, String>): List<Issue> {
         val issues = mutableListOf<Issue>()
         fun number(key: String): Double? {

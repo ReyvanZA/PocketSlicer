@@ -21,22 +21,13 @@ import java.io.File
 data class ProfilesState(
     val profiles: List<StoredProfile> = emptyList(),
     val active: StoredProfile = ProfileStore.BUILT_IN,
-    /** An import or copy is running. */
     val busy: Boolean = false,
-    /** The profile just imported, to show what was skipped and what OrcaSlicer flagged. */
     val justImported: StoredProfile? = null,
-    /** A one-off message; cleared with [ProfilesController.messageShown]. */
     val message: String? = null,
 )
 
-/** A profile source the user picked, already copied into the app's cache. */
 data class PickedProfileFile(val displayName: String, val file: File)
 
-/**
- * The profile list: import from OrcaSlicer files, choose, rename, duplicate,
- * delete. No Android types, so it is unit-tested on the JVM. Main thread; [io]
- * runs file work.
- */
 class ProfilesController(
     private val scope: CoroutineScope,
     private val store: ProfileStore,
@@ -46,10 +37,8 @@ class ProfilesController(
     private val _state = MutableStateFlow(ProfilesState(store.profiles(), store.active()))
     val state: StateFlow<ProfilesState> = _state.asStateFlow()
 
-    /** The settings file a slice uses now ("" = built-in). */
     fun activeProfilePath(): String = store.pathOf(store.active())
 
-    /** Imports a picked OrcaSlicer project 3MF or G-code ([pick] copies it into the cache). */
     fun import(pick: () -> PickedProfileFile) {
         if (_state.value.busy) return
         _state.update { it.copy(busy = true, message = null, justImported = null) }
@@ -97,7 +86,6 @@ class ProfilesController(
 
     fun delete(id: String) = mutate { store.delete(id) }
 
-    /** Copies a profile. The built-in one is not a file the app can copy, so the engine writes it out. */
     fun duplicate(id: String) {
         if (_state.value.busy) return
         val profile = store.find(id) ?: return
@@ -121,11 +109,6 @@ class ProfilesController(
         }
     }
 
-    /**
-     * Adds a profile made from the active one with a library printer and/or material put on top
-     * (see [ProfileLibrary]) and makes it active. The settings file is patched, then read back by
-     * the engine, so what is stored is what OrcaSlicer checked.
-     */
     fun addFromLibrary(printerId: String?, materialId: String?) {
         if (_state.value.busy) return
         val printer = printerId?.let { ProfileLibrary.find(it, ProfileLibrary.Kind.PRINTER) }
@@ -145,7 +128,6 @@ class ProfilesController(
                     withContext(io) { File(store.pathOf(base)).copyTo(file, overwrite = true) }
                 }
                 withContext(io) { patchFile(file, ProfileLibrary.settings(printer, material)) }
-                // Read back in place: nothing is left at the file unless the engine accepts it.
                 val outcome = importer.importProfile(file.path, file.path)
                 if (!outcome.ok) error(outcome.error.ifEmpty { "The engine did not accept the settings" })
                 withContext(io) {

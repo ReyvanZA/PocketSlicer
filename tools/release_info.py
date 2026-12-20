@@ -29,24 +29,19 @@ ROOT = Path(__file__).resolve().parents[1]
 GRADLE = ROOT / "android" / "app" / "build.gradle.kts"
 
 _VERSION_NAME = re.compile(r'^\s*versionName\s*=\s*"([^"]+)"', re.MULTILINE)
-# Semantic version with an optional pre-release part: 0.9.0, 0.9.0-beta.1
-_SEMVER = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$")
 
+_SEMVER = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$")
 
 class ReleaseError(Exception):
     pass
 
-
 def version_name(gradle_text):
-    """The app's versionName from the text of build.gradle.kts."""
     found = _VERSION_NAME.findall(gradle_text)
     if len(found) != 1:
         raise ReleaseError(f"expected one versionName in build.gradle.kts, found {len(found)}")
     return found[0]
 
-
 def release_info(tag, gradle_text, allow_final=False):
-    """Returns (version, prerelease) for a tag, or raises ReleaseError."""
     version = version_name(gradle_text)
     if not _SEMVER.match(version):
         raise ReleaseError(f"versionName {version!r} is not a version like 0.9.0-beta.1")
@@ -60,12 +55,9 @@ def release_info(tag, gradle_text, allow_final=False):
                            "owner has called it ready")
     return version, prerelease
 
-
 _HEX = re.compile(r"[0-9A-Fa-f]{2}(?::?[0-9A-Fa-f]{2}){31}")
 
-
 def sha256_digests(text):
-    """SHA-256 certificate digests in apksigner or keytool output, as lower-case hex."""
     found = set()
     for line in text.splitlines():
         if "SHA-256" in line or "SHA256" in line:
@@ -73,9 +65,7 @@ def sha256_digests(text):
                 found.add(match.replace(":", "").lower())
     return found
 
-
 def check_signer(apk_certs, debug_certs, release_sha256):
-    """Raises ReleaseError unless the APK is signed with the release key only, not the debug key."""
     apk = sha256_digests(apk_certs)
     debug = sha256_digests(debug_certs)
     if not apk:
@@ -91,7 +81,6 @@ def check_signer(apk_certs, debug_certs, release_sha256):
     if apk != {expected}:
         raise ReleaseError("the APK is not signed with the release key alone; installed betas "
                            "could not update to it")
-
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -122,7 +111,6 @@ def main(argv=None):
     print(f"prerelease={'true' if prerelease else 'false'}")
     print(f"apk_name=PocketSlicer-{version}.apk")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

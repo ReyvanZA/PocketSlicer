@@ -7,26 +7,16 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 
-/** One profile in the list: the built-in one, or one imported from an OrcaSlicer file. */
 data class StoredProfile(
     val id: String,
     val name: String,
     val info: ProfileInfo,
-    /** Settings in the source file this engine version does not have; they were skipped. */
     val unknownKeys: List<String> = emptyList(),
-    /** OrcaSlicer's validation messages for the settings, from the import. */
     val problems: List<String> = emptyList(),
-    /** Name of the file it was imported from. */
     val importedFrom: String = "",
     val builtIn: Boolean = false,
 )
 
-/**
- * The profile list, kept in [dir]: each imported profile is an OrcaSlicer .ini
- * written by the engine (`<id>.ini`), described in `profiles.json`. The
- * built-in profile lives in the APK and is always first. No Android types, so
- * it is unit-tested on the JVM. Thread-safe.
- */
 class ProfileStore(private val dir: File) {
 
     private val index = File(dir, INDEX)
@@ -43,7 +33,6 @@ class ProfileStore(private val dir: File) {
 
     @Synchronized fun find(id: String): StoredProfile? = if (id == BUILT_IN_ID) BUILT_IN else profiles.firstOrNull { it.id == id }
 
-    /** The settings file a slice job names: "" for the built-in profile. */
     @Synchronized fun pathOf(profile: StoredProfile): String = if (profile.builtIn) "" else fileOf(profile.id).path
 
     @Synchronized fun setActive(id: String) {
@@ -51,17 +40,12 @@ class ProfileStore(private val dir: File) {
         changing { activeId = id }
     }
 
-    /** A new id and the file its settings go in, for an import or a copy. */
     fun newFile(): Pair<String, File> {
         dir.mkdirs()
         val id = UUID.randomUUID().toString()
         return id to fileOf(id)
     }
 
-    /**
-     * Adds a profile whose settings are already in the file [newFile] gave for
-     * [id], makes it active, and returns it. The name is made unique.
-     */
     @Synchronized fun add(profile: StoredProfile): StoredProfile {
         require(!profile.builtIn && profile.id != BUILT_IN_ID) { "The built-in profile cannot be added" }
         require(fileOf(profile.id).isFile) { "The profile's settings file is missing" }
@@ -73,7 +57,6 @@ class ProfileStore(private val dir: File) {
         return added
     }
 
-    /** Renames a profile; the built-in one keeps its name. Returns the new name, made unique. */
     @Synchronized fun rename(id: String, name: String): String {
         val p = profiles.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Only imported profiles can be renamed")
         val wanted = capName(name)
@@ -83,7 +66,6 @@ class ProfileStore(private val dir: File) {
         return unique
     }
 
-    /** Copies an imported profile under a new name. The built-in one is copied through the engine (see ProfilesController). */
     @Synchronized fun duplicate(id: String): StoredProfile {
         val p = profiles.firstOrNull { it.id == id } ?: throw IllegalArgumentException("No imported profile $id")
         val (newId, file) = newFile()
@@ -91,7 +73,6 @@ class ProfileStore(private val dir: File) {
         return add(p.copy(id = newId, name = copyName(p.name)))
     }
 
-    /** Deletes an imported profile. If it was active, the built-in one becomes active. */
     @Synchronized fun delete(id: String) {
         require(id != BUILT_IN_ID) { "The built-in profile cannot be deleted" }
         changing {
@@ -101,7 +82,6 @@ class ProfileStore(private val dir: File) {
         fileOf(id).delete()
     }
 
-    /** Applies [change] and writes the list; if the write fails the list is put back as it was. */
     private fun changing(change: () -> Unit) {
         val (oldProfiles, oldActive) = profiles to activeId
         change()
@@ -130,15 +110,10 @@ class ProfileStore(private val dir: File) {
         if (!index.isFile) return
         val bak = File(dir, "$INDEX.bak")
         val o = readIndex(index) ?: run {
-            // A damaged list is not worth crashing over. It is kept aside, with a name of its
-            // own, so no later save overwrites it, and the last good copy is tried instead;
-            // without one the app starts with the built-in profile (the .ini files stay on disk).
             index.renameTo(File(dir, "$INDEX.corrupt-${System.currentTimeMillis()}"))
             readIndex(bak) ?: return
         }
         val list = o.optJSONArray("profiles") ?: JSONArray()
-        // An entry that does not read (from a newer app, or damaged) is dropped
-        // on its own; its .ini stays on disk.
         profiles = (0 until list.length()).mapNotNull { i -> runCatching { decode(list.getJSONObject(i)) }.getOrNull() }
             .filter { it.id != BUILT_IN_ID && fileOf(it.id).isFile }
             .distinctBy { it.id }
@@ -163,7 +138,6 @@ class ProfileStore(private val dir: File) {
             out.write(o.toString(2).toByteArray())
             out.fd.sync()
         }
-        // The last good list stays as a backup; a backup that cannot be made does not block the save.
         if (readIndex(index) != null) runCatching { index.copyTo(File(dir, "$INDEX.bak"), overwrite = true) }
         if (!tmp.renameTo(index)) {
             tmp.delete()
@@ -174,22 +148,18 @@ class ProfileStore(private val dir: File) {
     companion object {
         const val BUILT_IN_ID = "builtin"
 
-        /** Longest profile name kept: a file's name can be a whole paragraph and would fill the screen. */
         const val MAX_NAME = 60
         private const val COPY_SUFFIX = " (copy)"
 
-        /** [name] trimmed to [max] characters, ending in "…" when cut. */
         fun capName(name: String, max: Int = MAX_NAME): String {
             val t = name.trim()
             if (t.length <= max) return t
-            // Cut on a character boundary: an emoji is two UTF-16 units.
             var end = max - 1
             if (Character.isHighSurrogate(t[end - 1])) end--
             return t.take(end).trimEnd() + "…"
         }
         private const val INDEX = "profiles.json"
 
-        /** Rey's Ender 3 Pro desktop project (test-corpus/orca/ender3pro_profile.3mf), packed into the APK. */
         val BUILT_IN = StoredProfile(
             id = BUILT_IN_ID,
             name = "Ender-3 Pro 0.6 · PLA 0.20mm (built in)",
@@ -203,7 +173,6 @@ class ProfileStore(private val dir: File) {
             builtIn = true,
         )
 
-        /** The name an import gets: the process preset name, or the file's name. */
         fun defaultName(info: ProfileInfo, fileName: String): String = when {
             info.processName.isNotBlank() && info.printerName.isNotBlank() -> "${info.printerName} · ${info.processName}"
             info.processName.isNotBlank() -> info.processName

@@ -1,4 +1,3 @@
-"""Unit tests for tools/gcode_diff.py."""
 import contextlib
 import importlib.util
 import io
@@ -30,13 +29,11 @@ G1 X10 Y10 E1.5
 ; CONFIG_BLOCK_END
 """.splitlines()
 
-
 def variant(**replacements):
     lines = list(GOLDEN)
     for old, new in replacements.items():
         lines = [new if line == old else line for line in lines]
     return lines
-
 
 class NormalizeTests(unittest.TestCase):
     def test_header_and_thumbnail_are_dropped(self):
@@ -64,7 +61,6 @@ class NormalizeTests(unittest.TestCase):
 
     def test_windows_line_endings_are_ignored(self):
         self.assertEqual(gd.normalize(["G28\r\n"]), [(1, "G28")])
-
 
 class DiffTests(unittest.TestCase):
     def test_identical_files_match(self):
@@ -104,7 +100,6 @@ class DiffTests(unittest.TestCase):
         self.assertEqual(blocks, 25)
         self.assertEqual(total, 25)
 
-
 class LastDigitTests(unittest.TestCase):
     def test_last_digit_rounding_is_accepted_when_allowed(self):
         other = variant(**{"G1 X10 Y10 E1.5": "G1 X10 Y10 E1.6"})
@@ -127,7 +122,6 @@ class LastDigitTests(unittest.TestCase):
     def test_negative_numbers(self):
         self.assertEqual(gd.diff(["G1 E-.8"], ["G1 E-.9"], last_digit=1)[1], 0)
         self.assertEqual(gd.diff(["G1 E-.8"], ["G1 E.8"], last_digit=1)[1], 1)
-
 
 class MainTests(unittest.TestCase):
     def run_main(self, golden, candidate, *extra):
@@ -174,7 +168,6 @@ class MainTests(unittest.TestCase):
             self.skipTest("desktop golden file not in corpus")
         lines = golden.read_text(encoding="utf-8").splitlines()
         self.assertEqual(gd.diff(lines, list(lines))[1], 0)
-
 
 if __name__ == "__main__":
     unittest.main()

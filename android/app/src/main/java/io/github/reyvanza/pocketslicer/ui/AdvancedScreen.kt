@@ -47,10 +47,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.engine.SettingDef
 
-/**
- * Every process and filament setting, from OrcaSlicer's own definitions, with
- * search. Changed values are highlighted and can go back to the imported value.
- */
 @Composable
 fun AdvancedScreen(advanced: AdvancedSettingsController, controller: SliceController, onBack: () -> Unit) {
     val list by advanced.state.collectAsStateWithLifecycle()
@@ -68,9 +64,10 @@ fun AdvancedScreen(advanced: AdvancedSettingsController, controller: SliceContro
             }
             OutlinedTextField(
                 value = list.query,
-                onValueChange = advanced::search,
+                onValueChange = { advanced.search(InputRules.search(it, list.query)) },
                 singleLine = true,
                 label = { Text(stringResource(R.string.advanced_search)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth().testTag("settingsSearch"),
             )
             SwitchRow(stringResource(R.string.advanced_show_all), list.showAll, advanced::showAll)
@@ -149,7 +146,6 @@ private fun SettingRow(
 
 @Composable
 private fun SettingEditor(def: SettingDef, value: String, enabled: Boolean, onChange: (String) -> Unit) {
-    // A per-filament list ("1,1"): the app prints with one filament, so its first value.
     val shown = SettingValues.first(def, value)
     when (def.type) {
         "bool" -> Switch(checked = shown == "1", onCheckedChange = { onChange(if (it) "1" else "0") }, enabled = enabled)
@@ -175,20 +171,18 @@ private fun SettingEditor(def: SettingDef, value: String, enabled: Boolean, onCh
             var editing by remember { mutableStateOf(false) }
             val focus = LocalFocusManager.current
             val error = SettingValues.check(def, text)
-            val numeric = def.type != "string"
             OutlinedTextField(
                 value = text,
-                onValueChange = { text = it },
+                onValueChange = { text = InputRules.setting(def, it, text) },
                 enabled = enabled,
                 singleLine = true,
                 isError = error != null,
                 supportingText = error?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(
-                    keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text,
+                    keyboardType = InputRules.keyboard(def),
                     imeAction = ImeAction.Done,
                 ),
                 keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-                // Applied when the field is left; a value OrcaSlicer would refuse goes back.
                 modifier = Modifier.width(160.dp).onFocusChanged { f ->
                     if (f.isFocused) {
                         editing = true

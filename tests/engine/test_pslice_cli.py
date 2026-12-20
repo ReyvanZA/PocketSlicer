@@ -1,6 +1,3 @@
-"""Tests for the pslice command line. They run the real binary named by the
-PSLICE environment variable (CI sets it after building the engine) and are
-skipped when it is not set."""
 import json
 import os
 import re
@@ -21,7 +18,6 @@ PARTS = CORPUS / "generated" / "project_parts_and_modifiers.3mf"
 EDGE = CORPUS / "generated" / "project_at_bed_edge.3mf"
 PSLICE = os.environ.get("PSLICE")
 
-
 @unittest.skipUnless(PSLICE, "set PSLICE to the built pslice binary")
 class PsliceCliTests(unittest.TestCase):
     def setUp(self):
@@ -39,21 +35,21 @@ class PsliceCliTests(unittest.TestCase):
 
     def test_usage_errors_exit_2(self):
         cases = [
-            (),                                               # no model
-            (CUBE,),                                          # no -o
+            (),
+            (CUBE,),
             ("--bogus", CUBE, "-o", self.out),
             ("--plate", "0", CUBE, "-o", self.out),
             ("--repeat", "x", CUBE, "-o", self.out),
             ("--set", "=1", CUBE, "-o", self.out),
-            (CUBE, CUBE, "-o", self.out),                     # two models
-            ("--profile",),                                   # missing value
+            (CUBE, CUBE, "-o", self.out),
+            ("--profile",),
             (CORPUS / "missing.stl", "-o", self.out),
-            ("--profile", CUBE, CUBE, "-o", self.out),        # STL is not a profile
+            ("--profile", CUBE, CUBE, "-o", self.out),
             ("--profile", PROJECT, "--plate", "9", CUBE, "-o", self.out),
             ("--profile", PROJECT, "--set", "no_such_key=1", CUBE, "-o", self.out),
-            ("--profile-info",),                              # nothing to describe
-            ("--save-profile", self.out),                     # no profile to save
-            ("--objects",),                                   # no model
+            ("--profile-info",),
+            ("--save-profile", self.out),
+            ("--objects",),
             ("--profile", PROJECT, "--scale", "0", "--objects", CUBE),
             ("--profile", PROJECT, "--scale", "x", "--objects", CUBE),
             ("--profile", PROJECT, "--scale", "50", "--fit", "--objects", CUBE),
@@ -173,7 +169,7 @@ class PsliceCliTests(unittest.TestCase):
                 self.assertNotIn("problem\t", proc.stdout)
 
     def test_unknown_project_settings_are_listed(self):
-        # A project from a newer OrcaSlicer: same file with settings this engine lacks.
+
         newer = Path(self.tmp.name, "newer.3mf")
         with zipfile.ZipFile(PROJECT) as src, zipfile.ZipFile(newer, "w", zipfile.ZIP_DEFLATED) as dst:
             for item in src.infolist():
@@ -186,7 +182,7 @@ class PsliceCliTests(unittest.TestCase):
                 dst.writestr(item, data)
         proc = self.run_pslice("--profile", newer, "--profile-info")
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(re.findall(r"^unknown\t(.*)$", proc.stdout, re.M), ["future_list", "future_setting"])  # JSON keys come sorted
+        self.assertEqual(re.findall(r"^unknown\t(.*)$", proc.stdout, re.M), ["future_list", "future_setting"])
         self.assertIn("future_setting is not known to this engine", proc.stderr)
 
     def test_saved_profile_slices_like_its_source(self):
@@ -208,7 +204,6 @@ class PsliceCliTests(unittest.TestCase):
         proc = self.run_pslice("--profile", PROJECT, "--save-profile", Path(self.tmp.name, "no", "such", "dir.ini"))
         self.assertEqual(proc.returncode, 1)
         self.assertIn("--save-profile", proc.stderr)
-
 
 if __name__ == "__main__":
     unittest.main()
