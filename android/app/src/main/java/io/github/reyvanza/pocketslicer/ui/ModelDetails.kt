@@ -1,7 +1,6 @@
 package io.github.reyvanza.pocketslicer.ui
 
 import android.app.ActivityManager
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
@@ -170,7 +169,7 @@ private fun thumbnail(file: java.io.File, plateIndex: Int): ImageBitmap? {
     val bitmap by produceState<ImageBitmap?>(null, file, plateIndex) {
         value = withContext(Dispatchers.IO) {
             ModelFiles.plateThumbnail(file, plateIndex)?.let { bytes ->
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                SafeBitmap.decode(bytes)?.asImageBitmap()
             }
         }
     }

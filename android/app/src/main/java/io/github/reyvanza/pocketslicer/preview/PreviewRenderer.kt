@@ -326,9 +326,12 @@ data class ToolpathView(val gcode: GcodePreview, val firstLayer: Int, val lastLa
 class BedLines private constructor(val points: FloatArray, val gridPoints: Int) {
     companion object {
         const val GRID_MM = 10f
+        const val MAX_BED_MM = 5000f
+        const val MAX_OUTLINE_POINTS = 1000
 
         fun of(bed: FloatArray, height: Float): BedLines {
-            if (bed.size < 6) return BedLines(FloatArray(0), 0)
+            if (bed.size < 6 || bed.size / 2 > MAX_OUTLINE_POINTS) return BedLines(FloatArray(0), 0)
+            if (bed.any { !it.isFinite() || kotlin.math.abs(it) > MAX_BED_MM }) return BedLines(FloatArray(0), 0)
             val out = ArrayList<Float>()
             fun line(x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float) {
                 out += x0; out += y0; out += z0; out += x1; out += y1; out += z1
