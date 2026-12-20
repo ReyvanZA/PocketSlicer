@@ -22,6 +22,23 @@ jobs:
       - name: Python unit tests
         run: python -m unittest discover -s tests -t . -v
 
+  privacy-scan:
+    # The repository is public: blocks secrets and private data (keys, tokens,
+    # e-mail addresses, home paths, home-network addresses) in the whole history.
+    # PRIVACY_TERMS is an optional repository secret: comma-separated words that
+    # must never appear (your own machine names), kept out of the repo itself.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch every branch and tag
+        run: git fetch --no-tags --prune origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+      - name: Scan history and files
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+        run: python3 tools/privacy_scan.py --history --tree
+
   engine:
     # Builds the engine twice: a release build (unit tests, golden files, soak)
     # and an AddressSanitizer build (unit tests and corpus under LeakSanitizer).
@@ -353,6 +370,13 @@ jobs:
           unzip -l "$apk" | grep -q "assets/engine/builtin_profile.3mf"
           unzip -l "$apk" | grep -q "assets/engine/resources/info/"
           unzip -l "$apk" | grep -q "assets/engine/resources/flush/"
+      - name: Scan the APKs for secrets and private data
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+        run: |
+          python3 tools/privacy_scan.py \
+            --zip android/app/build/outputs/apk/debug/app-debug.apk \
+            --zip android/app/build/outputs/apk/release/app-release.apk
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
@@ -369,7 +393,7 @@ jobs:
     # tools/release_info.py refuses a tag that does not match the app's
     # versionName, or a final (non-beta) version while the app is in beta.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [unit-tests, engine, android, app-unit-tests, app-apk]
+    needs: [unit-tests, privacy-scan, engine, android, app-unit-tests, app-apk]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -400,6 +424,10 @@ jobs:
             --apk-certs "$RUNNER_TEMP/apk-certs.txt" --debug-certs "$RUNNER_TEMP/debug-certs.txt" \
             --release-sha256 "$RELEASE_CERT_SHA256" \
             | tee -a "$GITHUB_OUTPUT"
+      - name: Scan the APK once more before it is published
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+        run: python3 tools/privacy_scan.py --zip apks/release/app-release.apk
       - name: Publish the pre-release
         env:
           GH_TOKEN: ${{ github.token }}
