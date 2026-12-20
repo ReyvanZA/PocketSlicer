@@ -63,7 +63,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName(if (releaseStore != null) "release" else "debug")
+            signingConfig = releaseStore?.let { signingConfigs.getByName("release") }
         }
     }
     buildFeatures {
@@ -171,4 +171,14 @@ dependencies {
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.kotlinx.coroutines.test)
+}
+
+val hasReleaseKey = releaseStore != null
+tasks.matching { it.name == "packageRelease" || it.name == "bundleRelease" }.configureEach {
+    doFirst {
+        check(hasReleaseKey) {
+            "A release build needs the release key: set pocketslicer.releaseStoreFile, releaseStorePassword, " +
+                "releaseKeyAlias and releaseKeyPassword (android/README.md). Debug builds use the debug key."
+        }
+    }
 }

@@ -295,6 +295,9 @@ jobs:
           path: build/android-app-jni
       - name: Build APKs
         working-directory: android
+        # Only a version-tag build gets the private release key (android/README.md,
+        # "Publishing a beta"), so branch and pull request builds never carry it.
+        # Only a tag build assembles the release APK: without the key it cannot be built.
         env:
           RELEASE_KEYSTORE_BASE64: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.RELEASE_KEYSTORE_BASE64 || '' }}
           RELEASE_STORE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.RELEASE_STORE_PASSWORD || '' }}
@@ -310,7 +313,13 @@ jobs:
             echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             python3 "$GITHUB_WORKSPACE/tools/signing_properties.py" "$props" "$RUNNER_TEMP/release.jks"
           fi
-          ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+          if [ "${GITHUB_REF#refs/tags/v}" != "$GITHUB_REF" ] && [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "::error::The release key secrets are missing, so a tag build cannot be signed"
+            exit 1
+          fi
+          tasks=":app:assembleDebug :app:assembleDebugAndroidTest"
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then tasks="$tasks :app:assembleRelease"; fi
+          ./gradlew --console=plain $tasks
       - name: Check a tag build is signed with the release key
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -333,9 +342,11 @@ jobs:
         env:
           PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
         run: |
-          python3 tools/privacy_scan.py \
-            --zip android/app/build/outputs/apk/debug/app-debug.apk \
-            --zip android/app/build/outputs/apk/release/app-release.apk
+          args="--zip android/app/build/outputs/apk/debug/app-debug.apk"
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            args="$args --zip android/app/build/outputs/apk/release/app-release.apk"
+          fi
+          python3 tools/privacy_scan.py $args
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
@@ -344,7 +355,7 @@ jobs:
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
 
   release:
