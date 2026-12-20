@@ -169,6 +169,7 @@ we learn from your feedback.
 | 16 | Phone layout, step 2 of 4: a pinned Open model, Slice (then Send to printer) button above the bottom bar; printer, material and process chips on Slice that open bottom sheets; the model card under the 3D view on Prepare (PR 39) | Done |
 | 17 | Phone layout, step 3 of 4: Print screen, the one place after slicing: send to printer, live progress and temperatures, pause, resume and cancel | In progress |
 | 18 | Phone layout, step 4 of 4: profile library and auto-orient | Planned |
+| 19 | FRONT label lying on the build plate in the 3D view, fixed to the plate so it reads upside down from the back | Done |
 | 20 | Printer camera: switch it on in the printer setup with its stream or snapshot address (the printer can suggest it), and the Print screen shows the live view | In progress |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
