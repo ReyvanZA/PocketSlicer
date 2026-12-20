@@ -391,6 +391,21 @@ TEST_CASE("load_profile rejects other files")
     CHECK(p.error.find("not found") != std::string::npos);
 }
 
+TEST_CASE("slice progress only goes up and ends at 100 once")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    TempFile         out("progress.gcode");
+    std::vector<int> seen;
+    const auto       r = engine.slice_to_file(out.str(), [&seen](int percent, const std::string &) { seen.push_back(percent); });
+    REQUIRE(r.ok);
+    REQUIRE_FALSE(seen.empty());
+    CHECK(std::is_sorted(seen.begin(), seen.end()));
+    CHECK(seen.back() == 100);
+    CHECK(std::count(seen.begin(), seen.end(), 100) == 1);
+}
+
 TEST_CASE("set_option validates keys and values")
 {
     Engine engine;

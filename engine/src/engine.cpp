@@ -1414,7 +1414,7 @@ std::vector<Message> Engine::validate()
 }
 
 SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn progress)
-{
+try {
     SliceResult result;
     Impl       &d = *m_impl;
     d.cancel_requested = false;
@@ -1443,12 +1443,17 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
         return result;
     }
 
-    int reported = -1;
-    auto report  = [&progress, &reported](int percent, const std::string &stage) {
+    std::atomic<int> reported{-1};
+    auto             report = [&progress, &reported](int percent, const std::string &stage) {
         percent = std::min(percent, 99);
-        if (progress && percent > reported) {
-            reported = percent;
-            progress(percent, stage);
+        if (!progress)
+            return;
+        int seen = reported.load();
+        while (percent > seen) {
+            if (reported.compare_exchange_weak(seen, percent)) {
+                progress(percent, stage);
+                break;
+            }
         }
     };
     print.set_status_callback([&report](const PrintBase::SlicingStatus &status) {
@@ -1509,6 +1514,14 @@ SliceResult Engine::slice_to_file(const std::string &gcode_path, ProgressFn prog
         result.error = e.what();
     }
     return result;
+} catch (const std::bad_alloc &) {
+    SliceResult failed;
+    failed.error = OUT_OF_MEMORY_ERROR;
+    return failed;
+} catch (const std::exception &e) {
+    SliceResult failed;
+    failed.error = e.what();
+    return failed;
 }
 
 void Engine::cancel()

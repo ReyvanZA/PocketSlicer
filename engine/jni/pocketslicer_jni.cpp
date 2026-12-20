@@ -4,6 +4,7 @@
 
 #include <jni.h>
 
+#include <stdexcept>
 #include <string>
 
 namespace bridge = pocketslicer::bridge;
@@ -28,11 +29,30 @@ std::string from_java(JNIEnv *env, jstring text)
 
 jstring to_java(JNIEnv *env, const std::string &utf8)
 {
-    const std::u16string utf16 = bridge::utf8_to_utf16(utf8);
-    return env->NewString(reinterpret_cast<const jchar *>(utf16.data()), jsize(utf16.size()));
+    jstring result = nullptr;
+    try {
+        const std::u16string utf16 = bridge::utf8_to_utf16(utf8);
+        result = env->NewString(reinterpret_cast<const jchar *>(utf16.data()), jsize(utf16.size()));
+    } catch (...) {
+        result = nullptr;
+    }
+    if (result == nullptr || env->ExceptionCheck()) {
+        env->ExceptionClear();
+        result = env->NewStringUTF("{\"ok\":false,\"error\":\"Out of memory\"}");
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            return nullptr;
+        }
+    }
+    return result;
 }
 
-Session *session_of(jlong handle) { return reinterpret_cast<Session *>(handle); }
+Session *session_of(jlong handle)
+{
+    if (handle == 0)
+        throw std::runtime_error("The engine is closed");
+    return reinterpret_cast<Session *>(handle);
+}
 
 }
 
@@ -66,7 +86,7 @@ JNIEXPORT jlong JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine
 
 JNIEXPORT void JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeDestroy(JNIEnv *, jclass, jlong handle)
 {
-    delete session_of(handle);
+    delete reinterpret_cast<Session *>(handle);
 }
 
 JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeLoadProfile(JNIEnv *env, jclass,
@@ -94,8 +114,11 @@ JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngi
                                                                                                   jstring path)
 {
     const std::string p = from_java(env, path);
-    session_of(handle)->progress.reset();
-    return to_java(env, bridge::guarded([&] { return bridge::to_json(session_of(handle)->engine.load_model(p)); }));
+    return to_java(env, bridge::guarded([&] {
+                       Session *session = session_of(handle);
+                       session->progress.reset();
+                       return bridge::to_json(session->engine.load_model(p));
+                   }));
 }
 
 JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeSettingDefs(JNIEnv *env, jclass)
@@ -161,9 +184,9 @@ JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngi
                                                                                               jstring gcode_path)
 {
     const std::string out     = from_java(env, gcode_path);
-    Session          *session = session_of(handle);
-    session->progress.reset();
     return to_java(env, bridge::guarded([&] {
+                       Session *session = session_of(handle);
+                       session->progress.reset();
                        return bridge::to_json(session->engine.slice_to_file(out, session->progress.callback()));
                    }));
 }
@@ -176,7 +199,8 @@ JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngi
 
 JNIEXPORT void JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_nativeCancel(JNIEnv *, jclass, jlong handle)
 {
-    session_of(handle)->engine.cancel();
+    if (handle != 0)
+        session_of(handle)->engine.cancel();
 }
 
 }

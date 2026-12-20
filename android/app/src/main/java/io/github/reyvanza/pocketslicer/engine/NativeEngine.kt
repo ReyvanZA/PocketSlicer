@@ -46,8 +46,9 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
     }
 
     private fun live(): Long {
-        check(handle != 0L) { "NativeEngine is closed" }
-        return handle
+        val h = handle
+        check(h != 0L) { "NativeEngine is closed" }
+        return h
     }
 
     companion object {
