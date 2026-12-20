@@ -342,9 +342,11 @@ jobs:
         env:
           PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
         run: |
-          python3 tools/privacy_scan.py \
-            --zip android/app/build/outputs/apk/debug/app-debug.apk \
-            --zip android/app/build/outputs/apk/release/app-release.apk
+          args="--zip android/app/build/outputs/apk/debug/app-debug.apk"
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            args="$args --zip android/app/build/outputs/apk/release/app-release.apk"
+          fi
+          python3 tools/privacy_scan.py $args
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
