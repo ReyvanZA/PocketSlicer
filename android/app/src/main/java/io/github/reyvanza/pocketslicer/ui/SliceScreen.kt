@@ -318,12 +318,12 @@ private fun ModelPanel(
     Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.inner)) {
         Column {
             Row(
-                Modifier.fillMaxWidth().clickable { open = !open }.testTag("modelPanel").padding(Spacing.cardPadding),
+                Modifier.fillMaxWidth().clickable { open = !open }.testTag("modelName").padding(Spacing.cardPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(model.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.testTag("modelName"))
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text("${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}" + if (state.notices.isNotEmpty()) " · ⚠" else "",
                         style = MaterialTheme.typography.bodySmall)
                 }

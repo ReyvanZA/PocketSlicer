@@ -125,6 +125,8 @@ class PreviewTest {
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "model/stl")
             .setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
+            compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("modelName").performClick()
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
             compose.waitUntil(30_000) {
                 compose.onAllNodes(hasTestTag("previewView")).fetchSemanticsNodes().isNotEmpty() ||
@@ -135,8 +137,6 @@ class PreviewTest {
             compose.waitUntil(10_000) { bluePixels(compose.onNodeWithTag("previewView").captureToImage().asAndroidBitmap()) > 100 }
             compose.onNodeWithTag("previewReset").performClick()
             // The model card sits under the 3D view and opens to the plate, scale and fit options.
-            compose.onNodeWithTag("modelName").assertExists()
-            compose.onNodeWithTag("modelPanel").performClick()
             compose.onNodeWithTag("object").assertExists()
             compose.onNodeWithTag("navSlice").performClick()
             compose.onNodeWithTag("slice").assertExists()
@@ -149,6 +149,8 @@ class PreviewTest {
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "model/stl")
             .setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
+            compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("modelName").performClick()
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("navSlice").performClick()
             compose.onNodeWithTag("slice").performClick()
