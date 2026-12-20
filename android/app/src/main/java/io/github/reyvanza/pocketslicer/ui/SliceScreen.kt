@@ -254,6 +254,16 @@ fun SliceScreen(
                     toolpathCache,
                     ModelEditActions(controller::edit, controller::undoEdit, controller::resetEdits, controller::selectCopy),
                 )
+                // An import happens from here, so its progress and failure show here too.
+                when (val ph = state.phase) {
+                    Phase.Importing -> LinearProgressIndicator(Modifier.fillMaxWidth().testTag("importProgress"))
+                    is Phase.Failed -> Text(
+                        ph.error,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.inner).testTag("importError"),
+                    )
+                    else -> Unit
+                }
                 if (state.model != null) {
                     ModelPanel(state, profileState, controller, busy, onUseProjectSettings)
                 }
