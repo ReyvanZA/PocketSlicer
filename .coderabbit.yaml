@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+early_access: false
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+  path_filters:
+    - "!test-corpus/**"
+    - "!docs/images/**"
+    - "!docs/screenshots/**"
+    - "!**/*.3mf"
+    - "!**/*.stl"
+    - "!**/*.gcode"
+    - "!**/*.png"
+    - "!**/*.patch"
+  path_instructions:
+    - path: "android/**/*.kt"
+      instructions: |
+        Kotlin and Jetpack Compose app.
+        - Flag any comment in code (line, block or KDoc). The project keeps code comment-free.
+        - Flag any machine name, user name, email, home directory path or other personal data.
+        - Intents and shared files: flag exported components without need, implicit intents carrying data, unvalidated extras or URIs, and anything a shared project or model could use to run commands.
+        - Network: printer traffic is plain http on private or .local addresses only; downloads must go through the host policy and pinned address check. Flag any new outbound connection, redirect following, or TLS or certificate relaxation.
+        - Secrets: API keys must stay in encrypted storage and out of logs, crash reports and exports.
+        - JNI: flag calls into native code on the main thread, missing timeouts, unchecked return values, and lifetimes of buffers or handles that cross the boundary.
+        - Flag blocking IO on the main thread, unbounded reads of untrusted input, and Compose state held outside the ViewModel.
+    - path: "android/**/*.{gradle,kts,xml,properties}"
+      instructions: |
+        - Flag any comment in Gradle files.
+        - Flag release builds that could be signed with a debug key, new permissions, cleartext allowances, and exported components.
+    - path: "engine/**"
+      instructions: |
+        C++ engine wrapping OrcaSlicer pinned at v2.5.3.
+        - Upstream Orca sources must not be modified in place; changes belong in patches or wrapper code.
+        - Flag any comment in PocketSlicer C++ code, and any machine name, user name or personal data.
+        - Check memory safety: bounds, integer overflow, use after free, leaks (ASan and LSan must stay clean), and untrusted 3MF, STL and G-code input sizes.
+        - JNI and process boundary: validate every length and path coming from the app, bound all reads, and make sure errors return cleanly instead of aborting.
+    - path: "tools/**"
+      instructions: |
+        Flag comments in code, personal data, and unsafe handling of downloaded or untrusted files.
+    - path: "tests/**"
+      instructions: |
+        Every code change needs unit tests. Flag missing coverage for new branches and error paths.
+    - path: ".github/**"
+      instructions: |
+        - Flag actions not pinned to a full commit SHA, broad token permissions, and secrets exposed to pull requests from forks.
+        - The required checks on main are the existing CI jobs; do not suggest making CodeRabbit a required check.
+    - path: "docs/**"
+      instructions: |
+        Docs must match scope in docs/PLAN.md. Never use "Orca" in the app name or branding; the credit line is "Powered by the OrcaSlicer engine".
+  tools:
+    gitleaks:
+      enabled: true
+    ktlint:
+      enabled: false
+    github-checks:
+      enabled: false
+chat:
+  auto_reply: true
