@@ -1,6 +1,9 @@
 package io.github.reyvanza.pocketslicer.ui
 
+import io.github.reyvanza.pocketslicer.printer.OtherPrinterException
 import io.github.reyvanza.pocketslicer.printer.PrintAction
+import io.github.reyvanza.pocketslicer.printer.PrintState
+import io.github.reyvanza.pocketslicer.printer.PrinterType
 import io.github.reyvanza.pocketslicer.printer.PrinterConfig
 import io.github.reyvanza.pocketslicer.printer.WebcamConfig
 import io.github.reyvanza.pocketslicer.printer.WebcamSuggestion
@@ -33,7 +36,9 @@ class PrinterControllerTest {
     @get:Rule val tmp = TemporaryFolder()
 
     private class FakeLink : PrinterLink {
-        var status: Result<PrinterStatus> = Result.success(PrinterStatus("ready", "v0.9.3"))
+        var status: Result<PrinterStatus> = Result.success(PrinterStatus(PrinterType.KLIPPER, true, "ready", "v0.9.3"))
+        var statusOf: ((PrinterConfig) -> PrinterStatus)? = null
+        val statusAsked = mutableListOf<PrinterConfig>()
         var upload: Result<UploadResult>? = null
         val uploads = mutableListOf<Triple<PrinterConfig, String, Boolean>>()
         var gate: CompletableDeferred<Unit>? = null
@@ -56,7 +61,11 @@ class PrinterControllerTest {
         override suspend fun webcams(config: PrinterConfig) = cameras.getOrThrow()
 
         var statusCalls = 0
-        override suspend fun status(config: PrinterConfig): PrinterStatus { statusCalls++; return status.getOrThrow() }
+        override suspend fun status(config: PrinterConfig): PrinterStatus {
+            statusCalls++
+            statusAsked += config
+            return statusOf?.invoke(config) ?: status.getOrThrow()
+        }
 
         var lastPart: CompletableDeferred<Unit>? = null
 
@@ -126,7 +135,7 @@ class PrinterControllerTest {
         c.test("192.168.1.50", "")
         assertEquals(CheckState.Checking, c.state.value.check)
         advanceUntilIdle()
-        assertEquals(CheckState.Ok(PrinterStatus("ready", "v0.9.3")), c.state.value.check)
+        assertEquals(CheckState.Ok(PrinterStatus(PrinterType.KLIPPER, true, "ready", "v0.9.3")), c.state.value.check)
         assertNull(c.state.value.config)
     }
 
@@ -161,7 +170,7 @@ class PrinterControllerTest {
         assertEquals(g, sent.gcode)
         assertEquals("cube_PLA_0.2mm.gcode", sent.remoteName)
         assertEquals(false, sent.print)
-        assertEquals("http://192.168.1.50/viewer?filename=gcodes%2Fcube_PLA_0.2mm.gcode", sent.address.viewerUrl(sent.remoteName))
+        assertEquals("http://192.168.1.50/viewer?filename=gcodes%2Fcube_PLA_0.2mm.gcode", sent.printer.viewerUrl(sent.remoteName))
         assertEquals(Triple(c.state.value.config!!, "cube_PLA_0.2mm.gcode", false), link.uploads.single())
         assertNull(c.state.value.message)
     }
@@ -256,20 +265,20 @@ class PrinterControllerTest {
         assertEquals(SendState.Failed(g, false, "The G-code is too large for the printer's web server."), c.state.value.send)
     }
 
-    private fun snap(state: String, progress: Float = 0.5f) =
+    private fun snap(state: PrintState, progress: Float = 0.5f) =
         PrintSnapshot(state, "a.gcode", progress, 60, 200f, 210f, 60f, 60f)
 
     @Test fun monitoringPollsUntilThePrintIsOver() = runTest {
         val c = controller()
         c.save("192.168.1.50", "")
-        link.snapshots += Result.success(snap("printing", 0.2f))
-        link.snapshots += Result.success(snap("complete", 1f))
+        link.snapshots += Result.success(snap(PrintState.PRINTING, 0.2f))
+        link.snapshots += Result.success(snap(PrintState.COMPLETE, 1f))
         c.startMonitoring()
         runCurrent()
         assertEquals(0.2f, (c.state.value.monitor as MonitorState.Live).snapshot.progress)
         advanceTimeBy(1_001)
         runCurrent()
-        assertEquals("complete", (c.state.value.monitor as MonitorState.Live).snapshot.state)
+        assertEquals(PrintState.COMPLETE, (c.state.value.monitor as MonitorState.Live).snapshot.state)
         val calls = link.snapshotCalls
         advanceTimeBy(10_000)
         runCurrent()
@@ -279,7 +288,7 @@ class PrinterControllerTest {
     @Test fun monitoringKeepsTheLastReadingWhenTheLinkDrops() = runTest {
         val c = controller()
         c.save("192.168.1.50", "")
-        link.snapshots += Result.success(snap("printing"))
+        link.snapshots += Result.success(snap(PrintState.PRINTING))
         link.snapshots += Result.failure(java.io.IOException("gone"))
         c.startMonitoring()
         runCurrent()
@@ -287,14 +296,14 @@ class PrinterControllerTest {
         runCurrent()
         val m = c.state.value.monitor as MonitorState.Lost
         assertEquals("gone", m.error)
-        assertEquals("printing", m.last?.state)
+        assertEquals(PrintState.PRINTING, m.last?.state)
         c.stopMonitoring()
     }
 
     @Test fun stopMonitoringStopsPolling() = runTest {
         val c = controller()
         c.save("192.168.1.50", "")
-        link.snapshots += Result.success(snap("printing"))
+        link.snapshots += Result.success(snap(PrintState.PRINTING))
         c.startMonitoring()
         runCurrent()
         c.stopMonitoring()
@@ -314,34 +323,34 @@ class PrinterControllerTest {
     @Test fun monitoringIgnoresThePreviousJobsFinishedState() = runTest {
         val c = controller()
         c.save("192.168.1.50", "")
-        link.snapshots += Result.success(snap("complete", 1f))
-        link.snapshots += Result.success(snap("printing", 0.1f))
+        link.snapshots += Result.success(snap(PrintState.COMPLETE, 1f))
+        link.snapshots += Result.success(snap(PrintState.PRINTING, 0.1f))
         c.startMonitoring()
         runCurrent()
         assertEquals(MonitorState.Connecting, c.state.value.monitor)
         advanceTimeBy(1_001)
         runCurrent()
-        assertEquals("printing", (c.state.value.monitor as MonitorState.Live).snapshot.state)
+        assertEquals(PrintState.PRINTING, (c.state.value.monitor as MonitorState.Live).snapshot.state)
         c.stopMonitoring()
     }
 
     @Test fun monitoringKeepsTheReadingThroughSeveralFailures() = runTest {
         val c = controller()
         c.save("192.168.1.50", "")
-        link.snapshots += Result.success(snap("printing"))
+        link.snapshots += Result.success(snap(PrintState.PRINTING))
         link.snapshots += Result.failure(java.io.IOException("gone"))
         c.startMonitoring()
         runCurrent()
         advanceTimeBy(3_001)
         runCurrent()
-        assertEquals("printing", (c.state.value.monitor as MonitorState.Lost).last?.state)
+        assertEquals(PrintState.PRINTING, (c.state.value.monitor as MonitorState.Lost).last?.state)
         c.stopMonitoring()
     }
 
     @Test fun savingADifferentPrinterStopsMonitoring() = runTest {
         val c = controller()
         c.save("192.168.1.50", "")
-        link.snapshots += Result.success(snap("printing"))
+        link.snapshots += Result.success(snap(PrintState.PRINTING))
         c.startMonitoring()
         runCurrent()
         c.save("192.168.1.51", "")
@@ -351,18 +360,18 @@ class PrinterControllerTest {
     @Test fun controlsTheRunningPrintAndReadsItAgain() = runTest {
         val c = controller()
         c.save("192.168.1.50", "")
-        link.snapshots += Result.success(snap("paused"))
+        link.snapshots += Result.success(snap(PrintState.PAUSED))
         c.control(PrintAction.PAUSE)
         runCurrent()
         assertEquals(listOf(PrintAction.PAUSE), link.controls)
         assertNull(c.state.value.controlling)
-        assertEquals("paused", (c.state.value.monitor as MonitorState.Live).snapshot.state)
+        assertEquals(PrintState.PAUSED, (c.state.value.monitor as MonitorState.Live).snapshot.state)
     }
 
     @Test fun aRefusedControlShowsAMessage() = runTest {
         val c = controller()
         c.save("192.168.1.50", "")
-        link.snapshots += Result.success(snap("printing"))
+        link.snapshots += Result.success(snap(PrintState.PRINTING))
         link.controlFailure = PrinterException("The printer refused")
         c.control(PrintAction.CANCEL)
         runCurrent()
@@ -411,5 +420,128 @@ class PrinterControllerTest {
         assertEquals(CameraLookup.Failed("Could not reach the printer"), c.state.value.cameraLookup)
         c.findCameras("not an address", "")
         assertTrue(c.state.value.cameraLookup is CameraLookup.Failed)
+    }
+
+    private val octoStatus = PrinterStatus(PrinterType.OCTOPRINT, true, "Operational", "2.0.3")
+
+    @Test fun aTestFindsAnOctoPrintWhereKlipperWasChosen() = runTest {
+        link.statusOf = { if (it.type == PrinterType.OCTOPRINT) octoStatus else throw OtherPrinterException("The printer has no Moonraker API at this address.") }
+        val c = controller()
+        c.test("192.168.1.50", "key")
+        advanceUntilIdle()
+        assertEquals(CheckState.Ok(octoStatus), c.state.value.check)
+        assertEquals(listOf(PrinterType.KLIPPER, PrinterType.OCTOPRINT), link.statusAsked.map { it.type })
+        assertEquals(listOf("key", "key"), link.statusAsked.map { it.apiKey })
+        assertEquals(1, link.statusAsked.map { it.address }.distinct().size)
+    }
+
+    @Test fun aTestFindsAKlipperPrinterWhereOctoPrintWasChosen() = runTest {
+        val klipper = PrinterStatus(PrinterType.KLIPPER, true, "ready", "v0.9.3")
+        link.statusOf = { if (it.type == PrinterType.KLIPPER) klipper else throw OtherPrinterException("This is a Klipper printer", PrinterType.KLIPPER) }
+        val c = controller()
+        c.test("192.168.1.50", "key", PrinterType.OCTOPRINT)
+        advanceUntilIdle()
+        assertEquals(CheckState.Ok(klipper), c.state.value.check)
+    }
+
+    @Test fun whenNeitherKindAnswersTheChosenKindsReasonIsShown() = runTest {
+        link.statusOf = {
+            if (it.type == PrinterType.KLIPPER) throw OtherPrinterException("no Moonraker here") else throw PrinterException("OctoPrint asks for an API key.")
+        }
+        val c = controller()
+        c.test("192.168.1.50", "")
+        advanceUntilIdle()
+        assertEquals(CheckState.Failed("no Moonraker here"), c.state.value.check)
+        assertEquals(2, link.statusCalls)
+    }
+
+    @Test fun anOrdinaryFailureDoesNotAskTheOtherKind() = runTest {
+        link.status = Result.failure(PrinterException("Could not reach the printer"))
+        val c = controller()
+        c.test("192.168.1.50", "", PrinterType.OCTOPRINT)
+        advanceUntilIdle()
+        assertEquals(CheckState.Failed("Could not reach the printer"), c.state.value.check)
+        assertEquals(1, link.statusCalls)
+    }
+
+    @Test fun thePrinterTypeIsSavedAndUsedForSending() = runTest {
+        val c = controller()
+        assertNull(c.save("octopi.local", "key", type = PrinterType.OCTOPRINT))
+        assertEquals(PrinterType.OCTOPRINT, controller().state.value.config?.type)
+        val g = gcode()
+        c.send(g, print = false)
+        advanceUntilIdle()
+        assertEquals(PrinterType.OCTOPRINT, link.uploads.single().first.type)
+        val sent = c.state.value.send as SendState.Sent
+        assertEquals("http://octopi.local/", sent.printer.viewerUrl(sent.remoteName))
+    }
+
+    @Test fun octoPrintNeedsAnApiKey() = runTest {
+        val c = controller()
+        assertEquals(PrinterController.NEEDS_KEY, c.save("octopi.local", "  ", type = PrinterType.OCTOPRINT))
+        assertNull(c.state.value.config)
+        assertNull(c.save("octopi.local", "", type = PrinterType.KLIPPER))
+    }
+
+    @Test fun changingOnlyTheTypeIsAChange() = runTest {
+        val c = controller()
+        assertNull(c.save("192.168.1.50", "key"))
+        assertNull(c.save("192.168.1.50", "key", type = PrinterType.OCTOPRINT))
+        assertEquals(PrinterType.OCTOPRINT, PrinterStore(storeFile).load()?.type)
+    }
+
+    @Test fun theAddressHelpNamesTheChosenKindsWebInterface() = runTest {
+        val c = controller()
+        assertTrue(c.save("not an address", "k", type = PrinterType.OCTOPRINT)!!.contains("you open OctoPrint with"))
+        assertTrue(c.save("not an address", "k")!!.contains("you open Mainsail with"))
+    }
+
+    @Test fun aPrintCancelledFromTheAppReadsAsCancelledOnAPrinterThatOnlyGoesIdle() = runTest {
+        val c = controller()
+        c.save("octopi.local", "key", type = PrinterType.OCTOPRINT)
+        link.snapshots += Result.success(snap(PrintState.PRINTING))
+        link.snapshots += Result.success(snap(PrintState.IDLE, 0f))
+        c.startMonitoring()
+        runCurrent()
+        c.control(PrintAction.CANCEL)
+        runCurrent()
+        assertEquals(PrintState.CANCELLED, (c.state.value.monitor as MonitorState.Live).snapshot.state)
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertEquals(PrintState.CANCELLED, (c.state.value.monitor as MonitorState.Live).snapshot.state)
+        val calls = link.snapshotCalls
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(calls, link.snapshotCalls)
+    }
+
+    @Test fun anIdlePrinterIsNotCalledCancelledWithoutACancelAndNotForTheNextPrint() = runTest {
+        val c = controller()
+        c.save("octopi.local", "key", type = PrinterType.OCTOPRINT)
+        link.snapshots += Result.success(snap(PrintState.IDLE, 0f))
+        c.control(PrintAction.PAUSE)
+        runCurrent()
+        assertEquals(PrintState.IDLE, (c.state.value.monitor as MonitorState.Live).snapshot.state)
+        c.control(PrintAction.CANCEL)
+        runCurrent()
+        assertEquals(PrintState.CANCELLED, (c.state.value.monitor as MonitorState.Live).snapshot.state)
+        c.send(gcode(), print = true)
+        advanceUntilIdle()
+        c.control(PrintAction.RESUME)
+        runCurrent()
+        assertEquals(PrintState.IDLE, (c.state.value.monitor as MonitorState.Live).snapshot.state)
+    }
+
+    @Test fun aRefusedCancelLeavesAnIdlePrinterIdle() = runTest {
+        val c = controller()
+        c.save("octopi.local", "key", type = PrinterType.OCTOPRINT)
+        link.snapshots += Result.success(snap(PrintState.IDLE, 0f))
+        link.controlFailure = PrinterException("OctoPrint refused")
+        c.control(PrintAction.CANCEL)
+        runCurrent()
+        link.controlFailure = null
+        c.control(PrintAction.PAUSE)
+        runCurrent()
+        assertEquals(PrintState.IDLE, (c.state.value.monitor as MonitorState.Live).snapshot.state)
     }
 }

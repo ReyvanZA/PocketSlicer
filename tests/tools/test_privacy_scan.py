@@ -41,6 +41,8 @@ class ScanBytesTest(unittest.TestCase):
         self.assertIn("private network address", rules("a.md", b"printer at 192.168.4.22"))
         self.assertIn("private network address", rules("a.md", b"10.20.30.40"))
         self.assertEqual(set(), rules("a.md", b"192.168.1.50 or ender3.local"))
+        self.assertEqual(set(), rules("strings.xml", b"e.g. 192.168.1.50 or octopi.local"))
+        self.assertEqual({"local hostname"}, rules("strings.xml", b"e.g. myoctopi.local"))
         self.assertIn("local hostname", rules("a.md", b"http://bobs-printer.local"))
 
     def test_test_sources_may_use_made_up_addresses(self):

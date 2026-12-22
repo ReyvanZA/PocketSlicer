@@ -50,7 +50,9 @@ class MoonrakerClientTest {
         answer = { 200 to """{"result":{"klippy_connected":true,"klippy_state":"ready","moonraker_version":"v0.9.3-1"}}""" }
         val s = client.status(config)
         assertTrue(s.ready)
-        assertEquals("v0.9.3-1", s.moonrakerVersion)
+        assertEquals("v0.9.3-1", s.version)
+        assertEquals(PrinterType.KLIPPER, s.type)
+        assertEquals("ready", s.state)
         assertEquals("/server/info", requests.single().path)
         assertNull(requests.single().headers["x-api-key"])
     }
@@ -82,6 +84,7 @@ class MoonrakerClientTest {
         answer = { 200 to """{"result":{"klippy_state":"shutdown"}}""" }
         val s = client.status(config.copy(apiKey = " key123 "))
         assertFalse(s.ready)
+        assertEquals("shutdown", s.state)
         assertEquals("key123", requests.single().headers["x-api-key"])
     }
 
@@ -153,6 +156,42 @@ class MoonrakerClientTest {
         assertFails("not Moonraker's") { client.status(config) }
         answer = { 200 to """{"something":"else"}""" }
         assertFails("not Moonraker's") { client.status(config) }
+    }
+
+    @Test fun anAddressWithoutMoonrakerIsToldApartFromOtherFailures() = runBlocking {
+        answer = { 404 to "<html>Not found</html>" }
+        for (ask in listOf<suspend () -> Unit>({ client.status(config) }, { client.printSnapshot(config) })) {
+            try {
+                ask()
+                fail("expected an OtherPrinterException")
+            } catch (e: OtherPrinterException) {
+                assertNull(e.actual)
+                assertTrue(e.message.orEmpty(), "choose OctoPrint as the printer type" in e.message.orEmpty())
+            }
+        }
+        answer = { 200 to "<html>hello</html>" }
+        try {
+            client.status(config)
+            fail("expected an OtherPrinterException")
+        } catch (e: OtherPrinterException) {
+            assertNull(e.actual)
+        }
+        answer = { 500 to "" }
+        try {
+            client.status(config)
+            fail("expected a PrinterException")
+        } catch (e: PrinterException) {
+            assertFalse(e is OtherPrinterException)
+        }
+    }
+
+    @Test fun klippersWordsForAPrintBecomeTheAppsStates() {
+        assertEquals(
+            listOf(PrintState.PRINTING, PrintState.PAUSED, PrintState.COMPLETE, PrintState.CANCELLED, PrintState.ERROR, PrintState.IDLE, PrintState.IDLE, PrintState.IDLE),
+            listOf("printing", "paused", "complete", "cancelled", "error", "standby", "", "something new").map(MoonrakerClient::printState),
+        )
+        assertTrue(PrintState.PRINTING.running && PrintState.PAUSED.running)
+        assertEquals(listOf(PrintState.PRINTING, PrintState.PAUSED), PrintState.entries.filter { it.running })
     }
 
     @Test fun nothingListeningIsExplained() = runBlocking {
@@ -241,7 +280,7 @@ class MoonrakerClientTest {
                 "heater_bed":{"temperature":59.9,"target":60.0}}}}"""
         }
         val s = client.printSnapshot(config)
-        assertEquals("printing", s.state)
+        assertEquals(PrintState.PRINTING, s.state)
         assertEquals("a.gcode", s.filename)
         assertEquals(0.42f, s.progress, 0.001f)
         assertEquals(125, s.elapsedSeconds)
@@ -253,7 +292,7 @@ class MoonrakerClientTest {
 
     @Test fun printSnapshotToleratesMissingObjects() {
         val s = MoonrakerClient.parseSnapshot("""{"result":{"status":{}}}""")
-        assertEquals("standby", s.state)
+        assertEquals(PrintState.IDLE, s.state)
         assertEquals(0f, s.progress, 0f)
         assertTrue(s.finished)
     }

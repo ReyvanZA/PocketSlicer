@@ -89,7 +89,8 @@ decisions the code depends on.
 
 - Printer camera (Rey, 2026-12-20): in the printer setup a switch turns the camera on and takes its
   stream or snapshot address, as a path on the printer's own address (`/webcam/?action=stream`) or a
-  full http(s) address; "Find the printer's camera" fills it from Moonraker's `/server/webcams/list`.
+  full http(s) address; "Find the printer's camera" fills it from Moonraker's `/server/webcams/list`
+  (from the webcam part of `/api/settings` on OctoPrint).
   When on, the Print screen shows the live view (MJPEG stream or a snapshot every second); when off,
   nothing shows and nothing is read. MJPEG and JPEG snapshots only (no WebRTC), no redirects, and the
   API key goes only to the printer's own host.
@@ -97,8 +98,25 @@ decisions the code depends on.
 - Send to printer (Rey, 2026-12-19): set up a Klipper printer by its Mainsail address
   (optional Moonraker API key), test the connection, then "Send to printer" (upload only, with
   "View in printer" opening Mainsail's G-code viewer) or "Print" (upload and start, after a
-  confirmation). Moonraker HTTP API only (`/server/info`, `/server/files/upload`); plain http on
-  the local network is allowed. No other printer firmware or cloud service.
+  confirmation). Moonraker HTTP API (`/server/info`, `/server/files/upload`); plain http on
+  the local network is allowed. No cloud service, and no other printer software than Klipper with
+  Moonraker and, since 2026-12-22, OctoPrint (next paragraph).
+
+- Send to OctoPrint (Rey, 2026-12-22; changes the rule above, which allowed Moonraker only): the
+  printer setup has a type, Klipper (Mainsail) or OctoPrint. "Test connection" asks the chosen kind
+  and, when the address answers as the other kind, sets the type to what it found (Moonraker's
+  imitation of OctoPrint's API counts as Klipper). OctoPrint needs an API key (an application key
+  or a user's key). Send, Print, the progress view, pause, resume, cancel and the camera lookup work
+  as for Klipper, through OctoPrint's REST API in its form from before 2.0.0, which OctoPrint 2
+  still answers when no API version is asked for: `/api/version`, `/api/connection`,
+  `/api/files/local` (`select`, `print`), `/api/job`, `/api/printer` and `/api/settings`. The same
+  safety rules hold: plain http only on the local network, the key goes only to the printer's own
+  host, no redirect is followed, an upload ends after 30 seconds without progress, and the key is
+  stored encrypted. OctoPrint has no state for a cancelled print, so a print cancelled from the app
+  is shown as cancelled by the app. Checked in CI against real OctoPrint 1.11.8 and 2.0.3 with their
+  virtual printer (`tools/octoprint_test_server.py`, `OctoPrintLiveTest`). Not included: PrusaLink,
+  OctoPrint plug-ins, several saved printers, OctoPrint's own slicing and file management, and
+  uploads to the printer's SD card.
 
 - G-code preview (Rey, 2026-12-19): after a slice, the 3D view shows the G-code's extrusions
   layer by layer, coloured by OrcaSlicer's feature types (walls, infill, supports, ...), with a

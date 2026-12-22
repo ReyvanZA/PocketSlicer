@@ -10,7 +10,7 @@ import io.github.reyvanza.pocketslicer.model.ModelDownloader
 import io.github.reyvanza.pocketslicer.model.ModelImporter
 import io.github.reyvanza.pocketslicer.model.ModelLink
 import io.github.reyvanza.pocketslicer.model.ModelUrl
-import io.github.reyvanza.pocketslicer.printer.MoonrakerClient
+import io.github.reyvanza.pocketslicer.printer.PrinterLinks
 import io.github.reyvanza.pocketslicer.printer.KeystoreSecretBox
 import io.github.reyvanza.pocketslicer.printer.PrinterStore
 import io.github.reyvanza.pocketslicer.profile.ProfileFiles
@@ -39,7 +39,7 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
         "${io.github.reyvanza.pocketslicer.BuildConfig.VERSION_CODE}-${io.github.reyvanza.pocketslicer.BuildConfig.SOURCE_REVISION}",
     )
     val editor = PresetEditController(viewModelScope, client, profiles)
-    val printer = PrinterController(viewModelScope, PrinterStore(File(app.filesDir, "printer.json"), KeystoreSecretBox()), MoonrakerClient(), Dispatchers.IO)
+    val printer = PrinterController(viewModelScope, PrinterStore(File(app.filesDir, "printer.json"), KeystoreSecretBox()), PrinterLinks(), Dispatchers.IO)
     val controller = SliceController(
         viewModelScope,
         client,

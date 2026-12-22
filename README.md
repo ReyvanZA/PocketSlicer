@@ -38,8 +38,8 @@ your desktop would make with the same settings.
 - **Fast.** A 20 mm test cube slices in well under a second on a Galaxy S24; bigger models take seconds.
 - **See it before you slice.** A 3D view shows the plate on your printer's bed, after every
   scale, lay flat or centre, so a model that does not fit is obvious.
-- **Straight to the printer.** On a Klipper printer, one tap sends the G-code to Mainsail over your
-  home network, with no SD card to carry.
+- **Straight to the printer.** One tap sends the G-code to a Klipper printer (Mainsail) or to
+  OctoPrint over your home network, with no SD card to carry.
 - **Made for a phone.** Big buttons, a short path from file to G-code, and only the settings you
   change often up front. Everything else is one search away. On a tablet, or with the phone on its
   side, the same screens show two panes side by side.
@@ -54,7 +54,7 @@ your desktop would make with the same settings.
 | 📐 **Model tools** | Lay flat, tap a face in the 3D view to lay it on the bed, move and turn objects, scale, fix models drawn in inches or centimetres, scale to fit the bed, with a fit check after every change |
 | ⚙️ **Profiles** | Separate printer, material and process profiles, like OrcaSlicer. Import them from an OrcaSlicer project (.3mf) or OrcaSlicer G-code, with OrcaSlicer's own checks. Switch each one from the Slice screen, edit its settings (simple, or all with Advanced), save or save as, rename, duplicate, delete |
 | 🎚️ **Quick settings** | Layer height, walls and supports right on the main screen, plus a searchable list of every setting |
-| 🖨️ **Send to Mainsail** | Set up a Klipper printer by its Mainsail address (and API key, if it has one), test the connection, then **Send to printer** (upload, and open it in Mainsail's viewer) or **Print** (upload and start, after a confirmation); after a print starts, the app shows its progress, nozzle and bed temperatures and state, refreshed every 3 seconds |
+| 🖨️ **Send to Mainsail or OctoPrint** | Set up a Klipper printer by its Mainsail address (and API key, if it has one) or a printer run by OctoPrint (address and API key); **Test connection** also finds which of the two it is. Then **Send to printer** (upload, and open it in the printer's web interface) or **Print** (upload and start, after a confirmation); after a print starts, the app shows its progress, nozzle and bed temperatures and state, refreshed every 3 seconds, with pause, resume and cancel |
 | 🖼️ **G-code thumbnail** | A picture of the sliced part is written into the G-code (a switch under Settings, on by default), so Mainsail and Fluidd show it in the file list. Marlin printers ignore it |
 | ⏱️ **Results** | Print time, filament used and filament cost, then save or share the G-code with a sensible file name |
 | 🛡️ **Safe slicing** | The engine runs in its own process with a Cancel button in the notification; a crash or an out-of-memory never takes the app down with it |
@@ -127,7 +127,7 @@ adb install -r PocketSlicer-<version>.apk
 4. **Slice.** Tap **Slice** at the bottom, then **Preview** to go through the G-code layer by layer, coloured by
    feature (walls, infill, supports). Then **Save G-code** or **Share G-code** to put it on the
    printer's SD card, a USB stick or your printer's web interface, or send it to a Klipper printer
-   through Mainsail.
+   through Mainsail or to a printer run by OctoPrint.
 
 ## Beta notes
 
@@ -139,6 +139,8 @@ checked against desktop OrcaSlicer 2.5.3 on every change.
   project carry themselves are used (a switch on the model card slices with the one profile
   instead) and shown, but not edited on the phone. Plate settings, support enforcers and blockers
   and painting are skipped, with a notice.
+- Sending to OctoPrint is tested against OctoPrint 1.11.8 and 2.0.3 with their virtual printer, not
+  yet on a real printer behind OctoPrint.
 - The 3D view shows the model on the bed and, after a slice, the G-code's extrusions layer by
   layer. Travel moves are not shown.
 - Very large models can run out of memory on phones with little RAM; the app warns you first.
@@ -180,7 +182,7 @@ we learn from your feedback.
 | 24 | Slice progress and result show at the top of the Slice tab, above the settings, so slicing is visible without scrolling | Done |
 | 25 | Fixes from the third code review (2026-12-22): a mistyped printer address no longer closes the app; the settings you chose always reach the slice, also right after the app was reopened; a profile set to manual supports gets automatic supports (painted supports are not read); a slice that is still running when the app comes back is shown again instead of lost; Cancel stops an upload to a printer that went away; a multi-plate project made for another bed size keeps every part on its plate; text STL files open from GitHub links | Done |
 | 26 | Tablet and landscape layout: from 600 dp wide (a tablet, an unfolded foldable, a phone on its side) a rail on the left and two panes on Prepare, Slice and Print; turning the phone keeps a running slice, open sheets, the viewing angle and the chosen layer | Done |
-| 27 | Send to OctoPrint, next to Mainsail | Planned |
+| 27 | Send to OctoPrint, next to Mainsail: the printer setup has a type (Klipper or OctoPrint) that "Test connection" can find by itself; send, print, progress, pause, resume, cancel and the camera lookup work through OctoPrint's API with an API key. Tested against OctoPrint 1.11.8 and 2.0.3 with their virtual printer | Done |
 | 28 | Calibration prints (temperature tower, flow rate, pressure advance, retraction) | Planned |
 | 29 | Translations | Planned |
 

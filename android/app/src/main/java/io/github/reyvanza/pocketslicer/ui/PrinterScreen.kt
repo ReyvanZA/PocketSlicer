@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.printer.PrinterType
 import io.github.reyvanza.pocketslicer.printer.WebcamConfig
 
 @Composable
@@ -54,7 +56,9 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
     }
     var address by remember { mutableStateOf(state.config?.address?.toString().orEmpty()) }
     var apiKey by remember { mutableStateOf(state.config?.apiKey.orEmpty()) }
+    var type by rememberSaveable { mutableStateOf(state.config?.type ?: PrinterType.KLIPPER) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var keyError by rememberSaveable { mutableStateOf<String?>(null) }
     var camOn by rememberSaveable { mutableStateOf(state.config?.webcam?.enabled ?: false) }
     var camUrl by remember { mutableStateOf(state.config?.webcam?.url.orEmpty()) }
     var camError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -62,6 +66,12 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
         controller.clearCheck()
         controller.clearCameraLookup()
     }
+    // A test that found the other kind of printer at the address sets the type to what it found.
+    val found = (state.check as? CheckState.Ok)?.status?.type
+    LaunchedEffect(found) {
+        if (found != null && found != type) type = found
+    }
+    val octoPrint = type == PrinterType.OCTOPRINT
 
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         Column(
@@ -71,6 +81,24 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
             TextButton(onClick = onBack) { Text("‹ " + stringResource(R.string.back)) }
             Text(stringResource(R.string.printer_title), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.printer_explained), style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (t in PrinterType.entries) {
+                    FilterChip(
+                        selected = type == t,
+                        onClick = {
+                            if (type != t) {
+                                type = t
+                                error = null
+                                keyError = null
+                                controller.clearCheck()
+                                controller.clearCameraLookup()
+                            }
+                        },
+                        label = { Text(stringResource(if (t == PrinterType.OCTOPRINT) R.string.printer_type_octoprint else R.string.printer_type_klipper)) },
+                        modifier = Modifier.testTag("printerType_" + t.id),
+                    )
+                }
+            }
             OutlinedTextField(
                 value = address,
                 onValueChange = {
@@ -78,11 +106,13 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
                     error = null
                     controller.clearCheck()
                 },
-                label = { Text(stringResource(R.string.printer_address)) },
+                label = { Text(stringResource(if (octoPrint) R.string.printer_address_octoprint else R.string.printer_address)) },
                 placeholder = { Text("192.168.1.50") },
                 singleLine = true,
                 isError = error != null,
-                supportingText = { Text(error ?: stringResource(R.string.printer_address_help)) },
+                supportingText = {
+                    Text(error ?: stringResource(if (octoPrint) R.string.printer_address_help_octoprint else R.string.printer_address_help))
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth().testTag("printerAddress"),
             )
@@ -90,12 +120,16 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
                 value = apiKey,
                 onValueChange = {
                     apiKey = InputRules.apiKey(it, apiKey)
+                    keyError = null
                     controller.clearCheck()
                 },
-                label = { Text(stringResource(R.string.printer_api_key)) },
+                label = { Text(stringResource(if (octoPrint) R.string.printer_api_key_octoprint else R.string.printer_api_key)) },
                 singleLine = true,
+                isError = keyError != null,
                 visualTransformation = PasswordVisualTransformation(),
-                supportingText = { Text(stringResource(R.string.printer_api_key_help)) },
+                supportingText = {
+                    Text(keyError ?: stringResource(if (octoPrint) R.string.printer_api_key_help_octoprint else R.string.printer_api_key_help))
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 modifier = Modifier.fillMaxWidth().testTag("printerApiKey"),
             )
@@ -119,7 +153,7 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().testTag("webcamUrl"),
                 )
                 OutlinedButton(
-                    onClick = { controller.findCameras(address, apiKey) },
+                    onClick = { controller.findCameras(address, apiKey, type) },
                     enabled = state.cameraLookup != CameraLookup.Looking,
                     modifier = Modifier.testTag("webcamFind"),
                 ) { Text(stringResource(R.string.webcam_find)) }
@@ -137,15 +171,16 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = { controller.test(address, apiKey) },
+                    onClick = { controller.test(address, apiKey, type) },
                     enabled = state.check != CheckState.Checking,
                     modifier = Modifier.testTag("printerTest"),
                 ) { Text(stringResource(R.string.printer_test)) }
                 Button(
                     onClick = {
-                        val problem = controller.save(address, apiKey, camOn, camUrl)
+                        val problem = controller.save(address, apiKey, camOn, camUrl, type)
                         camError = problem?.takeIf { it == WebcamConfig.NEEDS_ADDRESS || it == WebcamConfig.NOT_AN_ADDRESS }
-                        error = problem.takeIf { camError == null }
+                        keyError = problem?.takeIf { it == PrinterController.NEEDS_KEY }
+                        error = problem.takeIf { camError == null && keyError == null }
                         if (problem == null) onBack()
                     },
                     modifier = Modifier.testTag("printerSave"),
@@ -155,10 +190,17 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
                 CheckState.Idle -> Unit
                 CheckState.Checking -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 is CheckState.Ok -> Text(
-                    if (c.status.ready) {
-                        stringResource(R.string.printer_test_ready, c.status.moonrakerVersion)
-                    } else {
-                        stringResource(R.string.printer_test_not_ready, c.status.klippyState)
+                    when (c.status.type) {
+                        PrinterType.KLIPPER -> if (c.status.ready) {
+                            stringResource(R.string.printer_test_ready, c.status.version)
+                        } else {
+                            stringResource(R.string.printer_test_not_ready, c.status.state)
+                        }
+                        PrinterType.OCTOPRINT -> if (c.status.ready) {
+                            stringResource(R.string.printer_test_ready_octoprint, c.status.version)
+                        } else {
+                            stringResource(R.string.printer_test_not_ready_octoprint, c.status.state, c.status.version)
+                        }
                     },
                     color = if (c.status.ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.testTag("printerCheck"),
@@ -175,6 +217,7 @@ fun PrinterScreen(controller: PrinterController, onBack: () -> Unit) {
                         controller.forget()
                         address = ""
                         apiKey = ""
+                        type = PrinterType.KLIPPER
                         camOn = false
                         camUrl = ""
                     },

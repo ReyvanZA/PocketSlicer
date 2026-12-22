@@ -36,6 +36,9 @@ instrumentation tests in android/app/src/androidTest:
 - PrintScreenTest: the Print screen against a fake Moonraker and camera on the
   phone: the camera shows only when switched on; pause, resume and cancel
   (with its confirmation) reach the printer.
+- OctoPrintTest: the printer setup against a fake OctoPrint on the phone: the
+  connection test finds that it is OctoPrint, the key is stored sealed, and a
+  print is started, paused, resumed and cancelled through OctoPrint's API.
 - TabletLayoutTest: the front screen in windows the size of a large tablet,
   a small tablet held upright and a phone on its side shows the rail and two
   panes on every destination, and a narrow window keeps the bar.
