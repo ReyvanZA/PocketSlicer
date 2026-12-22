@@ -109,9 +109,7 @@ class ModelDownloader(
         val stream = CancelableStream(reply.body, canceled)
         val body = if (type != null && type.startsWith("text/")) {
             val header = ModelFiles.readHeader(stream)
-            val size = if (reply.contentLength >= 0) reply.contentLength else Long.MAX_VALUE
-            val markup = String(header, Charsets.ISO_8859_1).trimStart().startsWith("<")
-            if (markup || ModelFiles.detect(name, header, size) == null) throw IOException(NOT_A_MODEL)
+            if (ModelFiles.detect(null, header, 0) == null) throw IOException(NOT_A_MODEL)
             SequenceInputStream(ByteArrayInputStream(header), stream)
         } else {
             stream

@@ -4,6 +4,7 @@ object SliceProtocol {
     const val ACTION_SLICE = "io.github.reyvanza.pocketslicer.action.SLICE"
     const val ACTION_CANCEL = "io.github.reyvanza.pocketslicer.action.CANCEL"
     const val EXTRA_JOB = "job"
+    const val EXTRA_CLIENT = "client"
 
     const val MSG_REGISTER = 1
     const val MSG_UNREGISTER = 2

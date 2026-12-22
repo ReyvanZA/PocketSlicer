@@ -42,8 +42,9 @@ ASan, HWASan and UBSan.
 - A profile with manual supports is sliced with automatic supports of the same kind. Painted
   supports and support enforcers are not read, so manual supports made nothing.
 - A slice that is still running when Android has ended the app's screen is followed to its result
-  after the restore. A running slice that no screen wants is stopped, also when a new one starts,
-  instead of refusing it with "Another slice is still running".
+  after the restore. A running slice whose screen is gone and that no screen wants is stopped, also
+  when a new one starts, instead of refusing it with "Another slice is still running". The slice
+  of a screen that is still open is never taken or stopped by another screen.
 - Cancel ends an upload that the printer no longer takes, and such an upload ends by itself after
   30 seconds with an explanation.
 - Copies in a multi-plate 3MF are assigned to plates by the bed size the project was saved for, and

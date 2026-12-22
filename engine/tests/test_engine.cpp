@@ -1570,6 +1570,11 @@ TEST_CASE("a 3MF whose settings entry is larger than any real one is refused bef
     CHECK_FALSE(profile.ok);
     CHECK(profile.error == "The settings in this 3MF are too large to read");
 
+    TempFile other_name("huge_settings_other_name.3mf");
+    write_stored_zip(other_name.str(), "metadata\\Project_Settings.config", std::string((size_t(16) << 20) + 1, ' '));
+    CHECK(engine.load_model(other_name.str()).error == "The settings in this 3MF are too large to read");
+    CHECK(engine.load_profile(other_name.str()).error == "The settings in this 3MF are too large to read");
+
     TempFile small("small_settings.3mf");
     write_stored_zip(small.str(), "Metadata/project_settings.config", std::string(1024, ' '));
     CHECK(engine.load_model(small.str()).error != "The settings in this 3MF are too large to read");

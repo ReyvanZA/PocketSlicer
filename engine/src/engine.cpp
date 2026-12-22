@@ -201,9 +201,13 @@ bool settings_entry_too_large(const std::string &path)
         return false;
     bool                     too_large = false;
     mz_zip_archive_file_stat stat;
-    for (mz_uint i = 0, n = mz_zip_reader_get_num_files(&zip); i < n && !too_large; ++i)
-        too_large = mz_zip_reader_file_stat(&zip, i, &stat) && boost::algorithm::iequals(stat.m_filename, SETTINGS_ENTRY) &&
-                    stat.m_uncomp_size > MAX_SETTINGS_BYTES;
+    for (mz_uint i = 0, n = mz_zip_reader_get_num_files(&zip); i < n && !too_large; ++i) {
+        if (!mz_zip_reader_file_stat(&zip, i, &stat))
+            continue;
+        std::string name(stat.m_filename);
+        std::replace(name.begin(), name.end(), '\\', '/');
+        too_large = boost::algorithm::iequals(name, SETTINGS_ENTRY) && stat.m_uncomp_size > MAX_SETTINGS_BYTES;
+    }
     close_zip_reader(&zip);
     return too_large;
 }

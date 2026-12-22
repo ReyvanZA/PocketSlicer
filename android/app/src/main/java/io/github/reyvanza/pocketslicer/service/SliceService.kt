@@ -21,6 +21,7 @@ import android.system.Os
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.IntentCompat
 import androidx.core.content.pm.PackageInfoCompat
 import io.github.reyvanza.pocketslicer.BuildConfig
 import io.github.reyvanza.pocketslicer.R
@@ -41,6 +42,7 @@ class SliceService : Service() {
     private lateinit var notifications: NotificationManager
 
     private var currentJob: SliceJob? = null
+    private val owner = JobOwner<Messenger> { it.binder.pingBinder() }
     private var lastPercent = -1
 
     private val messenger = Messenger(Handler(Looper.getMainLooper()) { msg -> handle(msg); true })
@@ -83,7 +85,7 @@ class SliceService : Service() {
                         send(result(JobResult(job.id, JobResult.Status.FAILED, getString(R.string.error_foreground_refused))))
                         stopSelf()
                     }
-                    else -> start(job)
+                    else -> start(job, IntentCompat.getParcelableExtra(intent, SliceProtocol.EXTRA_CLIENT, Messenger::class.java))
                 }
             }
             SliceProtocol.ACTION_CANCEL -> currentJob?.let { runner.cancel(it.id) }
@@ -91,12 +93,13 @@ class SliceService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun start(job: SliceJob) {
+    private fun start(job: SliceJob, client: Messenger?) {
         if (currentJob != null) {
             send(result(JobResult(job.id, JobResult.Status.FAILED, "Another slice is still running")))
             return
         }
         currentJob = job
+        owner.started(client)
         lastPercent = -1
         Log.i(TAG, "Slice job ${job.id} started")
         worker.execute {
@@ -108,6 +111,7 @@ class SliceService : Service() {
             }
             main.post {
                 currentJob = null
+                owner.ended()
                 Log.i(TAG, "Slice job ${job.id} ${result.status}" + if (result.error.isNotEmpty()) ": ${result.error}" else "")
                 send(result(result))
                 finishForeground()
@@ -135,7 +139,10 @@ class SliceService : Service() {
     private fun handle(msg: Message) {
         when (msg.what) {
             SliceProtocol.MSG_REGISTER -> msg.replyTo?.let { if (it !in clients) clients += it }
-            SliceProtocol.MSG_UNREGISTER -> clients.remove(msg.replyTo)
+            SliceProtocol.MSG_UNREGISTER -> msg.replyTo?.let {
+                clients.remove(it)
+                owner.left(it)
+            }
             SliceProtocol.MSG_CANCEL -> runner.cancel(msg.data.getLong(SliceProtocol.KEY_JOB_ID, -1))
             SliceProtocol.MSG_IMPORT_PROFILE -> msg.replyTo?.let { reply ->
                 val json = msg.data.getString(SliceProtocol.KEY_REQUEST) ?: return@let
@@ -160,7 +167,7 @@ class SliceService : Service() {
             SliceProtocol.MSG_GET_RUNNING_JOB -> msg.replyTo?.let { reply ->
                 val data = Bundle().apply {
                     putLong(SliceProtocol.KEY_REQUEST_ID, msg.data.getLong(SliceProtocol.KEY_REQUEST_ID))
-                    currentJob?.let { putString(SliceProtocol.KEY_RESULT, JobJson.encode(it)) }
+                    currentJob?.takeIf { owner.claim(reply) }?.let { putString(SliceProtocol.KEY_RESULT, JobJson.encode(it)) }
                 }
                 trySend(reply, Message.obtain(null, SliceProtocol.MSG_RUNNING_JOB).apply { this.data = data })
             }

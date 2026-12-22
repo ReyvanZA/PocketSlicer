@@ -127,7 +127,8 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                     app,
                     Intent(app, SliceService::class.java)
                         .setAction(SliceProtocol.ACTION_SLICE)
-                        .putExtra(SliceProtocol.EXTRA_JOB, JobJson.encode(job)),
+                        .putExtra(SliceProtocol.EXTRA_JOB, JobJson.encode(job))
+                        .putExtra(SliceProtocol.EXTRA_CLIENT, incoming),
                 )
                 p.started = true
             } catch (e: CancellationException) {
