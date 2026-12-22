@@ -13,6 +13,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,6 +28,20 @@ import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.printer.PrintAction
 import java.io.File
 
+/**
+ * Which of the two questions is open: "Print now?" and "Cancel the print?". Held by the caller,
+ * so a question stays open when a rotation moves the print controls to another pane.
+ */
+@Stable
+class PrintConfirms internal constructor(val print: MutableState<Boolean>, val cancel: MutableState<Boolean>)
+
+@Composable
+fun rememberPrintConfirms(): PrintConfirms {
+    val print = rememberSaveable { mutableStateOf(false) }
+    val cancel = rememberSaveable { mutableStateOf(false) }
+    return remember(print, cancel) { PrintConfirms(print, cancel) }
+}
+
 @Composable
 fun SendToPrinter(
     gcode: File,
@@ -36,6 +53,7 @@ fun SendToPrinter(
     onStartMonitor: () -> Unit = {},
     onStopMonitor: () -> Unit = {},
     onControl: (PrintAction) -> Unit = {},
+    confirms: PrintConfirms = rememberPrintConfirms(),
 ) {
     val config = state.config
     if (config == null) {
@@ -44,7 +62,7 @@ fun SendToPrinter(
         }
         return
     }
-    var confirmPrint by rememberSaveable { mutableStateOf(false) }
+    var confirmPrint by confirms.print
     val send = state.send
     val mine = when (send) {
         SendState.Idle -> false
@@ -53,6 +71,9 @@ fun SendToPrinter(
         is SendState.Failed -> send.gcode == gcode
     }
     val sending = send is SendState.Sending
+    // The question belongs to the print being watched: without one it must not wait for the next.
+    val watching = mine && send is SendState.Sent && send.print && send.printStarted
+    if (!watching && confirms.cancel.value) confirms.cancel.value = false
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -99,7 +120,7 @@ fun SendToPrinter(
                         modifier = Modifier.testTag("sendResult"),
                     )
                     if (send.print && send.printStarted) {
-                        PrintMonitor(state.monitor, onStartMonitor, onStopMonitor, state.controlling, onControl)
+                        PrintMonitor(state.monitor, onStartMonitor, onStopMonitor, state.controlling, onControl, confirms.cancel)
                     }
                     if (send.print) {
                         OutlinedButton(onClick = { onOpenUrl(send.address.dashboardUrl) }, modifier = Modifier.testTag("openPrinter")) {
@@ -147,8 +168,9 @@ fun PrintMonitor(
     onStop: () -> Unit,
     controlling: PrintAction? = null,
     onControl: (PrintAction) -> Unit = {},
+    confirmCancelState: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
 ) {
-    var confirmCancel by rememberSaveable { mutableStateOf(false) }
+    var confirmCancel by confirmCancelState
     val runningNow = (monitor as? MonitorState.Live)?.snapshot?.state.let { it == "printing" || it == "paused" }
     if (!runningNow && confirmCancel && monitor is MonitorState.Live) confirmCancel = false
     DisposableEffect(Unit) {
