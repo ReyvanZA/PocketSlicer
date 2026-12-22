@@ -93,6 +93,8 @@ private:
 
 // A copy of an OBJ model without its material lines (obj_input.h), in a folder of its own under
 // the temporary folder. The copy keeps the model's file name, which names the object.
+// The folder that holds the copies of every load stays: another process that uses the same
+// temporary folder may be making its own copy in it at this moment.
 class ObjScratchCopy
 {
 public:
@@ -128,7 +130,6 @@ private:
     {
         boost::system::error_code ec;
         boost::filesystem::remove_all(m_dir, ec);
-        boost::filesystem::remove(m_dir.parent_path(), ec);
     }
 
     boost::filesystem::path m_dir;

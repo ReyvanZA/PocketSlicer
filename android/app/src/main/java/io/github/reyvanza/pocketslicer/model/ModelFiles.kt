@@ -52,7 +52,12 @@ object ModelFiles {
         return null
     }
 
-    private val OBJ_KEYWORDS = setOf("v", "vn", "vt", "vp", "f", "o", "g", "s", "l", "p", "mtllib", "usemtl")
+    // Every statement of the OBJ format. The engine reads the first two lines of them and skips the rest.
+    private val OBJ_KEYWORDS = setOf(
+        "v", "vn", "vt", "vp", "f", "o", "g", "s", "l", "p", "mtllib", "usemtl",
+        "mg", "maplib", "usemap", "bevel", "c_interp", "d_interp", "lod", "shadow_obj", "trace_obj", "ctech", "stech",
+        "cstype", "deg", "bmat", "step", "curv", "curv2", "surf", "parm", "trim", "hole", "scrv", "sp", "end", "con", "call", "csh",
+    )
     private const val BYTE_ORDER_MARK = "\u00EF\u00BB\u00BF"
 
     /**

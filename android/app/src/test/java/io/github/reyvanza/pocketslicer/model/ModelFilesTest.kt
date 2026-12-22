@@ -87,6 +87,8 @@ class ModelFilesTest {
             "\n\n  \tv 0 0 0\rv 1 0 0\rvn 0 0 1\rvt 0 0\rvp 0\rg\rs off\rusemtl red\rl 1 2\rp 1\rf 1//1 2//1 1//1\r",
             "\uFEFF# made on Windows\nv 0 0 0\n",
             "# caf\u00e9 \u6a21\u578b\ng part\nv 0 0 0\n",
+            "# export\nmaplib tex.lib\nusemap wood\ncstype bezier\ndeg 3\nv 0 0 0\n",
+            "mg 1 0.5\nshadow_obj s.obj\nlod 1\nbevel off\nv 0 0 0\nend\n",
         )
         for (text in models) {
             for (name in listOf("part.obj", "PART.OBJ", null, "", "part")) {

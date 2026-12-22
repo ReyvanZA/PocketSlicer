@@ -63,7 +63,7 @@ class SliceService : Service() {
         runner = SliceJobRunner(
             createEngine = {
                 assets.ensure()
-                val scratch = File(cacheDir, "engine-tmp").apply { mkdirs() }
+                val scratch = assets.freshScratch(File(cacheDir, "engine-tmp"))
                 Os.setenv("TMPDIR", scratch.path, true)
                 NativeEngine.setDirectories(assets.resourcesDir.path, scratch.path)
                 NativeEngine.create()

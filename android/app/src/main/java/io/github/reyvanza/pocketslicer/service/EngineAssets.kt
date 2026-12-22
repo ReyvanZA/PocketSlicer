@@ -29,6 +29,17 @@ class EngineAssets(
         return dir
     }
 
+    /**
+     * The engine's scratch folder, emptied. A model can leave a full copy of itself in there when
+     * the engine process is stopped in the middle of reading it, and nothing else would remove it.
+     * Only for the start of the engine process, before anything is read.
+     */
+    fun freshScratch(dir: File): File {
+        dir.listFiles()?.forEach { it.deleteRecursively() }
+        dir.mkdirs()
+        return dir
+    }
+
     private fun copyTree(assetPath: String, target: File) {
         val children = list(assetPath).orEmpty()
         if (children.isEmpty()) {

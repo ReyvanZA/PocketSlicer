@@ -33,12 +33,18 @@ class UriPolicyTest {
         assertEquals(Incoming.LINK, UriPolicy.incoming(SEND, "TEXT/PLAIN", "see https://a.example/x.stl", true))
         assertEquals(Incoming.LINK, UriPolicy.incoming(SEND, "text/plain", null, false))
         assertEquals(Incoming.LINK, UriPolicy.incoming(SEND, "text/plain", "  ", false))
+        assertEquals(Incoming.LINK, UriPolicy.incoming(SEND, "text/plain", "cube.obj", false))
     }
 
     @Test fun aTextFileSharedWithoutTextIsOpenedAsAFile() {
         assertEquals(Incoming.SHARED_FILE, UriPolicy.incoming(SEND, "text/plain", null, true))
         assertEquals(Incoming.SHARED_FILE, UriPolicy.incoming(SEND, "text/plain", " \n", true))
         assertEquals(Incoming.SHARED_FILE, UriPolicy.incoming(SEND, "text/x-obj", "", true))
+        // Some apps put the file's name or a caption in the text.
+        assertEquals(Incoming.SHARED_FILE, UriPolicy.incoming(SEND, "text/plain", "cube.obj", true))
+        assertEquals(Incoming.SHARED_FILE, UriPolicy.incoming(SEND, "text/plain", "Sent from my phone", true))
+        // With a link in the text, the link is what was shared (a browser attaches a picture of the page).
+        assertEquals(Incoming.LINK, UriPolicy.incoming(SEND, "text/plain", "Cube https://a.example/cube.obj", true))
     }
 
     @Test fun otherActionsDoNothing() {

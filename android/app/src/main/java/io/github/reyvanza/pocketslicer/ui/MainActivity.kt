@@ -139,8 +139,11 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
-        val shared = if (intent.action == Intent.ACTION_SEND) IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) else null
+        // Extras are read only for a share, and a bundle that cannot be read counts as empty:
+        // reading any extra unpacks them all, which throws on a class of the sending app.
+        val sharing = intent.action == Intent.ACTION_SEND
+        val text = if (sharing) runCatching { intent.getStringExtra(Intent.EXTRA_TEXT) }.getOrNull() else null
+        val shared = if (sharing) runCatching { IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) }.getOrNull() else null
         val uri = when (UriPolicy.incoming(intent.action, intent.type, text, shared != null)) {
             UriPolicy.Incoming.NOTHING -> return
             UriPolicy.Incoming.LINK -> return viewModel.shareLink(text)

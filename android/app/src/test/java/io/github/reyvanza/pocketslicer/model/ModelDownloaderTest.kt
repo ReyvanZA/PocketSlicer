@@ -168,7 +168,12 @@ class ModelDownloaderTest {
             }
         }
         // Comments alone are a model only under an OBJ name, and a name does not make other text a model.
-        for ((body, hint) in listOf(commentsFirst to null, commentsFirst to "notes.txt", commentsFirst to "cube.stl", "hello world, this is not a model\n".repeat(4).toByteArray() to "cube.obj")) {
+        // Nor is OBJ text a model under the name of another kind of model: the importer would read it as that kind.
+        val notModels = listOf(
+            commentsFirst to null, commentsFirst to "notes.txt", commentsFirst to "cube.stl", obj to "cube.stl", obj to "plate.3mf",
+            "hello world, this is not a model\n".repeat(4).toByteArray() to "cube.obj",
+        )
+        for ((body, hint) in notModels) {
             val d = downloader(1000, "https://a.example/x" to reply(body = body, type = "text/plain"))
             assertTrue(expectError { d.download("https://a.example/x", hint, File(tmp.root, "refused-obj")) }.contains("web page"))
             assertFalse(File(tmp.root, "refused-obj").exists())

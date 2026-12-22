@@ -1793,7 +1793,6 @@ TEST_CASE("an OBJ that cannot be read is refused with a reason and keeps the pre
         {"comment_only.obj", "# nothing here\n"},
         {"no_faces.obj", OBJ_SQUARE_CORNERS},
         {"missing_corner.obj", "v 0 0 0\nv 1 0 0\nf 1 2 3\n"},
-        {"far_corner.obj", OBJ_SQUARE_CORNERS + "f 1 2 99999999999999999999\n"},
         {"corner_before_start.obj", OBJ_SQUARE_CORNERS + "f 1 2 -99\n"},
         {"one_corner.obj", OBJ_SQUARE_CORNERS + "f 1\n"},
         {"binary.obj", std::string("\x7f" "ELF\0\0\0\x01\x02\x03\n\0\0", 13)},
@@ -1809,6 +1808,24 @@ TEST_CASE("an OBJ that cannot be read is refused with a reason and keeps the pre
     CHECK(engine.has_model());
     REQUIRE(engine.objects().size() == 1);
     CHECK(engine.objects()[0].name == "cube_20mm.stl");
+}
+
+TEST_CASE("an OBJ with corner numbers too large to be real is read or refused without reaching outside the model")
+{
+    // OrcaSlicer's reader wraps a number that is too large, so such a face can end up naming an
+    // existing corner. What matters here is that no corner outside the model is ever used: the
+    // sanitizer builds run this test too.
+    for (const std::string number : {"99999999999999999999", "-99999999999999999999", "4294967297", "2147483648", "-2147483648", "0", "1e9", "0x7fffffff"}) {
+        INFO(number);
+        Engine engine;
+        auto   r = load_obj_text(engine, "odd_corner.obj", OBJ_SQUARE_CORNERS + "f 1 2 3\nf 1 2 " + number + "\nf " + number + "/" + number + "/" + number + " 2 3\n");
+        CHECK(r.ok == r.error.empty());
+        if (r.ok) {
+            REQUIRE(engine.objects().size() == 1);
+            CHECK(engine.objects()[0].size_x <= 10. + 1e-6);
+            CHECK(engine.objects()[0].size_z <= 8. + 1e-6);
+        }
+    }
 }
 
 TEST_CASE("reading an OBJ leaves no scratch files behind")
@@ -1833,9 +1850,11 @@ TEST_CASE("reading an OBJ leaves no scratch files behind")
         CHECK_FALSE(load_obj_text(engine, "five_corners.obj", OBJ_SQUARE_CORNERS + "f 1 2 3 4 5\n").ok);
         CHECK_FALSE(load_obj_text(engine, "empty.obj", "").ok);
     }
+    // Only the empty folder that holds the copies of each load stays.
     std::string left;
     for (const auto &entry : fs::recursive_directory_iterator(tmp))
-        left += entry.path().string() + "\n";
+        if (entry.path() != tmp / "pocketslicer_obj")
+            left += entry.path().string() + "\n";
     INFO("left behind:\n" << left);
     CHECK(left.empty());
 }
