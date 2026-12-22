@@ -715,10 +715,13 @@ bool near(double a, double b, double tolerance = 0.011) { return std::abs(a - b)
 // Walls are printed at the layer's height. Bridges inside the model and ironing have heights of their own.
 bool is_wall(const Extruded &e) { return e.type == "Outer wall" || e.type == "Inner wall"; }
 
-bool operator==(const pocketslicer::ObjectSetting &a, const pocketslicer::ObjectSetting &b)
+// In the engine's namespace, where the test macros look for it.
+namespace pocketslicer {
+bool operator==(const ObjectSetting &a, const ObjectSetting &b)
 {
     return a.object == b.object && a.scope == b.scope && a.name == b.name && a.key == b.key && a.value == b.value &&
            a.object_index == b.object_index;
+}
 }
 
 TEST_CASE("a project's own object settings are listed, used by default and switched off on request")
@@ -1133,6 +1136,7 @@ TEST_CASE("a project's object settings and modifiers are kept; support volumes, 
 
 TEST_CASE("placing a model says whether the project's object settings are used", "[bridge]")
 {
+    namespace bridge = pocketslicer::bridge;
     Engine engine;
     REQUIRE(engine.load_profile(PROJECT).ok);
     REQUIRE(engine.load_model(OBJECT_SETTINGS_3MF).ok);
@@ -1142,7 +1146,7 @@ TEST_CASE("placing a model says whether the project's object settings are used",
     CHECK(bridge::place_model(engine, 0, false, 1., false) == ok);
     CHECK(engine.use_object_settings());
     const std::string loaded = bridge::to_json(engine.load_model(OBJECT_SETTINGS_3MF));
-    CHECK(loaded.find("{\"object\":\"tower\",\"scope\":\"height range\",\"name\":\"20 to 30 mm\",\"key\":\"layer_height\",\"value\":\"0.16\"}") !=
+    CHECK(loaded.find("{\"object\":\"tower\",\"scope\":\"height range\",\"name\":\"20 to 30 mm\",\"key\":\"layer_height\",\"value\":\"0.16\",\"objectIndex\":1}") !=
           std::string::npos);
 }
 
