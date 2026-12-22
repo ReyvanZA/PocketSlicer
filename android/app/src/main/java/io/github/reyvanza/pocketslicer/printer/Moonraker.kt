@@ -73,6 +73,8 @@ interface PrinterLink {
 class MoonrakerClient(
     private val connectTimeoutMs: Int = 5_000,
     private val readTimeoutMs: Int = 30_000,
+    private val stallTimeoutMs: Long = 30_000,
+    private val watchIntervalMs: Long = 200,
 ) : PrinterLink {
 
     override suspend fun status(config: PrinterConfig): PrinterStatus {
@@ -137,12 +139,14 @@ class MoonrakerClient(
         val tail = "\r\n--$boundary--\r\n".toByteArray()
         val size = file.length()
         val conn = open(config, "/server/files/upload")
+        val watch = UploadWatch(conn, canceled, stallTimeoutMs, watchIntervalMs)
         try {
             conn.requestMethod = "POST"
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
             conn.setFixedLengthStreamingMode(head.size + size + tail.size)
             progress(0)
+            watch.start()
             conn.outputStream.use { out ->
                 out.write(head)
                 file.inputStream().use { input ->
@@ -154,6 +158,7 @@ class MoonrakerClient(
                         val n = input.read(buf, 0, minOf(buf.size.toLong(), size - sent).toInt())
                         if (n < 0) throw PrinterException(FILE_CHANGED)
                         out.write(buf, 0, n)
+                        watch.moved()
                         sent += n
                         val pct = if (size == 0L) 100 else (sent * 100 / size).toInt()
                         if (pct != shown) {
@@ -163,14 +168,86 @@ class MoonrakerClient(
                     }
                     if (input.read() >= 0) throw PrinterException(FILE_CHANGED)
                 }
+                watch.allSent()
                 out.write(tail)
             }
+            watch.finish()
+            watch.stopped?.let { throw IOException(it.name) }
             val body = readResponse(conn, config)
             return parseUpload(body, name)
         } catch (e: IOException) {
-            throw explain(e, config)
+            watch.finish()
+            throw when (watch.stopped) {
+                UploadWatch.Stop.CANCELED -> UploadCanceledException()
+                UploadWatch.Stop.STALLED -> PrinterException(
+                    "The upload stopped: the printer at ${config.address.host} took no data for ${stallTimeoutMs / 1000} seconds. Is it still on and on the network?",
+                    e,
+                )
+                null -> explain(e, config)
+            }
         } finally {
+            watch.finish()
             conn.disconnect()
+        }
+    }
+
+    private class UploadWatch(
+        private val conn: HttpURLConnection,
+        private val canceled: () -> Boolean,
+        private val stallTimeoutMs: Long,
+        private val intervalMs: Long,
+    ) : Thread("upload-watch") {
+        enum class Stop { CANCELED, STALLED }
+
+        @Volatile var stopped: Stop? = null
+            private set
+        @Volatile private var done = false
+        @Volatile private var cancelable = true
+        @Volatile private var movedAt = System.nanoTime()
+        private val lock = Object()
+
+        init {
+            isDaemon = true
+        }
+
+        fun moved() {
+            movedAt = System.nanoTime()
+        }
+
+        fun allSent() {
+            cancelable = false
+            moved()
+        }
+
+        override fun run() {
+            while (!done) {
+                val stop = when {
+                    cancelable && canceled() -> Stop.CANCELED
+                    (System.nanoTime() - movedAt) / NANOS_PER_MS >= stallTimeoutMs -> Stop.STALLED
+                    else -> null
+                }
+                if (stop != null) {
+                    synchronized(lock) {
+                        if (done) return
+                        stopped = stop
+                    }
+                    conn.disconnect()
+                    return
+                }
+                synchronized(lock) { if (!done) lock.wait(intervalMs) }
+            }
+        }
+
+        fun finish() {
+            synchronized(lock) {
+                done = true
+                lock.notifyAll()
+            }
+            if (isAlive && currentThread() !== this) join()
+        }
+
+        private companion object {
+            const val NANOS_PER_MS = 1_000_000L
         }
     }
 

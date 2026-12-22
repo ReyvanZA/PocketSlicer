@@ -53,7 +53,8 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
     val advanced = AdvancedSettingsController(viewModelScope, client, profiles::activeProfilePath)
 
     init {
-        SavedSession.fromJson(saved.get<String>(SESSION_KEY))?.let(controller::restore)
+        val restored = SavedSession.fromJson(saved.get<String>(SESSION_KEY))?.let(controller::restore) ?: false
+        if (!restored) controller.stopStraySlice()
         viewModelScope.launch {
             controller.state.map { it.session() }.filterNotNull().distinctUntilChanged().collect { saved[SESSION_KEY] = it.toJson() }
         }

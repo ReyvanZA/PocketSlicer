@@ -1427,3 +1427,195 @@ TEST_CASE("the bridge applies a list of copy edits after the other model tools")
         CHECK(json.find("Could not apply edit") != std::string::npos);
     }
 }
+
+namespace {
+
+uint32_t crc32_of(const std::string &data)
+{
+    uint32_t crc = 0xFFFFFFFFu;
+    for (unsigned char byte : data) {
+        crc ^= byte;
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+
+void write_stored_zip(const std::string &path, const std::string &name, const std::string &data)
+{
+    std::string out;
+    auto u16 = [&out](uint32_t v) { out.push_back(char(v & 0xFF)); out.push_back(char((v >> 8) & 0xFF)); };
+    auto u32 = [&u16](uint32_t v) { u16(v & 0xFFFF); u16(v >> 16); };
+    const uint32_t crc = crc32_of(data), size = uint32_t(data.size());
+    auto fields = [&] {
+        u16(20); u16(0); u16(0); u16(0); u16(0x21);
+        u32(crc); u32(size); u32(size);
+        u16(uint32_t(name.size())); u16(0);
+    };
+    u32(0x04034b50);
+    fields();
+    out += name;
+    out += data;
+    const uint32_t directory = uint32_t(out.size());
+    u32(0x02014b50);
+    u16(20);
+    fields();
+    u16(0); u16(0); u16(0); u32(0); u32(0);
+    out += name;
+    const uint32_t directory_size = uint32_t(out.size()) - directory;
+    u32(0x06054b50);
+    u16(0); u16(0); u16(1); u16(1);
+    u32(directory_size); u32(directory);
+    u16(0);
+    std::ofstream(path, std::ios::binary) << out;
+}
+
+std::string profile_with_bed(const TempFile &target, int side)
+{
+    TempFile ini("bed_source.ini");
+    {
+        Engine source;
+        REQUIRE(source.load_profile(PROJECT).ok);
+        REQUIRE(source.save_profile(ini.str()));
+    }
+    std::istringstream in(read_file(ini.str()));
+    std::string        line, out;
+    const std::string  s = std::to_string(side);
+    bool               replaced = false;
+    while (std::getline(in, line)) {
+        if (line.rfind("printable_area", 0) == 0) {
+            line     = "printable_area = 0x0," + s + "x0," + s + "x" + s + ",0x" + s;
+            replaced = true;
+        }
+        out += line + "\n";
+    }
+    REQUIRE(replaced);
+    std::ofstream(target.str(), std::ios::binary) << out;
+    return target.str();
+}
+
+void check_cylinder_alone_on_plate_two(Engine &engine)
+{
+    auto plates = engine.plates();
+    REQUIRE(plates.size() == 2);
+    CHECK(plates[0].object_count == 2);
+    CHECK(plates[1].object_count == 1);
+    REQUIRE(engine.select_plate(0));
+    auto first = engine.objects();
+    REQUIRE(first.size() == 2);
+    CHECK(first[0].name == "cube A");
+    CHECK(first[1].name == "cube B");
+    REQUIRE(engine.select_plate(1));
+    auto second = engine.objects();
+    REQUIRE(second.size() == 1);
+    CHECK(second[0].name == "cylinder");
+    CHECK(second[0].fits);
+    TempFile out("other_bed.preview");
+    REQUIRE(engine.write_preview(out.str()));
+    Preview preview = read_preview(out.str());
+    REQUIRE(preview.meshes.size() == 1);
+    CHECK((preview.meshes[0].min(0) + preview.meshes[0].max(0)) / 2 == Catch::Approx(110.).margin(0.5));
+    CHECK((preview.meshes[0].min(1) + preview.meshes[0].max(1)) / 2 == Catch::Approx(110.).margin(0.5));
+}
+
+}
+
+TEST_CASE("a project made for another bed size keeps every copy on its own plate")
+{
+    for (int side : {400, 150}) {
+        INFO(side);
+        TempFile other("other_bed.ini");
+        profile_with_bed(other, side);
+        Engine engine;
+        REQUIRE(engine.load_profile(other.str()).ok);
+        REQUIRE(engine.load_model(TWO_PLATES).ok);
+        check_cylinder_alone_on_plate_two(engine);
+
+        REQUIRE(engine.load_profile(PROJECT).ok);
+        check_cylinder_alone_on_plate_two(engine);
+
+        REQUIRE(engine.load_profile(other.str()).ok);
+        check_cylinder_alone_on_plate_two(engine);
+    }
+}
+
+TEST_CASE("a plate of a project made for another bed size slices in that plate's own place")
+{
+    TempFile other("wide_bed.ini");
+    profile_with_bed(other, 400);
+    Engine engine;
+    REQUIRE(engine.load_profile(other.str()).ok);
+    REQUIRE(engine.load_model(TWO_PLATES).ok);
+    REQUIRE(engine.select_plate(1));
+    TempFile out("wide_plate2.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    Extents e = extrusion_extents(out.str());
+    CHECK(e.min_x > 110 - 25);
+    CHECK(e.max_x < 110 + 25);
+    CHECK(e.min_y > 110 - 25);
+    CHECK(e.max_y < 110 + 25);
+}
+
+TEST_CASE("a 3MF whose settings entry is larger than any real one is refused before it is unpacked")
+{
+    TempFile project("huge_settings.3mf");
+    write_stored_zip(project.str(), "Metadata/project_settings.config", std::string((size_t(16) << 20) + 1, ' '));
+    Engine engine;
+    auto   model = engine.load_model(project.str());
+    CHECK_FALSE(model.ok);
+    CHECK(model.error == "The settings in this 3MF are too large to read");
+    auto profile = engine.load_profile(project.str());
+    CHECK_FALSE(profile.ok);
+    CHECK(profile.error == "The settings in this 3MF are too large to read");
+
+    TempFile other_name("huge_settings_other_name.3mf");
+    write_stored_zip(other_name.str(), "metadata\\Project_Settings.config", std::string((size_t(16) << 20) + 1, ' '));
+    CHECK(engine.load_model(other_name.str()).error == "The settings in this 3MF are too large to read");
+    CHECK(engine.load_profile(other_name.str()).error == "The settings in this 3MF are too large to read");
+
+    TempFile small("small_settings.3mf");
+    write_stored_zip(small.str(), "Metadata/project_settings.config", std::string(1024, ' '));
+    CHECK(engine.load_model(small.str()).error != "The settings in this 3MF are too large to read");
+    CHECK(engine.load_profile(small.str()).error != "The settings in this 3MF are too large to read");
+}
+
+TEST_CASE("very long G-code lines are skipped when a profile is read from G-code")
+{
+    const std::string gcode = read_file(GCODE);
+    for (size_t length : {size_t(300000), (size_t(1) << 20) + 5000}) {
+        INFO(length);
+        TempFile long_line("long_line.gcode");
+        std::ofstream(long_line.str(), std::ios::binary) << "; generated by " << std::string(length, 'A') << " 9.9\n" << gcode;
+        Engine engine;
+        auto   p = engine.load_profile(long_line.str());
+        INFO(p.error);
+        REQUIRE(p.ok);
+        CHECK(p.info.source == "OrcaSlicer 2.5.3");
+        CHECK(p.info.printer_name == "Ender-3 Pro 0.6 nozzle");
+        CHECK(p.unknown_keys.empty());
+    }
+}
+
+TEST_CASE("the slicer that made a G-code file is named only from a well-formed first lines comment")
+{
+    const std::string gcode = read_file(GCODE);
+    auto source_with = [&](const std::string &line) {
+        TempFile file("generated_by.gcode");
+        std::ofstream(file.str(), std::ios::binary) << line << "\n" << gcode;
+        Engine engine;
+        auto   p = engine.load_profile(file.str());
+        REQUIRE(p.ok);
+        return p.info.source;
+    };
+    const std::string own = "OrcaSlicer 2.5.3";
+    CHECK(source_with(";generated by\tSuperSlicer   2.7.0-rc1 on 2026-01-01") == "SuperSlicer 2.7.0-rc1");
+    CHECK(source_with(";   generated by Other 1.2\r") == "Other 1.2");
+    CHECK(source_with("; generated by Other") == own);
+    CHECK(source_with("; generated byOther 1.2") == own);
+    CHECK(source_with(" ; generated by Other 1.2") == own);
+    CHECK(source_with("; made by Other 1.2") == own);
+    CHECK(source_with("; generated by " + std::string(65, 'A') + " 1.0") == own);
+    CHECK(source_with("; generated by Other " + std::string(65, '1')) == own);
+}

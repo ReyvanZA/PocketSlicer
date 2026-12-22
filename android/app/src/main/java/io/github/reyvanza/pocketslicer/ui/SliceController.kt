@@ -3,6 +3,7 @@ package io.github.reyvanza.pocketslicer.ui
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.ModelEdit
 import io.github.reyvanza.pocketslicer.engine.Placement
+import io.github.reyvanza.pocketslicer.engine.Progress
 import io.github.reyvanza.pocketslicer.engine.withEdit
 import io.github.reyvanza.pocketslicer.engine.SliceStats
 import io.github.reyvanza.pocketslicer.model.ImportedModel
@@ -127,18 +128,72 @@ class SliceController(
         }
     }
 
-    fun restore(session: SavedSession) {
-        if (_state.value.model != null || busy) return
+    fun restore(session: SavedSession): Boolean {
+        if (_state.value.model != null || busy) return false
         val file = session.model().file
-        if (!file.isFile || file.length() != session.modelSize) return
+        if (!file.isFile || file.length() != session.modelSize) return false
         _state.update {
             UiState(
                 model = session.model(), phase = Phase.Ready, settings = session.settings, advanced = session.advanced, thumbnail = session.thumbnail,
                 plate = session.plate, centerOnBed = session.centerOnBed, layFlat = session.layFlat, scale = session.scale, edits = session.edits,
             )
         }
-        loadProfile()
-        inspect()
+        val restored = _state.value
+        scope.launch {
+            resumeRunning(restored)
+            loadProfile()
+            inspect()
+        }
+        return true
+    }
+
+    fun stopStraySlice() {
+        scope.launch {
+            try {
+                client.resumeRunning({ false }) {}
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@launch
+            }
+        }
+    }
+
+    private suspend fun resumeRunning(restored: UiState) {
+        val model = restored.model ?: return
+        var resumed: SliceJob? = null
+        val result = try {
+            client.resumeRunning(
+                accept = { job ->
+                    val s = _state.value
+                    val mine = !busy && s.model == model && job.modelPath == model.file.path && job.profilePath == profilePath() && job.placement == s.placement
+                    if (mine) {
+                        resumed = job
+                        running = job
+                        _state.update { it.copy(phase = Phase.Slicing(0, ""), message = null) }
+                    }
+                    mine
+                },
+                onProgress = ::showProgress,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            resumed?.let { JobResult(it.id, JobResult.Status.FAILED, "Lost the running slice: ${e.message ?: e.javaClass.simpleName}") }
+        }
+        val job = resumed ?: return
+        running = null
+        finish(
+            job, model, File(job.gcodePath), restored.thumbnail, null, emptyList(),
+            result ?: JobResult(job.id, JobResult.Status.FAILED, "Lost the running slice"),
+        )
+    }
+
+    private fun showProgress(p: Progress) {
+        _state.update { st ->
+            val ph = st.phase
+            if (ph is Phase.Slicing && !ph.canceling) st.copy(phase = Phase.Slicing(p.percent, p.stage)) else st
+        }
     }
 
     fun slice() {
@@ -147,23 +202,51 @@ class SliceController(
         if (busy || uploading()) return
         val name = ModelFiles.gcodeName(model.displayName)
         val gcode = File(gcodeDir, name)
-        val basics = (s.profile as? ProfileState.Loaded)?.takeIf { it.profilePath == profilePath() }?.basics
-        val overrides = basics?.let { s.settings.overrides(it) }.orEmpty() + s.advanced
-        val summary = basics?.let { s.settings.summary(it) }
-        val job = SliceJob(
-            nextJobId++, model.file.path, gcode.path, model.displayName, overrides, profilePath(),
+        val path = profilePath()
+        val known = s.profile as? ProfileState.Loaded
+        val loaded = known?.takeIf { it.profilePath == path }?.basics
+        val chosen = if (known != null && loaded == null) QuickSettings() else s.settings
+        val queued = SliceJob(
+            nextJobId++, model.file.path, gcode.path, model.displayName, s.advanced, path,
             plateIndex = s.plate, centerOnBed = s.centerOnBed, layFlat = s.layFlat, scale = s.scale, edits = s.edits,
         )
         _state.update { it.copy(phase = Phase.Slicing(0, ""), message = null) }
-        running = job
+        running = queued
         scope.launch {
-            val profileChecked = basics?.checked ?: try {
-                client.profileValues(SettingChecks.KEYS, profilePath())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                emptyMap()
+            var unread: Exception? = null
+            val fetched = if (loaded != null) {
+                null
+            } else {
+                try {
+                    client.profileValues(ProfileBasics.KEYS, path)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    unread = e
+                    null
+                }
             }
+            val basics = loaded ?: fetched?.let { values ->
+                try {
+                    ProfileBasics.from(values)
+                } catch (e: IllegalArgumentException) {
+                    unread = e
+                    null
+                }
+            }
+            if (basics == null && chosen != QuickSettings()) {
+                running = null
+                val reason = ErrorText.clean(unread?.message ?: "unknown error")
+                _state.update { it.copy(phase = Phase.Failed("Could not read the profile, so the chosen settings were not applied and nothing was sliced: $reason")) }
+                return@launch
+            }
+            if (loaded == null && basics != null && path == profilePath()) {
+                _state.update { if (it.profile is ProfileState.Loaded || it.profile is ProfileState.Loading) it else it.copy(profile = ProfileState.Loaded(basics, path)) }
+            }
+            val overrides = basics?.let { chosen.overrides(it) }.orEmpty() + s.advanced
+            val summary = basics?.let { chosen.summary(it) }
+            val job = queued.copy(overrides = overrides)
+            val profileChecked = basics?.checked ?: fetched?.filterKeys { it in SettingChecks.KEYS }.orEmpty()
             val issues = SettingChecks.check(profileChecked + overrides)
             issues.firstOrNull { it.error }?.let { first ->
                 val more = issues.count { it.error } - 1
@@ -191,12 +274,7 @@ class SliceController(
                 return@launch
             }
             val result = try {
-                client.slice(job) { p ->
-                    _state.update { st ->
-                        val ph = st.phase
-                        if (ph is Phase.Slicing && !ph.canceling) st.copy(phase = Phase.Slicing(p.percent, p.stage)) else st
-                    }
-                }
+                client.slice(job, ::showProgress)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -204,40 +282,52 @@ class SliceController(
             } finally {
                 running = null
             }
-            var thumbnailWarning: EngineMessage? = null
-            val finished = if (result.status == JobResult.Status.OK) {
-                try {
-                    withContext(io) {
-                        if (s.thumbnail) thumbnailWarning = addThumbnail(gcode)
-                        named(gcode, model.displayName, result.stats)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    gcode
+            finish(job, model, gcode, s.thumbnail, summary, checkWarnings, result)
+        }
+    }
+
+    private suspend fun finish(
+        job: SliceJob,
+        model: ImportedModel,
+        gcode: File,
+        thumbnail: Boolean,
+        summary: String?,
+        checkWarnings: List<EngineMessage>,
+        result: JobResult,
+    ) {
+        var thumbnailWarning: EngineMessage? = null
+        val finished = if (result.status == JobResult.Status.OK) {
+            try {
+                withContext(io) {
+                    if (thumbnail) thumbnailWarning = addThumbnail(gcode)
+                    named(gcode, model.displayName, result.stats)
                 }
-            } else {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 gcode
             }
-            _state.update { st ->
-                st.copy(
-                    notices = if (result.status == JobResult.Status.OK) {
-                        result.notices
+        } else {
+            gcode
+        }
+        _state.update { st ->
+            st.copy(
+                notices = if (result.status == JobResult.Status.OK) {
+                    result.notices
+                } else {
+                    if (result.notices.isEmpty()) {
+                        st.notices.filter { it.severity != EngineMessage.Severity.ERROR }
                     } else {
-                        if (result.notices.isEmpty()) {
-                            st.notices.filter { it.severity != EngineMessage.Severity.ERROR }
-                        } else {
-                            result.notices.filterNot { it.severity == EngineMessage.Severity.ERROR && it.text == result.error }
-                        }
-                    },
-                    phase = when (result.status) {
-                        JobResult.Status.OK -> Phase.Sliced(finished, finished.name, result.stats, checkWarnings + result.warnings + listOfNotNull(thumbnailWarning), summary, job.id)
-                        JobResult.Status.CANCELED -> Phase.Ready
-                        JobResult.Status.FAILED, JobResult.Status.ENGINE_CRASHED -> Phase.Failed(ErrorText.clean(result.error))
-                    },
-                    message = if (result.status == JobResult.Status.CANCELED) "Slicing canceled" else null,
-                )
-            }
+                        result.notices.filterNot { it.severity == EngineMessage.Severity.ERROR && it.text == result.error }
+                    }
+                },
+                phase = when (result.status) {
+                    JobResult.Status.OK -> Phase.Sliced(finished, finished.name, result.stats, checkWarnings + result.warnings + listOfNotNull(thumbnailWarning), summary, job.id)
+                    JobResult.Status.CANCELED -> Phase.Ready
+                    JobResult.Status.FAILED, JobResult.Status.ENGINE_CRASHED -> Phase.Failed(ErrorText.clean(result.error))
+                },
+                message = if (result.status == JobResult.Status.CANCELED) "Slicing canceled" else null,
+            )
         }
     }
 

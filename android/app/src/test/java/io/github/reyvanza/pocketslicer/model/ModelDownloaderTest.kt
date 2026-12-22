@@ -132,10 +132,52 @@ class ModelDownloaderTest {
     }
 
     @Test fun refusesDataTypesThatAreNotModels() {
-        for (t in listOf("text/plain", "application/json")) {
+        for (t in listOf("text/plain", "application/json", "text/html", "application/xhtml+xml", "text/csv")) {
             val d = downloader(1000, "https://a.example/x" to reply(body = ByteArray(3), type = t))
             assertTrue(expectError { d.download("https://a.example/x", null, File(tmp.root, "t")) }.contains("web page"))
         }
+    }
+
+    @Test fun aModelServedAsPlainTextIsTakenByWhatItHolds() {
+        val ascii = "solid cube\n facet normal 0 0 1\n".toByteArray() + ByteArray(300) { ' '.code.toByte() }
+        val project = byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4) + ByteArray(200)
+        for ((body, hint) in listOf(ascii to "cube.stl", ascii to null, project to "plate.3mf")) {
+            for (length in listOf(body.size.toLong(), -1L)) {
+                val target = File(tmp.root, "t-${hint ?: "none"}-${body.size}-$length")
+                val d = downloader(1000, "https://a.example/x" to reply(body = body, type = "text/plain; charset=utf-8", length = length))
+                val r = d.download("https://a.example/x", hint, target)
+                assertEquals(body.size.toLong(), r.sizeBytes)
+                assertTrue(body.contentEquals(target.readBytes()))
+            }
+        }
+    }
+
+    @Test fun textThatIsNotAModelIsRefusedWhateverItsNameOrLength() {
+        val readme = "# Bracket\n\nPrint with 3 walls and 20% infill. ".repeat(8).toByteArray()
+        val gcode = "; made by a slicer\nG28\nG1 X10 Y10 F3000\n".repeat(8).toByteArray()
+        val marked = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "<html><body>Not found</body></html>".toByteArray() + ByteArray(100) { ' '.code.toByte() }
+        for (body in listOf(readme, gcode, marked)) {
+            assertTrue(body.size >= 84)
+            for (hint in listOf(null, "README.md", "part.stl")) {
+                for (length in listOf(body.size.toLong(), -1L)) {
+                    val target = File(tmp.root, "refused")
+                    val d = downloader(1000, "https://a.example/x" to reply(body = body, type = "text/plain", length = length))
+                    assertTrue(expectError { d.download("https://a.example/x", hint, target) }.contains("web page"))
+                    assertFalse(target.exists())
+                }
+            }
+        }
+    }
+
+    @Test fun aPageServedAsPlainTextIsStillRefused() {
+        val page = "<!DOCTYPE html><html><body>Not found</body></html>".toByteArray() + ByteArray(100) { ' '.code.toByte() }
+        for (hint in listOf(null, "notes.txt", "plate.3mf", "cube.stl")) {
+            val d = downloader(1000, "https://a.example/x" to reply(body = page, type = "text/plain"))
+            assertTrue(expectError { d.download("https://a.example/x", hint, File(tmp.root, "p")) }.contains("web page"))
+            assertFalse(File(tmp.root, "p").exists())
+        }
+        val tooBig = downloader(100, "https://a.example/x" to reply(body = "solid x\n".toByteArray() + ByteArray(200), type = "text/plain", length = -1))
+        assertTrue(expectError { tooBig.download("https://a.example/x", "x.stl", File(tmp.root, "big")) }.contains("larger"))
     }
 
     @Test fun givesUpAfterTheDeadline() {
