@@ -1,8 +1,10 @@
 package io.github.reyvanza.pocketslicer.printer
 
+import kotlinx.coroutines.delay
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 /**
  * A printer behind OctoPrint, through its REST API as documented for versions before 2.0.0. OctoPrint
@@ -13,6 +15,7 @@ class OctoPrintClient(
     readTimeoutMs: Int = 30_000,
     stallTimeoutMs: Long = 30_000,
     watchIntervalMs: Long = 200,
+    private val startPollMs: Long = 500,
 ) : PrinterLink {
     private val http = PrinterHttp(connectTimeoutMs, readTimeoutMs, stallTimeoutMs, watchIntervalMs) { code, body, config, location ->
         val text = httpError(code, errorMessage(body), config, location)
@@ -48,15 +51,42 @@ class OctoPrintClient(
     ): UploadResult {
         val answer = http.upload(config, "/api/files/local", { multipartHead(it, name, print) }, file, progress, canceled)
         val sent = parseUpload(answer.body, name)
-        val started = sent.printStarted ?: (print && runCatching { printSnapshot(config) }.getOrNull().let { it?.state == PrintState.PRINTING && it.filename == sent.remoteName })
+        val started = sent.printStarted ?: (print && startedByTheJob(config, sent.remoteName))
         return UploadResult(sent.remoteName, printStarted = started, printQueued = false)
+    }
+
+    /**
+     * For an upload answer that does not say whether the print started: the job is read for a few
+     * seconds, until it runs this file. When the job cannot be read at all, nothing is known; the
+     * print was asked for and the file was taken, so it counts as started and the progress view
+     * shows what the printer really does once it can be read.
+     */
+    private suspend fun startedByTheJob(config: PrinterConfig, remotePath: String): Boolean {
+        var answered = false
+        repeat(START_POLLS) { i ->
+            if (i > 0) delay(startPollMs)
+            val job = try {
+                parseJob(http.get(config, "/api/job").body)
+            } catch (_: IOException) {
+                null
+            }
+            if (job != null) {
+                answered = true
+                if (job.state.running && job.path == remotePath) return true
+            }
+        }
+        return !answered
     }
 
     /** What an upload answered: [printStarted] is null when the answer does not say (older versions). */
     data class Sent(val remoteName: String, val printStarted: Boolean?)
 
+    /** The job's state and the path of its file in OctoPrint's storage, as an upload's answer gives it. */
+    data class Job(val state: PrintState, val path: String)
+
     companion object {
         private const val NOT_OPERATIONAL = 409
+        private const val START_POLLS = 6
         private const val NOT_OCTOPRINT = "The printer gave an answer that is not OctoPrint's. Is this the address you open OctoPrint with?"
 
         fun command(action: PrintAction): String = when (action) {
@@ -119,6 +149,11 @@ class OctoPrintClient(
                 t.startsWith("operational") && completion >= 100f -> PrintState.COMPLETE
                 else -> PrintState.IDLE
             }
+        }
+
+        fun parseJob(body: String): Job {
+            val file = json(body).optJSONObject("job")?.optJSONObject("file")
+            return Job(parseSnapshot(body, null).state, file.text("path").ifEmpty { file.text("name") })
         }
 
         /** [job] is the answer of /api/job, [printer] that of /api/printer or null without a connected printer. */

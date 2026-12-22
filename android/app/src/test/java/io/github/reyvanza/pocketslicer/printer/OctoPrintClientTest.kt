@@ -44,7 +44,7 @@ class OctoPrintClientTest {
         start()
     }
     private val config = PrinterConfig(PrinterAddress.parse("127.0.0.1:${server.address.port}")!!, "key123", type = PrinterType.OCTOPRINT)
-    private val client = OctoPrintClient(connectTimeoutMs = 2_000, readTimeoutMs = 5_000)
+    private val client = OctoPrintClient(connectTimeoutMs = 2_000, readTimeoutMs = 5_000, startPollMs = 5)
 
     @After fun stop() = server.stop(0)
 
@@ -57,8 +57,15 @@ class OctoPrintClientTest {
         """{"current":{"baudrate":null,"port":null,"printerProfile":null,"state":"$state"},"options":{"ports":["VIRTUAL"]}}"""
     private val refused = """{"error":"You don't have the permission to access the requested resource. It is either read-protected or not readable by the server."}"""
 
-    private fun job(state: String, completion: String = "null", time: String = "null", file: String = "null", error: String = "null") =
-        """{"error":$error,"job":{"estimatedPrintTime":null,"filament":{},"file":{"date":null,"display":$file,"name":$file,"origin":null,"path":$file,"size":null},"lastPrintTime":null,"user":null},
+    private fun job(
+        state: String,
+        completion: String = "null",
+        time: String = "null",
+        file: String = "null",
+        error: String = "null",
+        path: String = file,
+    ) =
+        """{"error":$error,"job":{"estimatedPrintTime":null,"filament":{},"file":{"date":null,"display":$file,"name":$file,"origin":null,"path":$path,"size":null},"lastPrintTime":null,"user":null},
             "progress":{"completion":$completion,"filepos":null,"printTime":$time,"printTimeLeft":null,"printTimeLeftOrigin":null},"state":"$state"}"""
 
     private val printer = """{"state":{"text":"Printing","flags":{"operational":true,"printing":true}},
@@ -307,20 +314,75 @@ class OctoPrintClientTest {
         assertEquals(OctoPrintClient.Sent("sent.gcode", null), OctoPrintClient.parseUpload("""{"files":{"local":{"name":null}},"effectivePrint":null}""", "sent.gcode"))
     }
 
+    private val unsaid = "/api/files/local" to (201 to uploaded("a.gcode", select = null, print = null))
+
+    private fun jobReads() = requests.count { it.path == "/api/job" }
+
     @Test fun anAnswerThatDoesNotSayWhetherThePrintStartedIsCheckedWithTheJob() = runBlocking {
         val gcode = tmp.newFile("a.gcode").apply { writeText("G28\n") }
-        val upload = "/api/files/local" to (201 to uploaded("a.gcode", select = null, print = null))
-        answer = byPath(mapOf(upload, "/api/job" to (200 to job("Printing", completion = "0.1", file = "\"a.gcode\"")), "/api/printer" to (200 to printer)))
+        answer = byPath(mapOf(unsaid, "/api/job" to (200 to job("Printing", completion = "0.1", file = "\"a.gcode\""))))
         assertTrue(client.upload(config, gcode, "a.gcode", print = true, progress = {}).printStarted)
-        answer = byPath(mapOf(upload, "/api/job" to (200 to job("Printing", completion = "50", file = "\"other.gcode\"")), "/api/printer" to (200 to printer)))
-        assertFalse(client.upload(config, gcode, "a.gcode", print = true, progress = {}).printStarted)
-        answer = byPath(mapOf(upload, "/api/job" to (200 to job("Operational", file = "\"a.gcode\""))))
-        assertFalse(client.upload(config, gcode, "a.gcode", print = true, progress = {}).printStarted)
-        answer = byPath(mapOf(upload))
-        assertFalse(client.upload(config, gcode, "a.gcode", print = true, progress = {}).printStarted)
+        assertEquals(1, jobReads())
+        assertTrue("Only the job is asked, not the temperatures", requests.none { it.path == "/api/printer" })
+
+        // Another file prints, or nothing does: the job is read several times before that is believed.
+        for (other in listOf(job("Printing", completion = "50", file = "\"other.gcode\""), job("Operational", file = "\"a.gcode\""))) {
+            requests.clear()
+            answer = byPath(mapOf(unsaid, "/api/job" to (200 to other)))
+            assertFalse(client.upload(config, gcode, "a.gcode", print = true, progress = {}).printStarted)
+            assertEquals(6, jobReads())
+        }
+
         requests.clear()
+        answer = byPath(mapOf(unsaid))
         assertFalse(client.upload(config, gcode, "a.gcode", print = false, progress = {}).printStarted)
         assertEquals(listOf("/api/files/local"), requests.map { it.path })
+    }
+
+    @Test fun aPrintThatTakesAMomentToStartIsStillSeen() = runBlocking {
+        val gcode = tmp.newFile("a.gcode").apply { writeText("G28\n") }
+        var reads = 0
+        answer = { ex ->
+            when (ex.requestURI.path) {
+                "/api/files/local" -> unsaid.second
+                "/api/job" -> 200 to (if (++reads < 3) job("Operational", file = "\"a.gcode\"") else job("Starting", file = "\"a.gcode\""))
+                else -> 404 to ""
+            }
+        }
+        assertTrue(client.upload(config, gcode, "a.gcode", print = true, progress = {}).printStarted)
+        assertEquals(3, reads)
+    }
+
+    @Test fun theJobsFileIsComparedByItsPathInTheStorage() = runBlocking {
+        val gcode = tmp.newFile("a.gcode").apply { writeText("G28\n") }
+        val inFolder = "/api/files/local" to (201 to """{"done":true,"files":{"local":{"name":"a.gcode","path":"folder/a.gcode"}}}""")
+        answer = byPath(mapOf(inFolder, "/api/job" to (200 to job("Printing", completion = "1", file = "\"a.gcode\"", path = "\"folder/a.gcode\""))))
+        val r = client.upload(config, gcode, "a.gcode", print = true, progress = {})
+        assertEquals(UploadResult("folder/a.gcode", printStarted = true, printQueued = false), r)
+        // The same name in another folder is another file.
+        answer = byPath(mapOf(inFolder, "/api/job" to (200 to job("Printing", completion = "1", file = "\"a.gcode\"", path = "\"a.gcode\""))))
+        assertFalse(client.upload(config, gcode, "a.gcode", print = true, progress = {}).printStarted)
+        assertEquals(OctoPrintClient.Job(PrintState.PAUSED, "x.gcode"), OctoPrintClient.parseJob(job("Paused", file = "\"x.gcode\"")))
+    }
+
+    @Test fun aJobThatCannotBeReadLeavesThePrintAsAsked() = runBlocking {
+        val gcode = tmp.newFile("a.gcode").apply { writeText("G28\n") }
+        // Nothing is known then: the file was taken with the print asked for, and the progress view shows the rest.
+        for (broken in listOf(500 to "", 200 to "<html>", 404 to "")) {
+            requests.clear()
+            answer = byPath(mapOf(unsaid, "/api/job" to broken))
+            assertTrue("$broken", client.upload(config, gcode, "a.gcode", print = true, progress = {}).printStarted)
+            assertEquals(6, jobReads())
+        }
+        // One answer among the failures is knowledge: nothing prints.
+        var reads = 0
+        answer = { ex ->
+            when (ex.requestURI.path) {
+                "/api/files/local" -> unsaid.second
+                else -> if (++reads == 4) 200 to job("Operational", file = "\"a.gcode\"") else 500 to ""
+            }
+        }
+        assertFalse(client.upload(config, gcode, "a.gcode", print = true, progress = {}).printStarted)
     }
 
     @Test fun uploadErrorsAreExplained() = runBlocking {

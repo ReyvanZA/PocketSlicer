@@ -214,6 +214,7 @@ class FuzzTest {
                 assertTrue(it.elapsedSeconds >= 0)
             }
         } catch (_: PrinterException) { }
+        try { OctoPrintClient.parseJob(body) } catch (_: PrinterException) { }
         try { OctoPrintClient.parseUpload(body, "sent.gcode").also { assertTrue(it.remoteName.isNotEmpty()) } } catch (_: PrinterException) { }
         OctoPrintClient.parseWebcams(body).forEach { assertTrue(it.url.isNotBlank()) }
         OctoPrintClient.httpError(listOf(200, 301, 400, 401, 403, 404, 409, 413, 415, 500, 0, -1)[body.length % 12], OctoPrintClient.errorMessage(body), PrinterConfig(PrinterAddress.parse("printer")!!, body))
