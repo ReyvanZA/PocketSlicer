@@ -48,6 +48,8 @@ const std::string TWO_PLATES  = CORPUS + "/generated/project_two_plates.3mf";
 const std::string PARTS_3MF   = CORPUS + "/generated/project_parts_and_modifiers.3mf";
 const std::string EDGE_3MF    = CORPUS + "/generated/project_at_bed_edge.3mf";
 const std::string COPIES_3MF  = CORPUS + "/generated/project_copies.3mf";
+const std::string OBJECT_SETTINGS_3MF = CORPUS + "/generated/project_object_settings.3mf";
+const std::string ODD_SETTINGS_3MF    = CORPUS + "/generated/project_odd_object_settings.3mf";
 
 class ResourcesListener : public Catch::EventListenerBase
 {
@@ -665,7 +667,311 @@ TEST_CASE("a 3MF from another program is centred on the bed and matches desktop"
     CHECK(std::abs(y - 94.132) < 0.0015);
 }
 
-TEST_CASE("a project's modifiers, support volumes, own settings and other filaments are dropped with notices")
+// What is extruded in a G-code file: for each run of one kind, the object it belongs to, the height
+// it is printed at, and the layer height and line width the slicer wrote for it.
+struct Extruded
+{
+    std::string object, type;
+    double      z = 0, height = 0, width = 0;
+};
+std::vector<Extruded> extruded(const std::string &gcode)
+{
+    std::vector<Extruded> out;
+    Extruded              now;
+    bool                  changed = false;
+    std::istringstream    in(gcode);
+    std::string           line;
+    auto value = [&line](const char *tag, double &to) {
+        if (line.rfind(tag, 0) != 0)
+            return false;
+        to = std::atof(line.c_str() + std::strlen(tag));
+        return true;
+    };
+    while (std::getline(in, line)) {
+        const std::string printing = "; printing object ";
+        if (line.rfind(printing, 0) == 0) {
+            now.object = line.substr(printing.size(), line.rfind(" id:") - printing.size());
+            changed    = true;
+        } else if (line.rfind("; stop printing object ", 0) == 0) {
+            now.object.clear();
+            changed = true;
+        } else if (line.rfind(";TYPE:", 0) == 0) {
+            now.type = line.substr(6);
+            changed  = true;
+        } else if (value(";Z:", now.z) || value(";HEIGHT:", now.height) || value(";WIDTH:", now.width)) {
+            changed = true;
+        } else if (changed && line.rfind("G1 ", 0) == 0 && line.find(" E") != std::string::npos &&
+                   (line.find(" X") != std::string::npos || line.find(" Y") != std::string::npos)) {
+            out.push_back(now);
+            changed = false;
+        }
+    }
+    return out;
+}
+
+bool near(double a, double b, double tolerance = 0.011) { return std::abs(a - b) <= tolerance; }
+
+bool operator==(const pocketslicer::ObjectSetting &a, const pocketslicer::ObjectSetting &b)
+{
+    return a.object == b.object && a.scope == b.scope && a.name == b.name && a.key == b.key && a.value == b.value;
+}
+
+TEST_CASE("a project's own object settings are listed, used by default and switched off on request")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    auto r = engine.load_model(OBJECT_SETTINGS_3MF);
+    INFO(r.error);
+    REQUIRE(r.ok);
+    CHECK(engine.has_object_settings());
+    CHECK(engine.use_object_settings());
+    const std::vector<pocketslicer::ObjectSetting> expected = {
+        {"wide walls", "object", "", "outer_wall_line_width", "0.8"},
+        {"tower", "part", "tower", "inner_wall_line_width", "0.7"},
+        {"tower", "modifier", "wide infill", "sparse_infill_line_width", "0.9"},
+        {"tower", "height range", "20 to 30 mm", "layer_height", "0.16"},
+    };
+    REQUIRE(r.object_settings.size() == expected.size());
+    for (size_t i = 0; i < expected.size(); ++i) {
+        INFO(i << ": " << r.object_settings[i].object << " / " << r.object_settings[i].scope << " / " << r.object_settings[i].name << " / "
+               << r.object_settings[i].key << " = " << r.object_settings[i].value);
+        CHECK(r.object_settings[i] == expected[i]);
+    }
+    CHECK(engine.object_settings().size() == expected.size());
+    CHECK(has_notice(r.notices, "Own settings of \"wide walls\", \"tower\" are used: 4 settings"));
+    for (const auto &m : r.notices) {
+        INFO(m.text);
+        CHECK(m.severity == Severity::Info);
+    }
+    // What is said when they are switched off comes with the same load.
+    CHECK(has_notice(r.notices_without_object_settings,
+                     "Own settings of \"wide walls\", \"tower\" ignored: PocketSlicer slices everything with one profile"));
+    CHECK(has_notice(r.notices_without_object_settings, "1 modifier ignored: PocketSlicer slices everything with one profile"));
+    CHECK(has_notice(r.notices_without_object_settings, "height range changes ignored"));
+    CHECK_FALSE(has_notice(r.notices_without_object_settings, "are used"));
+    // The model shown and measured is the same with and without them: a modifier is not a part.
+    auto objects = engine.objects();
+    REQUIRE(objects.size() == 2);
+    CHECK(objects[1].name == "tower");
+    CHECK(objects[1].parts == 1);
+    CHECK(std::abs(objects[1].size_z - 30.) < 0.01);
+
+    TempFile with("object_settings_on.gcode"), without("object_settings_off.gcode");
+    auto     s = engine.slice_to_file(with.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    int wide_outer = 0, wide_inner = 0, band_infill = 0, other_infill = 0, fine_layers = 0, coarse_layers = 0;
+    for (const Extruded &e : extruded(read_file(with.str()))) {
+        INFO(e.object << " " << e.type << " z=" << e.z << " height=" << e.height << " width=" << e.width);
+        if (e.object.empty() || e.z < 0.5)
+            continue; // the first layer has a line width of its own
+        if (e.object == "wide walls") {
+            CHECK(near(e.height, 0.2));
+            if (e.type == "Outer wall") {
+                CHECK(near(e.width, 0.8));
+                ++wide_outer;
+            } else if (e.type == "Inner wall") {
+                CHECK(near(e.width, 0.65));
+            }
+            continue;
+        }
+        REQUIRE(e.object == "tower");
+        if (e.type == "Outer wall")
+            CHECK(near(e.width, 0.65));
+        if (e.type == "Inner wall") {
+            CHECK(near(e.width, 0.7));
+            ++wide_inner;
+        }
+        if (e.type == "Sparse infill") {
+            if (e.z > 8.3 && e.z < 13.9) {
+                CHECK(near(e.width, 0.9));
+                ++band_infill;
+            } else if (e.z < 7.9 || (e.z > 14.3 && e.z < 19.)) {
+                CHECK(near(e.width, 0.6));
+                ++other_infill;
+            }
+        }
+        if (e.z > 20.3) {
+            CHECK(near(e.height, 0.16, 0.001));
+            ++fine_layers;
+        } else if (e.z < 19.9) {
+            CHECK(near(e.height, 0.2, 0.001));
+            ++coarse_layers;
+        }
+    }
+    CHECK(wide_outer > 10);
+    CHECK(wide_inner > 10);
+    CHECK(band_infill > 10);
+    CHECK(other_infill > 10);
+    CHECK(fine_layers > 50);
+    CHECK(coarse_layers > 90);
+
+    engine.set_use_object_settings(false);
+    CHECK_FALSE(engine.use_object_settings());
+    CHECK(engine.has_object_settings());
+    s = engine.slice_to_file(without.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    int plain = 0;
+    for (const Extruded &e : extruded(read_file(without.str()))) {
+        INFO(e.object << " " << e.type << " z=" << e.z << " height=" << e.height << " width=" << e.width);
+        if (e.object.empty() || e.z < 0.5)
+            continue;
+        CHECK(near(e.height, 0.2, 0.001));
+        if (e.type == "Outer wall" || e.type == "Inner wall")
+            CHECK(near(e.width, 0.65));
+        if (e.type == "Sparse infill")
+            CHECK(near(e.width, 0.6));
+        ++plain;
+    }
+    CHECK(plain > 300);
+
+    // Loading again switches them back on, and the same slice comes out.
+    TempFile again("object_settings_again.gcode");
+    REQUIRE(engine.load_model(OBJECT_SETTINGS_3MF).ok);
+    CHECK(engine.use_object_settings());
+    REQUIRE(engine.slice_to_file(again.str()).ok);
+    CHECK(without_timestamp(read_file(again.str())) == without_timestamp(read_file(with.str())));
+}
+
+TEST_CASE("moving, turning and scaling reach a slice that uses the project's object settings")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(OBJECT_SETTINGS_3MF).ok);
+    TempFile before("object_settings_before.gcode"), after("object_settings_after.gcode");
+    REQUIRE(engine.slice_to_file(before.str()).ok);
+    const Extents was = extrusion_extents(before.str());
+
+    REQUIRE(engine.move_copy(1, 0, 0., 40.));
+    REQUIRE(engine.rotate_z(1, 0, 45.));
+    auto s = engine.slice_to_file(after.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    const Extents is = extrusion_extents(after.str());
+    CHECK(is.max_y > was.max_y + 40.);
+    CHECK(is.max_y < was.max_y + 40. + 5.);
+    int fine = 0;
+    for (const Extruded &e : extruded(read_file(after.str())))
+        if (e.object == "tower" && e.z > 20.3 && near(e.height, 0.16, 0.001))
+            ++fine;
+    CHECK(fine > 50);
+
+    // Half the size: the tower is 15 mm high, under the height range that starts at 20 mm.
+    REQUIRE(engine.load_model(OBJECT_SETTINGS_3MF).ok);
+    REQUIRE(engine.scale(0.5));
+    TempFile small("object_settings_small.gcode");
+    s = engine.slice_to_file(small.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    double top = 0;
+    for (const Extruded &e : extruded(read_file(small.str()))) {
+        top = std::max(top, e.z);
+        if (!e.object.empty())
+            CHECK(near(e.height, 0.2, 0.001));
+    }
+    CHECK(near(top, 15., 0.05));
+}
+
+TEST_CASE("object settings that cannot be used are dropped when the project is loaded")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    auto r = engine.load_model(ODD_SETTINGS_3MF);
+    INFO(r.error);
+    REQUIRE(r.ok);
+    REQUIRE(engine.plates().size() == 2);
+    CHECK(has_notice(r.notices, "1 modifier ignored: it only chooses another filament"));
+    CHECK(has_notice(r.notices, "3 height ranges ignored"));
+    CHECK(has_notice(r.notices, "multi-colour"));
+    CHECK_FALSE(has_notice(r.notices, "one profile"));
+    for (const auto &m : r.notices)
+        CHECK(m.severity != Severity::Error);
+
+    bool walls = false;
+    for (const auto &setting : r.object_settings) {
+        INFO(setting.object << " / " << setting.scope << " / " << setting.name << " / " << setting.key << " = " << setting.value);
+        CHECK(setting.key != "skirt_loops"); // a setting of the print, not of an object
+        CHECK(setting.key != "extruder");
+        CHECK(setting.scope != "modifier");
+        CHECK_FALSE(setting.value.empty());
+        if (setting.object == "odd") {
+            CHECK(setting.scope == "object");
+            walls |= setting.key == "wall_loops" && setting.value == "2";
+        }
+    }
+    CHECK(walls);
+
+    TempFile out("odd_settings.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    const std::string gcode = read_file(out.str());
+    CHECK(gcode.find("; skirt_loops = 7") == std::string::npos);
+    CHECK(gcode.find("\nT1") == std::string::npos);
+    for (const Extruded &e : extruded(gcode))
+        if (!e.object.empty())
+            CHECK(near(e.height, 0.2, 0.001));
+}
+
+TEST_CASE("an object's own layer height that the profile cannot print is refused by name")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(ODD_SETTINGS_3MF).ok);
+    REQUIRE(engine.select_plate(1));
+    const auto problems = engine.validate();
+    REQUIRE(has_error(problems));
+    CHECK(has_notice(problems, "\"too thick\": its own layer height of 0.9 mm cannot be printed with this profile (0.12 to 0.6 mm)"));
+    CHECK(has_notice(problems, "\"too thick\", 2 to 6 mm: its own layer height of 0.01 mm cannot be printed"));
+    for (const auto &m : problems) {
+        INFO(m.text);
+        CHECK(m.option_key == "layer_height");
+        CHECK(m.text.find("\"odd\"") == std::string::npos); // the other plate's object is not checked
+    }
+    TempFile out("too_thick.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    CHECK_FALSE(s.ok);
+    CHECK(s.error.find("\"too thick\"") != std::string::npos);
+    CHECK_FALSE(fs::exists(out.path));
+
+    // Without the object's own settings the same plate slices with the profile's layer height.
+    engine.set_use_object_settings(false);
+    CHECK_FALSE(has_error(engine.validate()));
+    s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    for (const Extruded &e : extruded(read_file(out.str())))
+        if (!e.object.empty())
+            CHECK(near(e.height, 0.2, 0.001));
+}
+
+TEST_CASE("models that are not OrcaSlicer projects, and projects without object settings, have none")
+{
+    Engine engine;
+    for (const std::string &model : {CUBE, PROJECT, TWO_PLATES, PRUSA_3MF}) {
+        INFO(model);
+        auto r = engine.load_model(model);
+        REQUIRE(r.ok);
+        CHECK_FALSE(engine.has_object_settings());
+        CHECK(r.object_settings.empty());
+        CHECK(engine.object_settings().empty());
+        CHECK_FALSE(has_notice(r.notices, "Own settings"));
+        REQUIRE(r.notices_without_object_settings.size() == r.notices.size());
+        for (size_t i = 0; i < r.notices.size(); ++i)
+            CHECK(r.notices_without_object_settings[i].text == r.notices[i].text);
+    }
+    // Switching them off or on changes nothing then.
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    TempFile on("no_settings_on.gcode"), off("no_settings_off.gcode");
+    REQUIRE(engine.slice_to_file(on.str()).ok);
+    engine.set_use_object_settings(false);
+    REQUIRE(engine.slice_to_file(off.str()).ok);
+    CHECK(without_timestamp(read_file(on.str())) == without_timestamp(read_file(off.str())));
+}
+
+TEST_CASE("a project's object settings and modifiers are kept; support volumes, painting and other filaments are dropped with notices")
 {
     TempFile out("parts.gcode");
     Engine   engine;
@@ -673,11 +979,23 @@ TEST_CASE("a project's modifiers, support volumes, own settings and other filame
     auto r = engine.load_model(PARTS_3MF);
     INFO(r.error);
     REQUIRE(r.ok);
-    CHECK(has_notice(r.notices, "1 modifier ignored"));
+    const std::vector<pocketslicer::ObjectSetting> expected = {
+        {"block", "object", "", "wall_loops", "5"},
+        {"block", "part", "tab", "sparse_infill_density", "50%"},
+        {"block", "modifier", "denser top", "sparse_infill_density", "80%"},
+    };
+    REQUIRE(r.object_settings.size() == expected.size());
+    for (size_t i = 0; i < expected.size(); ++i) {
+        INFO(i << ": " << r.object_settings[i].scope << " / " << r.object_settings[i].name << " / " << r.object_settings[i].key << " = "
+               << r.object_settings[i].value);
+        CHECK(r.object_settings[i] == expected[i]);
+    }
+    CHECK(has_notice(r.notices, "Own settings of \"block\" are used: 3 settings"));
     CHECK(has_notice(r.notices, "1 support enforcer or blocker ignored"));
-    CHECK(has_notice(r.notices, "Own settings of \"block\" ignored"));
     CHECK(has_notice(r.notices, "multi-colour"));
     CHECK(has_notice(r.notices, "Painted seams, fuzzy skin and textures on 1 part ignored"));
+    CHECK_FALSE(has_notice(r.notices, "modifier ignored"));
+    CHECK_FALSE(has_notice(r.notices, "one profile"));
     CHECK_FALSE(has_notice(r.notices, "Plate settings"));
     for (const auto &m : r.notices)
         CHECK(m.severity != Severity::Error);
@@ -696,9 +1014,33 @@ TEST_CASE("a project's modifiers, support volumes, own settings and other filame
     auto s = engine.slice_to_file(out.str());
     INFO(s.error);
     REQUIRE(s.ok);
+    const double with_own_settings = s.filament_mm;
+    CHECK(read_file(out.str()).find("\nT1") == std::string::npos);
+
+    // Five walls and denser infill take more filament than the profile's three walls and 20%.
+    engine.set_use_object_settings(false);
+    s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    CHECK(s.filament_mm < with_own_settings * 0.95);
     const std::string gcode = read_file(out.str());
     CHECK(gcode.find("\nT1") == std::string::npos);
     CHECK(gcode.find("; wall_loops = 5") == std::string::npos);
+}
+
+TEST_CASE("placing a model says whether the project's object settings are used", "[bridge]")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(OBJECT_SETTINGS_3MF).ok);
+    const std::string ok = "{\"ok\":true,\"error\":\"\"}";
+    CHECK(bridge::place_model(engine, 0, false, 1., false, "", false) == ok);
+    CHECK_FALSE(engine.use_object_settings());
+    CHECK(bridge::place_model(engine, 0, false, 1., false) == ok);
+    CHECK(engine.use_object_settings());
+    const std::string loaded = bridge::to_json(engine.load_model(OBJECT_SETTINGS_3MF));
+    CHECK(loaded.find("{\"object\":\"tower\",\"scope\":\"height range\",\"name\":\"20 to 30 mm\",\"key\":\"layer_height\",\"value\":\"0.16\"}") !=
+          std::string::npos);
 }
 
 TEST_CASE("a project with several filaments can be used as the profile")

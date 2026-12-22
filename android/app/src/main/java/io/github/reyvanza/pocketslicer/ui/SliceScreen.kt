@@ -518,7 +518,7 @@ private fun ModelPanel(
                 Column(Modifier.weight(1f)) {
                     Text(model.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Text("${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}" + if (state.notices.isNotEmpty()) " · ⚠" else "",
+                    Text("${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}" + if (ModelNotices.needAttention(state.notices)) " · ⚠" else "",
                         style = MaterialTheme.typography.bodySmall)
                 }
                 Text(if (open) "▴" else "▾", style = MaterialTheme.typography.titleLarge)
@@ -539,6 +539,7 @@ private fun ModelPanel(
                         onScale = controller::setScale,
                         onScaleBy = controller::scaleBy,
                         onScaleToFit = controller::scaleToFit,
+                        onUseObjectSettings = controller::setUseObjectSettings,
                     )
                     Messages(state.notices)
                 }
@@ -571,6 +572,7 @@ private fun SliceSettings(
             onRetry = controller::loadProfile,
             thumbnail = state.thumbnail,
             onThumbnail = controller::setThumbnail,
+            ownValues = if (state.useObjectSettings) ObjectSettings.keptQuick(state.objectSettings) else emptyList(),
         )
         OutlinedButton(onClick = onAdvanced, enabled = !busy, modifier = Modifier.testTag("advanced")) {
             Text(

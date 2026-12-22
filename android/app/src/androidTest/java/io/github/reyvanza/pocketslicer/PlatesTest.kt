@@ -64,10 +64,16 @@ class PlatesTest {
         val project = asset("project_parts_and_modifiers.3mf")
         val inspection = withTimeout(60_000) { client.inspect(project.path, "", Placement(0)) }
         assertTrue(inspection.error, inspection.ok)
+        // The modifier carries a setting, so it is kept with the object's own settings.
         val texts = inspection.notices.map { it.text }
-        assertTrue(texts.toString(), texts.any { it.startsWith("1 modifier ignored") })
+        assertTrue(texts.toString(), texts.any { "Own settings of \"block\" are used" in it })
+        assertTrue(texts.toString(), texts.none { "modifier ignored" in it })
         assertTrue(texts.toString(), texts.any { "multi-colour" in it })
         assertTrue(inspection.notices.none { it.severity == EngineMessage.Severity.ERROR })
+        val plain = withTimeout(60_000) { client.inspect(project.path, "", Placement(0, useObjectSettings = false)) }
+        assertTrue(plain.error, plain.ok)
+        assertTrue(plain.notices.toString(), plain.notices.any { it.text.startsWith("1 modifier ignored") })
+        assertTrue(plain.notices.toString(), plain.notices.any { "multi-colour" in it.text })
         val block = inspection.info.objects.single()
         assertEquals(2, block.parts)
         assertEquals(1, block.negativeVolumes)

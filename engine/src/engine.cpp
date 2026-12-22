@@ -25,6 +25,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <exception>
 #include <istream>
@@ -480,38 +481,135 @@ std::string join_names(const std::vector<std::string> &names)
 
 std::string count_of(int n, const char *one, const char *many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
 
-void reduce_to_v1_scope(Model &model, std::vector<DynamicPrintConfig> &plate_configs, std::vector<Message> &notices)
+bool chooses_a_filament(const std::string &key)
 {
-    int                      modifiers = 0, support_volumes = 0, painted_supports = 0, other_paint = 0, repaired = 0;
-    bool                     layer_changes = false, multi_colour = false;
+    return key == "extruder" || boost::algorithm::ends_with(key, "_filament") || boost::algorithm::ends_with(key, "_filament_id");
+}
+
+// The settings an object, a part, a modifier or a height range may carry: OrcaSlicer's own lists of
+// object and region settings, which are the only ones it applies from there, without those that
+// choose a filament. Printer settings such as post_process are in neither list.
+const std::unordered_set<std::string> &object_setting_keys()
+{
+    static const std::unordered_set<std::string> keys = [] {
+        std::unordered_set<std::string> out;
+        for (const t_config_option_keys &list : {PrintObjectConfig::defaults().keys(), PrintRegionConfig::defaults().keys()})
+            for (const std::string &key : list)
+                if (!chooses_a_filament(key))
+                    out.insert(key);
+        return out;
+    }();
+    return keys;
+}
+
+DynamicPrintConfig kept_settings(const DynamicPrintConfig &own)
+{
+    DynamicPrintConfig out;
+    for (const std::string &key : own.keys()) {
+        if (!object_setting_keys().count(key))
+            continue;
+        const ConfigOption *option = own.option(key);
+        if (option == nullptr)
+            continue;
+        // OrcaSlicer takes the first value of a list without looking whether there is one.
+        if (const auto *list = dynamic_cast<const ConfigOptionVectorBase *>(option); list != nullptr && list->empty())
+            continue;
+        out.set_key_value(key, option->clone());
+    }
+    return out;
+}
+
+// A height range OrcaSlicer can slice: a real span above the bed with a layer height of its own. It reads
+// the layer height of every range without looking whether there is one, and steps by it without a lower limit.
+bool usable_height_range(const t_layer_height_range &range, const DynamicPrintConfig &settings)
+{
+    if (!std::isfinite(range.first) || !std::isfinite(range.second) || range.first < 0. || range.second <= range.first)
+        return false;
+    const ConfigOption *height = settings.option("layer_height");
+    return height != nullptr && height->type() == coFloat && std::isfinite(height->getFloat()) && height->getFloat() > 0.;
+}
+
+struct OutOfScope
+{
+    int                      modifiers = 0, empty_modifiers = 0, seam_markers = 0, support_volumes = 0, painted_supports = 0,
+                             other_paint = 0, repaired = 0, bad_ranges = 0;
+    bool                     layer_changes = false, variable_layer_height = false, multi_colour = false;
     std::vector<std::string> with_settings;
+};
+
+// Takes out of a loaded model what PocketSlicer does not slice. With keep_object_settings an object's,
+// a part's, a modifier's and a height range's own settings stay, as far as object_setting_keys() goes;
+// without, everything is sliced with the one profile.
+OutOfScope reduce_to_scope(Model &model, bool keep_object_settings)
+{
+    OutOfScope out;
     for (ModelObject *object : model.objects) {
         bool settings = has_settings_besides_extruder(object->config);
-        multi_colour |= uses_another_filament(object->config);
-        object->config.reset();
-        if (!object->layer_config_ranges.empty() || !object->layer_height_profile.empty()) {
-            layer_changes = true;
-            object->layer_config_ranges.clear();
+        out.multi_colour |= uses_another_filament(object->config);
+        if (keep_object_settings)
+            object->config.assign_config(kept_settings(object->config.get()));
+        else
+            object->config.reset();
+        if (!object->layer_height_profile.empty()) {
+            out.variable_layer_height = true;
             object->layer_height_profile.clear();
+        }
+        if (!object->layer_config_ranges.empty()) {
+            if (keep_object_settings) {
+                t_layer_config_ranges kept;
+                for (const auto &[range, config] : object->layer_config_ranges) {
+                    out.multi_colour |= uses_another_filament(config);
+                    DynamicPrintConfig own = kept_settings(config.get());
+                    if (usable_height_range(range, own))
+                        kept[range].assign_config(std::move(own));
+                    else
+                        ++out.bad_ranges;
+                }
+                object->layer_config_ranges = std::move(kept);
+            } else {
+                out.layer_changes = true;
+                object->layer_config_ranges.clear();
+            }
         }
         for (size_t i = object->volumes.size(); i-- > 0;) {
             ModelVolume *volume = object->volumes[i];
-            if (volume->is_modifier() || volume->is_precise_seam() || volume->is_support_modifier()) {
-                ++(volume->is_support_modifier() ? support_volumes : modifiers);
+            const bool   modifier = volume->is_modifier();
+            if (volume->is_precise_seam() || volume->is_support_modifier() || (modifier && !keep_object_settings)) {
+                if (volume->is_support_modifier())
+                    ++out.support_volumes;
+                else if (keep_object_settings)
+                    ++out.seam_markers;
+                else
+                    ++out.modifiers;
                 object->delete_volume(i);
                 continue;
             }
-            settings |= has_settings_besides_extruder(volume->config);
-            multi_colour |= uses_another_filament(volume->config) || volume->is_mm_painted();
-            volume->config.reset();
+            if (modifier) {
+                out.multi_colour |= uses_another_filament(volume->config);
+                DynamicPrintConfig own = kept_settings(volume->config.get());
+                if (own.empty()) {
+                    // Nothing is left of a modifier that only chose a filament.
+                    ++out.empty_modifiers;
+                    object->delete_volume(i);
+                    continue;
+                }
+                volume->config.assign_config(std::move(own));
+            } else {
+                settings |= has_settings_besides_extruder(volume->config);
+                out.multi_colour |= uses_another_filament(volume->config) || volume->is_mm_painted();
+                if (keep_object_settings)
+                    volume->config.assign_config(kept_settings(volume->config.get()));
+                else
+                    volume->config.reset();
+            }
             if (volume->is_fdm_support_painted()) {
-                ++painted_supports;
+                ++out.painted_supports;
                 volume->supported_facets.reset();
             }
             if (volume->is_mm_painted())
                 volume->mmu_segmentation_facets.reset();
             if (volume->is_seam_painted() || volume->is_fuzzy_skin_painted() || volume->is_texture_displacement_painted()) {
-                ++other_paint;
+                ++out.other_paint;
                 volume->seam_facets.reset();
                 volume->fuzzy_skin_facets.reset();
                 for (int slot = 0; slot < int(TEXTURE_DISPLACEMENT_MAX_LAYERS); ++slot)
@@ -519,10 +617,16 @@ void reduce_to_v1_scope(Model &model, std::vector<DynamicPrintConfig> &plate_con
             }
         }
         if (settings)
-            with_settings.push_back(object->name);
+            out.with_settings.push_back(object->name);
         if (object->get_repaired_errors_count() > 0)
-            ++repaired;
+            ++out.repaired;
     }
+    return out;
+}
+
+// Plate settings are not used. Returns how many plates had any besides the filament mapping.
+int clear_plate_settings(std::vector<DynamicPrintConfig> &plate_configs)
+{
     static const std::unordered_set<std::string> filament_mapping = {
         "filament_map_mode", "filament_map", "filament_volume_map", "enable_filament_dynamic_map",
         "has_filament_switcher", "imex_head_filament_map", "imex_parallel_mode"};
@@ -535,29 +639,85 @@ void reduce_to_v1_scope(Model &model, std::vector<DynamicPrintConfig> &plate_con
             }
         config.clear();
     }
+    return plates_with_settings;
+}
 
+std::string millimetres(double value)
+{
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.6g", value);
+    return text;
+}
+
+std::string range_name(const t_layer_height_range &range) { return millimetres(range.first) + " to " + millimetres(range.second) + " mm"; }
+
+const char *const SCOPE_OBJECT   = "object";
+const char *const SCOPE_PART     = "part";
+const char *const SCOPE_MODIFIER = "modifier";
+const char *const SCOPE_RANGE    = "height range";
+
+// Every setting the objects of a model reduced with keep_object_settings carry, in the order of the file.
+std::vector<ObjectSetting> list_object_settings(const Model &model)
+{
+    std::vector<ObjectSetting> out;
+    auto add = [&out](const ModelObject &object, const char *scope, const std::string &name, const DynamicPrintConfig &config) {
+        for (const std::string &key : config.keys())
+            out.push_back({object.name, scope, name, key, config.opt_serialize(key)});
+    };
+    for (const ModelObject *object : model.objects) {
+        add(*object, SCOPE_OBJECT, std::string(), object->config.get());
+        for (const ModelVolume *volume : object->volumes)
+            add(*object, volume->is_modifier() ? SCOPE_MODIFIER : SCOPE_PART, volume->name, volume->config.get());
+        for (const auto &[range, config] : object->layer_config_ranges)
+            add(*object, SCOPE_RANGE, range_name(range), config.get());
+    }
+    return out;
+}
+
+void add_scope_notices(const OutOfScope &gone, int plates_with_settings, bool object_settings_kept, std::vector<Message> &notices)
+{
     const std::string one_profile = ": PocketSlicer slices everything with one profile";
-    if (modifiers > 0)
-        notices.push_back(make_message(Severity::Warning, count_of(modifiers, "modifier", "modifiers") + " ignored" + one_profile));
-    if (support_volumes > 0)
-        notices.push_back(make_message(Severity::Warning, count_of(support_volumes, "support enforcer or blocker", "support enforcers and blockers") +
-                                                              " ignored: supports follow the profile's settings"));
-    if (painted_supports > 0)
-        notices.push_back(make_message(Severity::Warning, "Painted supports on " + count_of(painted_supports, "part", "parts") +
-                                                              " ignored: supports follow the profile's settings"));
-    if (other_paint > 0)
-        notices.push_back(make_message(Severity::Warning, "Painted seams, fuzzy skin and textures on " + count_of(other_paint, "part", "parts") +
-                                                              " ignored" + one_profile));
-    if (!with_settings.empty())
-        notices.push_back(make_message(Severity::Warning, "Own settings of " + join_names(with_settings) + " ignored" + one_profile));
+    auto warn = [&notices](const std::string &text) { notices.push_back(make_message(Severity::Warning, text)); };
+    if (gone.modifiers > 0)
+        warn(count_of(gone.modifiers, "modifier", "modifiers") + " ignored" + one_profile);
+    if (gone.empty_modifiers > 0)
+        warn(count_of(gone.empty_modifiers, "modifier", "modifiers") + " ignored: " + (gone.empty_modifiers == 1 ? "it only chooses" : "they only choose") +
+             " another filament");
+    if (gone.seam_markers > 0)
+        warn(count_of(gone.seam_markers, "seam marker", "seam markers") + " ignored: seams follow the profile's settings");
+    if (gone.support_volumes > 0)
+        warn(count_of(gone.support_volumes, "support enforcer or blocker", "support enforcers and blockers") +
+             " ignored: supports follow the profile's settings");
+    if (gone.painted_supports > 0)
+        warn("Painted supports on " + count_of(gone.painted_supports, "part", "parts") + " ignored: supports follow the profile's settings");
+    if (gone.other_paint > 0)
+        warn("Painted seams, fuzzy skin and textures on " + count_of(gone.other_paint, "part", "parts") + " ignored" +
+             (object_settings_kept ? std::string(": only settings are taken from the project's objects") : one_profile));
+    if (!object_settings_kept && !gone.with_settings.empty())
+        warn("Own settings of " + join_names(gone.with_settings) + " ignored" + one_profile);
     if (plates_with_settings > 0)
-        notices.push_back(make_message(Severity::Warning, "Plate settings ignored" + one_profile));
-    if (layer_changes)
-        notices.push_back(make_message(Severity::Warning, "Variable layer height and height range changes ignored" + one_profile));
-    if (multi_colour)
-        notices.push_back(make_message(Severity::Warning, "This is a multi-colour model: it prints in one filament"));
-    if (repaired > 0)
-        notices.push_back(make_message(Severity::Info, "Mesh errors were repaired in " + count_of(repaired, "object", "objects")));
+        warn("Plate settings ignored" + (object_settings_kept ? std::string(": only settings of objects are taken from the project") : one_profile));
+    if (object_settings_kept) {
+        if (gone.variable_layer_height)
+            warn("Variable layer height ignored: layers follow the profile, the objects' own settings and their height ranges");
+        if (gone.bad_ranges > 0)
+            warn(count_of(gone.bad_ranges, "height range", "height ranges") + " ignored: no usable span or layer height");
+    } else if (gone.layer_changes || gone.variable_layer_height) {
+        warn("Variable layer height and height range changes ignored" + one_profile);
+    }
+    if (gone.multi_colour)
+        warn("This is a multi-colour model: it prints in one filament");
+    if (gone.repaired > 0)
+        notices.push_back(make_message(Severity::Info, "Mesh errors were repaired in " + count_of(gone.repaired, "object", "objects")));
+}
+
+std::string object_name_of(const ObjectBase *object)
+{
+    if (const auto *print_object = dynamic_cast<const PrintObject *>(object))
+        return print_object->model_object() != nullptr ? print_object->model_object()->name : std::string();
+    if (const auto *model_object = dynamic_cast<const ModelObject *>(object))
+        return model_object->name;
+    return {};
 }
 
 int count_layers(const Print &print)
@@ -613,6 +773,13 @@ struct Engine::Impl
     std::vector<Plate>                plates;
     std::vector<DynamicPrintConfig>   plate_configs;
     int                                           selected = 0;
+
+    // The model with the own settings of its objects, parts, modifiers and height ranges, when the
+    // file has any. `model` never has them. Both hold the same objects and copies in the same order;
+    // every change after loading is made to the copies of `model`.
+    std::optional<Model>       project;
+    std::vector<ObjectSetting> object_settings;
+    bool                       use_object_settings = true;
 
     std::mutex         print_mutex;
     Print             *print = nullptr;
@@ -783,6 +950,30 @@ struct Engine::Impl
             object->ensure_on_bed();
     }
 
+    bool slices_object_settings() const { return project.has_value() && use_object_settings; }
+
+    // The model to slice: `model`, or the project's own with the copies placed as in `model`.
+    Model model_for_print() const
+    {
+        if (!slices_object_settings() || project->objects.size() != model.objects.size())
+            return model;
+        Model out = *project;
+        for (size_t o = 0; o < out.objects.size(); ++o) {
+            ModelObject       &to   = *out.objects[o];
+            const ModelObject &from = *model.objects[o];
+            if (to.instances.size() != from.instances.size())
+                return model;
+            for (size_t i = 0; i < to.instances.size(); ++i) {
+                to.instances[i]->set_transformation(from.instances[i]->get_transformation());
+                to.instances[i]->printable = from.instances[i]->printable;
+            }
+            to.invalidate_bounding_box();
+        }
+        return out;
+    }
+
+    void check_object_settings(const Model &model, const DynamicPrintConfig &config, std::vector<Message> &messages) const;
+
     std::optional<std::string> prepare_print(Print &print, Model &model, std::vector<Message> &messages);
 
     void reset_model()
@@ -798,6 +989,9 @@ struct Engine::Impl
         layout_bed.reset();
         plate_configs.clear();
         selected = 0;
+        project.reset();
+        object_settings.clear();
+        use_object_settings = true;
     }
 };
 
@@ -915,7 +1109,33 @@ LoadResult Engine::load_model(const std::string &path)
             d.plate_configs.push_back(pd->config);
         }
     }
-    reduce_to_v1_scope(d.model, d.plate_configs, result.notices);
+    // Object settings come from OrcaSlicer's own project files only.
+    std::optional<Model> project;
+    if (is_3mf)
+        project = d.model;
+    const OutOfScope one_profile = reduce_to_scope(d.model, false);
+    const int        plates_with_settings = clear_plate_settings(d.plate_configs);
+    // What a slice without the objects' own settings leaves out, for when the switch is off.
+    std::vector<Message> one_profile_notices = result.notices;
+    add_scope_notices(one_profile, plates_with_settings, false, one_profile_notices);
+    if (project) {
+        const OutOfScope kept = reduce_to_scope(*project, true);
+        d.object_settings     = list_object_settings(*project);
+        if (!d.object_settings.empty()) {
+            std::vector<std::string> names;
+            for (const ObjectSetting &setting : d.object_settings)
+                if (std::find(names.begin(), names.end(), setting.object) == names.end())
+                    names.push_back(setting.object);
+            result.notices.push_back(make_message(Severity::Info, "Own settings of " + join_names(names) + " are used: " +
+                                                                      count_of(int(d.object_settings.size()), "setting", "settings")));
+            add_scope_notices(kept, plates_with_settings, true, result.notices);
+            d.project = std::move(project);
+        }
+    }
+    if (!d.project)
+        result.notices = one_profile_notices;
+    result.notices_without_object_settings = std::move(one_profile_notices);
+    result.object_settings = d.object_settings;
     d.place_stl_on_bed();
     d.refresh_plate_counts();
     result.ok = true;
@@ -923,6 +1143,14 @@ LoadResult Engine::load_model(const std::string &path)
 }
 
 bool Engine::has_model() const { return m_impl->model_loaded; }
+
+bool Engine::has_object_settings() const { return m_impl->project.has_value(); }
+
+std::vector<ObjectSetting> Engine::object_settings() const { return m_impl->object_settings; }
+
+void Engine::set_use_object_settings(bool use) { m_impl->use_object_settings = use; }
+
+bool Engine::use_object_settings() const { return m_impl->use_object_settings; }
 
 std::vector<Plate> Engine::plates() const { return m_impl->plates; }
 
@@ -1617,6 +1845,13 @@ std::optional<std::string> Engine::Impl::prepare_print(Print &print, Model &mode
         return messages.back().text;
     }
 
+    const bool own_settings = d.slices_object_settings();
+    if (own_settings) {
+        d.check_object_settings(model, config, messages);
+        if (!messages.empty())
+            return messages.front().text;
+    }
+
     print.set_plate_index(d.selected);
     print.set_plate_origin(origin);
     if (d.selected < int(d.plates.size()))
@@ -1630,17 +1865,64 @@ std::optional<std::string> Engine::Impl::prepare_print(Print &print, Model &mode
     for (const StringObjectException &w : warnings)
         messages.push_back(make_message(Severity::Warning, w.string, w.opt_key));
     if (!err.string.empty()) {
-        messages.push_back(make_message(Severity::Error, err.string, err.opt_key));
-        return err.string;
+        // With settings of their own the objects differ, so say which one the engine refuses.
+        const std::string name = own_settings ? object_name_of(err.object) : std::string();
+        messages.push_back(make_message(Severity::Error, name.empty() ? err.string : "\"" + name + "\": " + err.string, err.opt_key));
+        return messages.back().text;
     }
     return std::nullopt;
+}
+
+// A project's object settings were made for the project's own profile. Together with another profile
+// they can be values OrcaSlicer refuses, or cannot slice: each group is checked with the profile, and
+// a problem names the object and the setting.
+void Engine::Impl::check_object_settings(const Model &model, const DynamicPrintConfig &config, std::vector<Message> &messages) const
+{
+    double nozzle = 0.;
+    if (const auto *diameters = config.option<ConfigOptionFloats>("nozzle_diameter"); diameters != nullptr && !diameters->values.empty())
+        nozzle = diameters->values.front();
+    double lowest = 0.01;
+    if (const auto *heights = config.option<ConfigOptionFloats>("min_layer_height"); heights != nullptr && !heights->values.empty())
+        lowest = std::max(lowest, heights->values.front());
+
+    auto check = [&](const DynamicPrintConfig &own, const std::string &who) {
+        if (own.empty())
+            return;
+        if (const ConfigOption *height = own.option("layer_height"); height != nullptr && height->type() == coFloat) {
+            const double h = height->getFloat();
+            if (!std::isfinite(h) || h < lowest - EPSILON || (nozzle > 0. && h > nozzle + EPSILON)) {
+                messages.push_back(make_message(Severity::Error,
+                                                who + ": its own layer height of " + millimetres(h) + " mm cannot be printed with this profile (" +
+                                                    millimetres(lowest) + " to " + millimetres(nozzle) + " mm)",
+                                                "layer_height"));
+                return;
+            }
+        }
+        DynamicPrintConfig together = config;
+        together.apply(own, true);
+        for (const auto &[key, problem] : together.validate(true))
+            if (own.has(key))
+                messages.push_back(make_message(Severity::Error, who + ": its own " + key + " is refused: " + problem, key));
+    };
+
+    for (size_t o = 0; o < model.objects.size(); ++o) {
+        const ModelObject &object = *model.objects[o];
+        if (instances_on_selected_plate(o, object.instances.size()).empty())
+            continue;
+        const std::string name = "\"" + object.name + "\"";
+        check(object.config.get(), name);
+        for (const ModelVolume *volume : object.volumes)
+            check(volume->config.get(), name + ", " + (volume->is_modifier() ? SCOPE_MODIFIER : SCOPE_PART) + " \"" + volume->name + "\"");
+        for (const auto &[range, own] : object.layer_config_ranges)
+            check(own.get(), name + ", " + range_name(range));
+    }
 }
 
 std::vector<Message> Engine::validate()
 {
     std::vector<Message> messages;
     Print                print;
-    Model                model = m_impl->model;
+    Model                model = m_impl->model_for_print();
     if (auto error = m_impl->prepare_print(print, model, messages); error && messages.empty())
         messages.push_back(make_message(Severity::Error, *error));
     return messages;
@@ -1666,7 +1948,7 @@ try {
     } remove_on_failure{gcode_path, result};
 
     Print print;
-    Model model = d.model;
+    Model model = d.model_for_print();
     if (auto error = d.prepare_print(print, model, result.warnings)) {
         result.error = *error;
         return result;

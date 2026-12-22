@@ -135,8 +135,10 @@ This is a beta for people who want to try slicing on the phone and tell us how i
 tested on a Samsung Galaxy S24 with a Creality Ender 3 Pro (Marlin), and the engine's output is
 checked against desktop OrcaSlicer 2.5.3 on every change.
 
-- One profile for the whole plate and a single extruder. Per-object settings and modifiers from a
-  3MF are skipped, with a notice.
+- A single extruder. Settings that the objects, parts, modifiers and height ranges of an OrcaSlicer
+  project carry themselves are used (a switch on the model card slices with the one profile
+  instead) and shown, but not edited on the phone. Plate settings, support enforcers and blockers
+  and painting are skipped, with a notice.
 - The 3D view shows the model on the bed and, after a slice, the G-code's extrusions layer by
   layer. Travel moves are not shown.
 - Very large models can run out of memory on phones with little RAM; the app warns you first.
@@ -160,7 +162,7 @@ we learn from your feedback.
 | 6 | Lay a tapped face on the bed, and move and rotate objects in the 3D view (automatic arrange of several objects is not part of this) | Done |
 | 7 | Several saved Orca profiles, with quick switching from the main screen | Done |
 | 8 | Nightly soak test on an emulator | On hold |
-| 9 | Per-object settings from a 3MF | Planned |
+| 9 | Per-object settings from a 3MF: the settings that a project's objects, parts, modifiers and height ranges carry themselves are used in the slice and listed on the model card, with a switch to slice everything with the one profile instead (they are not edited on the phone) | Done |
 | 10 | Import STEP models | Planned |
 | 11 | Travel moves in the G-code preview | On hold |
 | 12 | Pause, resume and cancel a print from the phone, with a confirmation before cancel (on the Print screen) | Done |

@@ -15,6 +15,10 @@ cube_20mm_in_cm	generated/cube_20mm_in_cm.stl	golden/cube_20mm_in_cm.gcode	golde
 open_cube	generated/open_cube.stl	golden/open_cube.gcode	golden/open_cube.gcode
 tilted_cylinder	generated/tilted_cylinder.stl	golden/tilted_cylinder.gcode	golden/tilted_cylinder.gcode
 #
+# Per-object settings: disabled until the owner adds a desktop slice of the generated project
+# (open it in OrcaSlicer 2.5.3, slice, export as golden/project_object_settings.gcode).
+#project_object_settings	generated/project_object_settings.3mf	-	golden/project_object_settings.gcode
+#
 # Complex model: exact match is not reachable across compilers, so it uses the
 # close-match rules in tools/gcode_close.py (owner's decision, 2026-12-11).
 m_test_supports	orca/m_test_supports.3mf	golden/m_test_supports.gcode	golden/m_test_supports.gcode	close

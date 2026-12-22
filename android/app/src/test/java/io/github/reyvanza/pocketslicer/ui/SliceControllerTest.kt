@@ -8,6 +8,7 @@ import io.github.reyvanza.pocketslicer.model.ModelType
 import io.github.reyvanza.pocketslicer.engine.ModelInfo
 import io.github.reyvanza.pocketslicer.engine.ObjectSummary
 import io.github.reyvanza.pocketslicer.engine.ModelEdit
+import io.github.reyvanza.pocketslicer.engine.ObjectSetting
 import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.service.JobResult
@@ -1121,6 +1122,105 @@ class SliceControllerTest {
         assertEquals(ModelEdit.MAX_EDITS, c.state.value.edits.size)
         assertEquals(false, c.edit(ModelEdit.LayOnFace(0, 0, 1.0, 0.0, 0.0)))
         assertEquals(true, c.state.value.message?.contains("Too many"))
+    }
+
+    private val ownSettings = listOf(
+        ObjectSetting("cube", ObjectSetting.OBJECT, "", "wall_loops", "5"),
+        ObjectSetting("cylinder", ObjectSetting.HEIGHT_RANGE, "2 to 6 mm", "layer_height", "0.12"),
+    )
+
+    private fun projectWithObjectSettings() {
+        client.inspection = { plate, _ ->
+            val plates = listOf(PlateInfo(0, "Cubes", 1), PlateInfo(1, "Cylinder", 1))
+            val shown = if (plate == 1) "cylinder" else "cube"
+            ModelInspection(
+                ok = true,
+                notices = listOf(
+                    if (client.placements.last().useObjectSettings) EngineMessage(EngineMessage.Severity.INFO, "Own settings are used")
+                    else EngineMessage(EngineMessage.Severity.WARNING, "Own settings ignored"),
+                ),
+                info = ModelInfo(plates, plate, listOf(ObjectSummary(shown, 20.0, 20.0, 20.0)), 0.0),
+                objectSettings = ownSettings,
+            )
+        }
+    }
+
+    @Test
+    fun aProjectsObjectSettingsAreUsedUntilTheyAreSwitchedOff() = runTest {
+        projectWithObjectSettings()
+        val c = controller()
+        c.import { model("project.3mf") }
+        advanceUntilIdle()
+        assertTrue(c.state.value.useObjectSettings)
+        assertTrue(client.placements.last().useObjectSettings)
+        assertEquals("Own settings are used", c.state.value.notices.single().text)
+        // Only the chosen plate's objects are listed.
+        assertEquals(ownSettings.take(1), c.state.value.objectSettings)
+
+        val edit = ModelEdit.Rotate(0, 0, 90.0)
+        c.edit(edit)
+        advanceUntilIdle()
+        val before = client.placements.size
+        c.setUseObjectSettings(false)
+        advanceUntilIdle()
+        assertFalse(c.state.value.useObjectSettings)
+        assertEquals(before + 1, client.placements.size)
+        assertFalse(client.placements.last().useObjectSettings)
+        assertEquals("Own settings ignored", c.state.value.notices.single().text)
+        // Nothing moved, so what was turned in the 3D view stays turned.
+        assertEquals(listOf<ModelEdit>(edit), c.state.value.edits)
+        assertEquals(listOf<ModelEdit>(edit), client.placements.last().edits)
+        // The same choice again asks the engine nothing.
+        c.setUseObjectSettings(false)
+        advanceUntilIdle()
+        assertEquals(before + 1, client.placements.size)
+
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertFalse(job.useObjectSettings)
+        assertFalse(job.placement.useObjectSettings)
+        // Not while a slice runs.
+        c.setUseObjectSettings(true)
+        assertFalse(c.state.value.useObjectSettings)
+        File(job.gcodePath).writeText(tower)
+        client.reply.complete(JobResult(job.id, JobResult.Status.OK))
+        advanceUntilIdle()
+        assertTrue(c.state.value.phase is Phase.Sliced)
+
+        // Switching them on again makes the result stale.
+        c.setUseObjectSettings(true)
+        advanceUntilIdle()
+        assertEquals(Phase.Ready, c.state.value.phase)
+        assertTrue(client.placements.last().useObjectSettings)
+
+        c.selectPlate(1)
+        advanceUntilIdle()
+        assertEquals(ownSettings.drop(1), c.state.value.objectSettings)
+    }
+
+    @Test
+    fun theSwitchForObjectSettingsIsSavedWithTheSessionAndOnAgainForANewModel() = runTest {
+        projectWithObjectSettings()
+        val c = controller()
+        c.setUseObjectSettings(false)
+        assertTrue(c.state.value.useObjectSettings)
+        c.import { model("project.3mf") }
+        advanceUntilIdle()
+        c.setUseObjectSettings(false)
+        advanceUntilIdle()
+        val json = c.state.value.session()!!.toJson()
+
+        val c2 = SliceController(this, client, File(tmp.root, "gcode2"), StandardTestDispatcher(testScheduler))
+        c2.restore(SavedSession.fromJson(json)!!)
+        advanceUntilIdle()
+        assertFalse(c2.state.value.useObjectSettings)
+        assertFalse(client.placements.last().useObjectSettings)
+
+        c.import { model("other.3mf") }
+        advanceUntilIdle()
+        assertTrue(c.state.value.useObjectSettings)
+        assertTrue(client.placements.last().useObjectSettings)
     }
 
     @Test

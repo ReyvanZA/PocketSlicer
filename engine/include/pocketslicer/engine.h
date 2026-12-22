@@ -42,12 +42,26 @@ struct ObjectInfo
     bool        fits = false;
 };
 
+// One setting that an object of a project carries itself, instead of taking it from the profile.
+struct ObjectSetting
+{
+    std::string object; // the object's name
+    std::string scope;  // "object", "part", "modifier" or "height range"
+    std::string name;   // the part's or modifier's name, or the range as "2 to 10 mm"; empty for the object
+    std::string key;
+    std::string value;
+};
+
 struct LoadResult
 {
-    bool                 ok = false;
-    std::string          error;
-    bool                 has_embedded_profile = false;
-    std::vector<Message> notices;
+    bool                       ok = false;
+    std::string                error;
+    bool                       has_embedded_profile = false;
+    std::vector<Message>       notices;
+    // The notices of a slice with the objects' own settings switched off (set_use_object_settings).
+    // The same as `notices` for a model that has none.
+    std::vector<Message>       notices_without_object_settings;
+    std::vector<ObjectSetting> object_settings;
 };
 
 struct ProfileInfo
@@ -113,6 +127,14 @@ public:
 
     LoadResult load_model(const std::string &path);
     bool       has_model() const;
+
+    // A project's objects, parts, modifiers and height ranges can carry settings of their own. They
+    // are used in a slice unless switched off; a newly loaded model starts with them switched on.
+    // Without them the slice is the one made with the profile alone.
+    bool                       has_object_settings() const;
+    std::vector<ObjectSetting> object_settings() const;
+    void                       set_use_object_settings(bool use);
+    bool                       use_object_settings() const;
     std::vector<Plate> plates() const;
     std::vector<ObjectInfo> objects() const;
     bool center_on_bed();

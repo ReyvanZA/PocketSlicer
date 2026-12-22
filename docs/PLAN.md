@@ -19,8 +19,9 @@ decisions the code depends on.
   the bed, turn it in 15 degree steps, undo. Edits apply after the other model tools, per copy, and
   are dropped when plate, lay flat, scale or centring change. The fit check reruns after each edit.
   No automatic arrange of several objects.
-- One profile for all objects. Per-object and per-plate settings, modifiers and support
-  enforcers/blockers are ignored, with a notice. Model parts and negative volumes are kept.
+- One profile for all objects. Per-plate settings and support enforcers/blockers are ignored,
+  with a notice. Model parts and negative volumes are kept. Until 2026-12-22 this also held for
+  per-object settings and modifiers; see "Per-object settings from a 3MF" below.
 - Single extruder.
 
 ## Additions to v1 agreed with the owner
@@ -36,6 +37,19 @@ decisions the code depends on.
   (cancel asks first), and the printer camera. Step 4: a small profile library behind the chips
   (`profile/ProfileLibrary.kt`: a few printers, and generic PLA, PETG, ABS, ASA and TPU) and Auto-orient
   in the 3D view (`preview/AutoOrient.kt`).
+
+- Per-object settings from a 3MF (Rey, 2026-12-22): the settings that an OrcaSlicer project's
+  objects, parts, modifiers and height ranges carry themselves are used in the slice, as the
+  desktop does. Only settings that OrcaSlicer applies per object or per region are kept; anything
+  that chooses another filament is dropped, as are support enforcers and blockers, painting,
+  variable layer height and plate settings, each with a notice. A modifier that is left with no
+  setting is removed. The engine keeps the model it shows and edits as before and a second copy
+  with the settings; a slice takes the placement from the first and the settings from the second
+  (`engine/src/engine.cpp`: `reduce_to_scope`, `model_for_print`). A switch on the model card,
+  "Use this project's object settings" (on for every newly opened project), slices with the one
+  profile instead, exactly as before this feature. The card lists the settings read-only; they are
+  not edited on the phone. A setting the chosen profile cannot print (for example an object's own
+  layer height above the nozzle size) fails the slice with an error that names the object.
 
 - Tablet and landscape layout (Rey, 2026-12-22): a narrow window (a phone held upright, a narrow
   split screen) keeps the layout above. From 600 dp wide (a tablet, an unfolded foldable, a phone on

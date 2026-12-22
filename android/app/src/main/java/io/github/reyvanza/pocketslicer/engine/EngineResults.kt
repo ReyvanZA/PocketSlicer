@@ -11,12 +11,33 @@ data class EngineMessage(
     enum class Severity { INFO, WARNING, ERROR }
 }
 
+// One setting that an object of a project carries itself, instead of taking it from the profile.
+data class ObjectSetting(
+    val objectName: String,
+    val scope: String,
+    val name: String,
+    val key: String,
+    val value: String,
+) {
+    companion object {
+        const val OBJECT = "object"
+        const val PART = "part"
+        const val MODIFIER = "modifier"
+        const val HEIGHT_RANGE = "height range"
+    }
+}
+
 data class LoadOutcome(
     val ok: Boolean,
     val error: String,
     val notices: List<EngineMessage> = emptyList(),
     val hasEmbeddedProfile: Boolean = false,
-)
+    val objectSettings: List<ObjectSetting> = emptyList(),
+    // What is left out of a slice that does not use the objects' own settings.
+    val noticesWithoutObjectSettings: List<EngineMessage> = notices,
+) {
+    fun notices(useObjectSettings: Boolean) = if (useObjectSettings) notices else noticesWithoutObjectSettings
+}
 
 data class PlateInfo(val index: Int, val name: String, val objectCount: Int)
 
@@ -45,6 +66,7 @@ data class Placement(
     val scale: Double = 1.0,
     val centerOnBed: Boolean = false,
     val edits: List<ModelEdit> = emptyList(),
+    val useObjectSettings: Boolean = true,
 )
 
 data class PlaceOutcome(val ok: Boolean, val error: String)
@@ -115,12 +137,29 @@ data class Progress(val percent: Int, val stage: String)
 object EngineJson {
     fun loadOutcome(json: String): LoadOutcome {
         val o = JSONObject(json)
+        val notices = messages(o.optJSONArray("notices"))
         return LoadOutcome(
             ok = o.optBoolean("ok", false),
             error = o.optString("error", ""),
-            notices = messages(o.optJSONArray("notices")),
+            notices = notices,
             hasEmbeddedProfile = o.optBoolean("hasEmbeddedProfile", false),
+            objectSettings = objectSettings(o.optJSONArray("objectSettings")),
+            noticesWithoutObjectSettings = o.optJSONArray("noticesWithoutObjectSettings")?.let(::messages) ?: notices,
         )
+    }
+
+    fun objectSettings(array: JSONArray?): List<ObjectSetting> {
+        if (array == null) return emptyList()
+        return List(array.length()) { i ->
+            val s = array.getJSONObject(i)
+            ObjectSetting(s.optString("object", ""), s.optString("scope", ""), s.optString("name", ""), s.optString("key", ""), s.optString("value", ""))
+        }
+    }
+
+    fun encodeObjectSettings(settings: List<ObjectSetting>) = JSONArray().apply {
+        settings.forEach {
+            put(JSONObject().put("object", it.objectName).put("scope", it.scope).put("name", it.name).put("key", it.key).put("value", it.value))
+        }
     }
 
     fun modelInfo(json: String): ModelInfo {

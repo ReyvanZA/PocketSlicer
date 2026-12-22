@@ -4,6 +4,7 @@ import io.github.reyvanza.pocketslicer.engine.EngineJson
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.ModelInfo
 import io.github.reyvanza.pocketslicer.engine.ModelEdit
+import io.github.reyvanza.pocketslicer.engine.ObjectSetting
 import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.SettingDef
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
@@ -23,8 +24,9 @@ data class SliceJob(
     val layFlat: Boolean = false,
     val scale: Double = 1.0,
     val edits: List<ModelEdit> = emptyList(),
+    val useObjectSettings: Boolean = true,
 ) {
-    val placement get() = Placement(plateIndex, layFlat, scale, centerOnBed, edits)
+    val placement get() = Placement(plateIndex, layFlat, scale, centerOnBed, edits, useObjectSettings)
 }
 
 data class InspectRequest(
@@ -37,8 +39,9 @@ data class InspectRequest(
     val scale: Double = 1.0,
     val previewPath: String = "",
     val edits: List<ModelEdit> = emptyList(),
+    val useObjectSettings: Boolean = true,
 ) {
-    val placement get() = Placement(plateIndex, layFlat, scale, centerOnBed, edits)
+    val placement get() = Placement(plateIndex, layFlat, scale, centerOnBed, edits, useObjectSettings)
 }
 
 data class ModelInspection(
@@ -49,6 +52,7 @@ data class ModelInspection(
     val info: ModelInfo = ModelInfo(),
     val previewPath: String = "",
     val previewError: String = "",
+    val objectSettings: List<ObjectSetting> = emptyList(),
 )
 
 data class JobResult(
@@ -82,6 +86,7 @@ object JobJson {
         .put("layFlat", job.layFlat)
         .put("scale", job.scale)
         .put("edits", ModelEdit.encode(job.edits))
+        .put("useObjectSettings", job.useObjectSettings)
         .toString()
 
     fun decodeJob(json: String): SliceJob {
@@ -99,6 +104,7 @@ object JobJson {
             o.optBoolean("layFlat", false),
             o.optDouble("scale", 1.0),
             ModelEdit.decode(o.optString("edits")),
+            o.optBoolean("useObjectSettings", true),
         )
     }
 
@@ -112,6 +118,7 @@ object JobJson {
         .put("scale", request.scale)
         .put("previewPath", request.previewPath)
         .put("edits", ModelEdit.encode(request.edits))
+        .put("useObjectSettings", request.useObjectSettings)
         .toString()
 
     fun decodeInspectRequest(json: String): InspectRequest {
@@ -126,6 +133,7 @@ object JobJson {
             o.optDouble("scale", 1.0),
             o.optString("previewPath"),
             ModelEdit.decode(o.optString("edits")),
+            o.optBoolean("useObjectSettings", true),
         )
     }
 
@@ -137,6 +145,7 @@ object JobJson {
         .put("hasEmbeddedProfile", m.hasEmbeddedProfile)
         .put("previewPath", m.previewPath)
         .put("previewError", m.previewError)
+        .put("objectSettings", EngineJson.encodeObjectSettings(m.objectSettings))
         .put(
             "info",
             JSONObject()
@@ -182,6 +191,7 @@ object JobJson {
             info = if (info != null) EngineJson.modelInfo(info.toString()) else ModelInfo(),
             previewPath = o.optString("previewPath"),
             previewError = o.optString("previewError"),
+            objectSettings = EngineJson.objectSettings(o.optJSONArray("objectSettings")),
         )
     }
 

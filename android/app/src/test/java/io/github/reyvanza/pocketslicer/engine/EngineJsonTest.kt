@@ -18,6 +18,40 @@ class EngineJsonTest {
     }
 
     @Test
+    fun loadOutcomeWithTheObjectsOwnSettings() {
+        val r = EngineJson.loadOutcome(
+            """{"ok":true,"error":"","hasEmbeddedProfile":false,
+               "notices":[{"severity":"info","text":"Own settings of \"tower\" are used: 2 settings","optionKey":""}],
+               "noticesWithoutObjectSettings":[{"severity":"warning","text":"Own settings of \"tower\" ignored","optionKey":""}],
+               "objectSettings":[{"object":"tower","scope":"height range","name":"20 to 30 mm","key":"layer_height","value":"0.16"},
+                                 {"object":"tower","scope":"object","name":"","key":"sparse_infill_density","value":"40%"}]}""",
+        )
+        assertEquals(
+            listOf(
+                ObjectSetting("tower", ObjectSetting.HEIGHT_RANGE, "20 to 30 mm", "layer_height", "0.16"),
+                ObjectSetting("tower", ObjectSetting.OBJECT, "", "sparse_infill_density", "40%"),
+            ),
+            r.objectSettings,
+        )
+        assertEquals(EngineMessage.Severity.INFO, r.notices(true).single().severity)
+        assertEquals("Own settings of \"tower\" ignored", r.notices(false).single().text)
+        assertEquals(r.objectSettings, EngineJson.objectSettings(EngineJson.encodeObjectSettings(r.objectSettings)))
+    }
+
+    @Test
+    fun aLoadOutcomeWithoutObjectSettingsSaysTheSameWithTheSwitchOff() {
+        val r = EngineJson.loadOutcome(
+            """{"ok":true,"error":"","notices":[{"severity":"warning","text":"Modifier ignored","optionKey":""}]}""",
+        )
+        assertEquals(emptyList<ObjectSetting>(), r.objectSettings)
+        assertEquals(r.notices, r.notices(false))
+        assertEquals(r.notices, r.notices(true))
+        assertEquals(emptyList<ObjectSetting>(), EngineJson.objectSettings(null))
+        // A list entry that is not what the engine writes gives empty fields, not a crash.
+        assertEquals(listOf(ObjectSetting("", "", "", "", "")), EngineJson.loadOutcome("""{"ok":true,"objectSettings":[{}]}""").objectSettings)
+    }
+
+    @Test
     fun guardedErrorParsesAsFailure() {
         val json = """{"ok":false,"error":"Engine error: bad_alloc"}"""
         assertEquals(LoadOutcome(false, "Engine error: bad_alloc"), EngineJson.loadOutcome(json))

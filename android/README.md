@@ -12,6 +12,7 @@ layer height, the number of walls and the supports on top of the profile.
 | Screen | `ui/MainActivity.kt`, `ui/SliceScreen.kt` | File picker, "Open with", share sheet in; save dialog and share sheet out |
 | Window layout | `ui/WindowLayout.kt`, `ui/PreviewViewState.kt` | One rule from the window's size: narrow keeps the bottom bar and one column; from 600 dp wide a rail and two panes per destination (the G-code preview beside the result from 700 dp high). The activity is rebuilt when the phone turns, so what was chosen in the 3D view, open sheets and open questions are held above the panes and saved |
 | Flow | `ui/SliceController.kt` | Import, slice, cancel, save. No Android types, so JVM-tested |
+| Object settings | `ui/ObjectSettings.kt`, `ui/ModelDetails.kt` | The settings a project's objects carry themselves come with every model check (`ModelInspection.objectSettings`). The model card has the switch (`Placement.useObjectSettings`, saved with the session, on for a new model) and a read-only list for the chosen plate; the Slice screen names the objects that keep their own layer height, walls or supports |
 | Profiles | `profile/ProfileStore.kt`, `ui/ProfilesController.kt`, `ui/ProfilesScreen.kt` | Import from an OrcaSlicer project 3MF or G-code, choose, rename, duplicate, delete |
 | Engine client | `service/EngineClient.kt` | Binds to the engine process, starts jobs and profile imports, turns its death into an error |
 | Engine process | `service/SliceService.kt` | Foreground service in the `:engine` process, with a progress notification and Cancel |
@@ -137,6 +138,7 @@ tests: 20 import, slice and save cycles with the engine process's memory checked
 LeakCanary checking the app for leaks, an engine crash in the middle of a slice, and "Open with"
 and share-sheet input, and the quick settings reaching the G-code. `TabletLayoutTest` lays the front
 screen out in windows the size of a tablet and of a phone on its side, and `RotationTest` turns the phone
-during a slice, with a sheet open and with the 3D view turned. CI builds the APKs on every pull request (artifact `pocketslicer-apks`).
+during a slice, with a sheet open and with the 3D view turned. `ObjectSettingsTest` slices a project with
+and without its objects' own settings and works the switch on the model card. CI builds the APKs on every pull request (artifact `pocketslicer-apks`).
 
 The debug build carries LeakCanary, which also shows its own launcher icon on the phone.

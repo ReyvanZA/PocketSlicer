@@ -7,6 +7,7 @@ import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.engine.SlicingEngine
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.LoadOutcome
+import io.github.reyvanza.pocketslicer.engine.ObjectSetting
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.Progress
 import org.junit.Assert.assertEquals
@@ -288,6 +289,33 @@ class SliceJobRunnerTest {
         assertEquals(1, r.info.selected)
         assertEquals(listOf(ini.path), engine.profilesLoaded)
         assertEquals(listOf(1 to true), engine.placeCalls)
+    }
+
+    @Test
+    fun theSwitchForObjectSettingsReachesTheEngineAndChoosesTheNotices() {
+        val used = EngineMessage(EngineMessage.Severity.INFO, "Own settings of \"tower\" are used: 1 setting")
+        val ignored = EngineMessage(EngineMessage.Severity.WARNING, "Own settings of \"tower\" ignored")
+        val own = listOf(ObjectSetting("tower", ObjectSetting.OBJECT, "", "wall_loops", "5"))
+        engine.load = LoadOutcome(true, "", listOf(used), objectSettings = own, noticesWithoutObjectSettings = listOf(ignored))
+
+        val on = runner.inspect(InspectRequest(1, "/model.3mf", ""))
+        assertEquals(listOf(used), on.notices)
+        assertEquals(own, on.objectSettings)
+        assertTrue(engine.placements.last().useObjectSettings)
+        // The list stays when the switch is off, so that it can be put on again.
+        val off = runner.inspect(InspectRequest(2, "/model.3mf", "", useObjectSettings = false))
+        assertEquals(listOf(ignored), off.notices)
+        assertEquals(own, off.objectSettings)
+        assertFalse(engine.placements.last().useObjectSettings)
+        val preview = tmp.newFile("plate.preview")
+        assertEquals(own, runner.inspect(InspectRequest(3, "/model.3mf", "", previewPath = preview.path)).objectSettings)
+
+        val sliced = runner.run(job().copy(useObjectSettings = false)) {}
+        assertEquals(JobResult.Status.OK, sliced.status)
+        assertEquals(listOf(ignored), sliced.notices)
+        assertFalse(engine.placements.last().useObjectSettings)
+        assertEquals(listOf(used), runner.run(job()) {}.notices)
+        assertTrue(engine.placements.last().useObjectSettings)
     }
 
     @Test

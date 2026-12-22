@@ -102,9 +102,13 @@ engine/leak_check.sh build-asan/engine/pslice                         # LeakSani
 
 ## Using pslice
 
-v1 slices with one profile and one filament: loading a project drops modifiers, support
-enforcers and blockers, per-object, per-part and per-plate settings, height ranges and colour
-painting, and prints a warning for each. Model parts and negative volumes (cut-outs) are kept.
+A slice uses one profile and one filament, plus the settings that an OrcaSlicer project's objects,
+parts, modifiers and height ranges carry themselves. Of those only the settings OrcaSlicer applies
+per object or per region are kept, and none that chooses another filament. Loading a project drops
+support enforcers and blockers, per-plate settings, variable layer height and painting, and prints
+a warning for each. Model parts and negative volumes (cut-outs) are kept. `--no-object-settings`
+slices with the one profile only, as before; it then also drops modifiers and height ranges.
+An object setting the profile cannot print fails the slice (exit 1) with the object's name.
 A slice whose skirt, brim or supports leave the bed fails, as the desktop's "toolpath outside" does.
 
 ```sh
@@ -113,6 +117,8 @@ pslice --profile ender3pro_profile.3mf model.obj -o model.gcode   # OBJ, read wi
 pslice project.3mf -o project.gcode                                # 3MF with its own settings
 pslice --list-plates project.3mf
 pslice --profile p.3mf --plate 2 --objects project.3mf             # objects of plate 2: size, parts, fit
+pslice --list-object-settings project.3mf                          # object, where, name, key, value (tab-separated)
+pslice --no-object-settings project.3mf -o out.gcode               # one profile for everything
 pslice --profile p.3mf --center project.3mf -o out.gcode           # centre the plate's objects first
 pslice --profile p.3mf --lay-flat --scale 2540 inch_model.stl -o out.gcode  # lay flat, inches to mm
 pslice --profile p.3mf --fit too_big.stl -o out.gcode              # scale to fit the bed, centred

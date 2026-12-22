@@ -138,12 +138,13 @@ JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngi
                                                                                                    jboolean lay_flat,
                                                                                                    jdouble  scale,
                                                                                                    jboolean center,
-                                                                                                   jstring  edits)
+                                                                                                   jstring  edits,
+                                                                                                   jboolean object_settings)
 {
     const std::string edit_list = from_java(env, edits);
     return to_java(env, bridge::guarded([&] {
                        return bridge::place_model(session_of(handle)->engine, int(plate), lay_flat == JNI_TRUE, double(scale),
-                                                  center == JNI_TRUE, edit_list);
+                                                  center == JNI_TRUE, edit_list, object_settings == JNI_TRUE);
                    }));
 }
 

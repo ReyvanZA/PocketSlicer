@@ -6,6 +6,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -243,6 +244,56 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(len(project["filament_settings_id"]), 2)
         self.assertEqual(len(project["filament_colour"]), 2)
         self.assertEqual(project["flush_volumes_matrix"], ["0", "280", "280", "0"])
+
+    def test_object_settings_are_written_where_orcaslicer_reads_them(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "p.3mf"
+            mc.object_settings(path)
+            names, settings, project, _ = read_project(path)
+            with zipfile.ZipFile(path) as z:
+                ranges = ET.fromstring(z.read("Metadata/layer_config_ranges.xml"))
+        objects = settings.findall("object")
+        self.assertEqual([o.find("metadata[@key='name']").get("value") for o in objects], ["wide walls", "tower"])
+        self.assertEqual(objects[0].find("metadata[@key='outer_wall_line_width']").get("value"), "0.8")
+        parts = objects[1].findall("part")
+        self.assertEqual([p.get("subtype") for p in parts], ["normal_part", "modifier_part"])
+        self.assertEqual(parts[0].find("metadata[@key='inner_wall_line_width']").get("value"), "0.7")
+        self.assertEqual(parts[1].find("metadata[@key='sparse_infill_line_width']").get("value"), "0.9")
+        # Height ranges name their object by its place in the file, counted from 1.
+        self.assertEqual([o.get("id") for o in ranges.findall("object")], ["2"])
+        only = ranges.find("object/range")
+        self.assertEqual((only.get("min_z"), only.get("max_z")), ("20", "30"))
+        self.assertEqual({o.get("opt_key"): o.text for o in only.findall("option")}, {"extruder": "0", "layer_height": "0.16"})
+        self.assertEqual(len(project["filament_settings_id"]), 1)
+
+    def test_odd_object_settings_hold_every_case_the_engine_must_drop_or_refuse(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "p.3mf"
+            mc.odd_object_settings(path)
+            _, settings, project, _ = read_project(path)
+            with zipfile.ZipFile(path) as z:
+                ranges = ET.fromstring(z.read("Metadata/layer_config_ranges.xml"))
+        odd, thick = settings.findall("object")
+        self.assertEqual(odd.find("metadata[@key='skirt_loops']").get("value"), "7")
+        self.assertEqual(odd.find("metadata[@key='outer_wall_speed']").get("value"), "")
+        modifier = odd.findall("part")[1]
+        self.assertEqual(modifier.get("subtype"), "modifier_part")
+        self.assertEqual([m.get("key") for m in modifier.findall("metadata")], ["name", "matrix", "extruder"])
+        self.assertEqual(thick.find("metadata[@key='layer_height']").get("value"), "0.9")
+        spans = {o.get("id"): [(r.get("min_z"), r.get("max_z"), r.find("option[@opt_key='layer_height']")) for r in o.findall("range")]
+                 for o in ranges.findall("object")}
+        self.assertEqual([(lo, hi, None if h is None else h.text) for lo, hi, h in spans["1"]],
+                         [("2", "6", None), ("12", "8", "0.16"), ("14", "18", "0")])
+        self.assertEqual([(lo, hi, h.text) for lo, hi, h in spans["2"]], [("2", "6", "0.01")])
+        self.assertEqual([p.find("metadata[@key='plater_name']").get("value") for p in settings.findall("plate")], ["Dropped", "Refused"])
+        self.assertEqual(len(project["filament_settings_id"]), 2)
+
+    def test_projects_without_height_ranges_have_no_ranges_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "p.3mf"
+            mc.two_plates(path)
+            names, _, _, _ = read_project(path)
+        self.assertNotIn("Metadata/layer_config_ranges.xml", names)
 
     def test_painting_and_copies_are_written(self):
         tri = (((0, 0, 0), (1, 0, 0), (0, 1, 0)),)
