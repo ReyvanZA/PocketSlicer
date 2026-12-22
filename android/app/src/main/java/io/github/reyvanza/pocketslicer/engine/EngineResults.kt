@@ -18,6 +18,8 @@ data class ObjectSetting(
     val name: String,
     val key: String,
     val value: String,
+    // ObjectSummary.index of the object: two objects can have one name.
+    val objectIndex: Int = 0,
 ) {
     companion object {
         const val OBJECT = "object"
@@ -51,6 +53,8 @@ data class ObjectSummary(
     val negativeVolumes: Int = 0,
     val fits: Boolean = true,
     val triangles: Long = 0,
+    // The object's place in the model, from 0, whatever plate is chosen.
+    val index: Int = 0,
 )
 
 data class ModelInfo(
@@ -152,13 +156,19 @@ object EngineJson {
         if (array == null) return emptyList()
         return List(array.length()) { i ->
             val s = array.getJSONObject(i)
-            ObjectSetting(s.optString("object", ""), s.optString("scope", ""), s.optString("name", ""), s.optString("key", ""), s.optString("value", ""))
+            ObjectSetting(
+                s.optString("object", ""), s.optString("scope", ""), s.optString("name", ""), s.optString("key", ""), s.optString("value", ""),
+                s.optInt("objectIndex", 0),
+            )
         }
     }
 
     fun encodeObjectSettings(settings: List<ObjectSetting>) = JSONArray().apply {
         settings.forEach {
-            put(JSONObject().put("object", it.objectName).put("scope", it.scope).put("name", it.name).put("key", it.key).put("value", it.value))
+            put(
+                JSONObject().put("object", it.objectName).put("scope", it.scope).put("name", it.name).put("key", it.key).put("value", it.value)
+                    .put("objectIndex", it.objectIndex),
+            )
         }
     }
 
@@ -186,6 +196,7 @@ object EngineJson {
                     negativeVolumes = m.optInt("negativeVolumes", 0),
                     fits = m.optBoolean("fits", false),
                     triangles = m.optLong("triangles", 0),
+                    index = m.optInt("index", i),
                 )
             },
         )

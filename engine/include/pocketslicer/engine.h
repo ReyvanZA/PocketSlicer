@@ -40,6 +40,7 @@ struct ObjectInfo
     int         negative_volumes = 0;
     size_t      triangles = 0;
     bool        fits = false;
+    int         index = 0; // the object's place in the model, from 0, whatever plate is chosen
 };
 
 // One setting that an object of a project carries itself, instead of taking it from the profile.
@@ -50,6 +51,7 @@ struct ObjectSetting
     std::string name;   // the part's or modifier's name, or the range as "2 to 10 mm"; empty for the object
     std::string key;
     std::string value;
+    int         object_index = 0; // ObjectInfo::index of the object: names are not unique
 };
 
 struct LoadResult

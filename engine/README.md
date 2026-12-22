@@ -103,8 +103,9 @@ engine/leak_check.sh build-asan/engine/pslice                         # LeakSani
 ## Using pslice
 
 A slice uses one profile and one filament, plus the settings that an OrcaSlicer project's objects,
-parts, modifiers and height ranges carry themselves. Of those only the settings OrcaSlicer applies
-per object or per region are kept, and none that chooses another filament. Loading a project drops
+parts, modifiers and height ranges carry themselves. Of those a setting is kept only where OrcaSlicer
+applies it (object settings on the object; region settings also on parts, modifiers and height ranges;
+a height range's layer height), and none that chooses another filament. Loading a project drops
 support enforcers and blockers, per-plate settings, variable layer height and painting, and prints
 a warning for each. Model parts and negative volumes (cut-outs) are kept. `--no-object-settings`
 slices with the one profile only, as before; it then also drops modifiers and height ranges.

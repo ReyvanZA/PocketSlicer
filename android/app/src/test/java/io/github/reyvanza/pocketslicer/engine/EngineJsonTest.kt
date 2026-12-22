@@ -23,13 +23,13 @@ class EngineJsonTest {
             """{"ok":true,"error":"","hasEmbeddedProfile":false,
                "notices":[{"severity":"info","text":"Own settings of \"tower\" are used: 2 settings","optionKey":""}],
                "noticesWithoutObjectSettings":[{"severity":"warning","text":"Own settings of \"tower\" ignored","optionKey":""}],
-               "objectSettings":[{"object":"tower","scope":"height range","name":"20 to 30 mm","key":"layer_height","value":"0.16"},
-                                 {"object":"tower","scope":"object","name":"","key":"sparse_infill_density","value":"40%"}]}""",
+               "objectSettings":[{"object":"tower","scope":"height range","name":"20 to 30 mm","key":"layer_height","value":"0.16","objectIndex":3},
+                                 {"object":"tower","scope":"object","name":"","key":"sparse_infill_density","value":"40%","objectIndex":3}]}""",
         )
         assertEquals(
             listOf(
-                ObjectSetting("tower", ObjectSetting.HEIGHT_RANGE, "20 to 30 mm", "layer_height", "0.16"),
-                ObjectSetting("tower", ObjectSetting.OBJECT, "", "sparse_infill_density", "40%"),
+                ObjectSetting("tower", ObjectSetting.HEIGHT_RANGE, "20 to 30 mm", "layer_height", "0.16", 3),
+                ObjectSetting("tower", ObjectSetting.OBJECT, "", "sparse_infill_density", "40%", 3),
             ),
             r.objectSettings,
         )
@@ -165,6 +165,10 @@ class EngineJsonTest {
         assertTrue(o.sizeZ.isNaN())
         assertEquals(2, o.instances)
         assertEquals(1, o.negativeVolumes)
+        // An object's place in the model comes from the engine; without it, its place in the list stands in.
+        assertEquals(0, o.index)
+        val indexed = EngineJson.modelInfo("""{"ok":true,"objects":[{"name":"a","index":4},{"name":"b"}]}""")
+        assertEquals(listOf(4, 1), indexed.objects.map { it.index })
         assertEquals(1234L, o.triangles)
         assertTrue(o.fits)
     }

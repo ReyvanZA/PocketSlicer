@@ -40,10 +40,11 @@ decisions the code depends on.
 
 - Per-object settings from a 3MF (Rey, 2026-12-22): the settings that an OrcaSlicer project's
   objects, parts, modifiers and height ranges carry themselves are used in the slice, as the
-  desktop does. Only settings that OrcaSlicer applies per object or per region are kept; anything
-  that chooses another filament is dropped, as are support enforcers and blockers, painting,
-  variable layer height and plate settings, each with a notice. A modifier that is left with no
-  setting is removed. The engine keeps the model it shows and edits as before and a second copy
+  desktop does. A setting is kept only where OrcaSlicer applies it: object settings (layer height,
+  supports, brim) on the object, region settings (walls, infill, speeds) also on parts, modifiers
+  and height ranges, and a height range's layer height. Anything that chooses another filament is
+  dropped, as are support enforcers and blockers, painting, variable layer height and plate
+  settings, each with a notice. A modifier that is left with no setting is removed. The engine keeps the model it shows and edits as before and a second copy
   with the settings; a slice takes the placement from the first and the settings from the second
   (`engine/src/engine.cpp`: `reduce_to_scope`, `model_for_print`). A switch on the model card,
   "Use this project's object settings" (on for every newly opened project), slices with the one

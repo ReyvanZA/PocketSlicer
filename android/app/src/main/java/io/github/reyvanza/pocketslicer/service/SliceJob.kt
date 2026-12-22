@@ -172,7 +172,8 @@ object JobJson {
                                     .put("parts", it.parts)
                                     .put("negativeVolumes", it.negativeVolumes)
                                     .put("triangles", it.triangles)
-                                    .put("fits", it.fits),
+                                    .put("fits", it.fits)
+                                    .put("index", it.index),
                             )
                         }
                     },

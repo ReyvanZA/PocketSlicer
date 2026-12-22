@@ -129,7 +129,7 @@ class JobJsonTest {
             ok = true,
             objectSettings = listOf(
                 ObjectSetting("cube \"A\"", ObjectSetting.HEIGHT_RANGE, "2 to 10 mm", "layer_height", "0.16"),
-                ObjectSetting("tower \u00e9", ObjectSetting.OBJECT, "", "sparse_infill_density", "40%"),
+                ObjectSetting("tower \u00e9", ObjectSetting.OBJECT, "", "sparse_infill_density", "40%", 7),
             ),
         )
         assertEquals(5L to inspection, JobJson.decodeInspection(JobJson.encodeInspection(5, inspection)))
@@ -148,7 +148,7 @@ class JobJsonTest {
             info = ModelInfo(
                 plates = listOf(PlateInfo(0, "Cubes", 2), PlateInfo(1, "Cylinder \u00e9", 1)),
                 selected = 1,
-                objects = listOf(ObjectSummary("cylinder", 30.0, 30.0, 30.5, 2, 3, 1, false, triangles = 256)),
+                objects = listOf(ObjectSummary("cylinder", 30.0, 30.0, 30.5, 2, 3, 1, false, triangles = 256, index = 2)),
                 fitScale = 2.5,
             ),
         )

@@ -9,7 +9,10 @@ file name changed.
 `project_object_settings.3mf` has two objects with settings of their own (an object, a part, a
 modifier and a height range), and `project_odd_object_settings.3mf` has what must be dropped or
 refused (a setting that is not per object, an empty value, a modifier that only chooses a filament,
-unusable height ranges, a layer height the nozzle cannot print).
+unusable height ranges, a layer height the nozzle cannot print). `project_object_setting_places.3mf`
+has settings where OrcaSlicer does not apply them (a layer height on a part, a brim in a modifier and
+in a height range), a part with a place of its own in its object beside a modifier, and two objects
+of one name of which one has a setting.
 
 `orca/` holds real files from OrcaSlicer desktop 2.5.3, supplied by the owner:
 

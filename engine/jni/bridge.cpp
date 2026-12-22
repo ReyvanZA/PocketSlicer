@@ -187,7 +187,8 @@ std::string to_json(const std::vector<ObjectSetting> &settings)
         const ObjectSetting &s = settings[i];
         if (i) out += ',';
         out += "{\"object\":" + json_string(s.object) + ",\"scope\":" + json_string(s.scope) + ",\"name\":" + json_string(s.name) +
-               ",\"key\":" + json_string(s.key) + ",\"value\":" + json_string(s.value) + "}";
+               ",\"key\":" + json_string(s.key) + ",\"value\":" + json_string(s.value) +
+               ",\"objectIndex\":" + std::to_string(s.object_index) + "}";
     }
     return out + "]";
 }
@@ -323,7 +324,8 @@ std::string model_info(const Engine &engine)
                    ",\"sizeY\":" + mm(o.size_y) + ",\"sizeZ\":" + mm(o.size_z) +
                    ",\"instances\":" + std::to_string(o.instances) + ",\"parts\":" + std::to_string(o.parts) +
                    ",\"negativeVolumes\":" + std::to_string(o.negative_volumes) +
-                   ",\"triangles\":" + std::to_string(o.triangles) + ",\"fits\":" + bool_json(o.fits) + "}";
+                   ",\"triangles\":" + std::to_string(o.triangles) + ",\"fits\":" + bool_json(o.fits) +
+                   ",\"index\":" + std::to_string(o.index) + "}";
     }
     return "{\"ok\":true,\"selected\":" + std::to_string(engine.selected_plate()) + ",\"plates\":[" + plates +
            "],\"objects\":[" + objects + "],\"fitScale\":" + json_number(engine.fit_scale()) + "}";

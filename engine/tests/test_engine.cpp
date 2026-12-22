@@ -50,6 +50,7 @@ const std::string EDGE_3MF    = CORPUS + "/generated/project_at_bed_edge.3mf";
 const std::string COPIES_3MF  = CORPUS + "/generated/project_copies.3mf";
 const std::string OBJECT_SETTINGS_3MF = CORPUS + "/generated/project_object_settings.3mf";
 const std::string ODD_SETTINGS_3MF    = CORPUS + "/generated/project_odd_object_settings.3mf";
+const std::string SETTING_PLACES_3MF  = CORPUS + "/generated/project_object_setting_places.3mf";
 
 class ResourcesListener : public Catch::EventListenerBase
 {
@@ -711,9 +712,13 @@ std::vector<Extruded> extruded(const std::string &gcode)
 
 bool near(double a, double b, double tolerance = 0.011) { return std::abs(a - b) <= tolerance; }
 
+// Walls are printed at the layer's height. Bridges inside the model and ironing have heights of their own.
+bool is_wall(const Extruded &e) { return e.type == "Outer wall" || e.type == "Inner wall"; }
+
 bool operator==(const pocketslicer::ObjectSetting &a, const pocketslicer::ObjectSetting &b)
 {
-    return a.object == b.object && a.scope == b.scope && a.name == b.name && a.key == b.key && a.value == b.value;
+    return a.object == b.object && a.scope == b.scope && a.name == b.name && a.key == b.key && a.value == b.value &&
+           a.object_index == b.object_index;
 }
 
 TEST_CASE("a project's own object settings are listed, used by default and switched off on request")
@@ -726,10 +731,10 @@ TEST_CASE("a project's own object settings are listed, used by default and switc
     CHECK(engine.has_object_settings());
     CHECK(engine.use_object_settings());
     const std::vector<pocketslicer::ObjectSetting> expected = {
-        {"wide walls", "object", "", "outer_wall_line_width", "0.8"},
-        {"tower", "part", "tower", "inner_wall_line_width", "0.7"},
-        {"tower", "modifier", "wide infill", "sparse_infill_line_width", "0.9"},
-        {"tower", "height range", "20 to 30 mm", "layer_height", "0.16"},
+        {"wide walls", "object", "", "outer_wall_line_width", "0.8", 0},
+        {"tower", "part", "tower", "inner_wall_line_width", "0.7", 1},
+        {"tower", "modifier", "wide infill", "sparse_infill_line_width", "0.9", 1},
+        {"tower", "height range", "20 to 30 mm", "layer_height", "0.16", 1},
     };
     REQUIRE(r.object_settings.size() == expected.size());
     for (size_t i = 0; i < expected.size(); ++i) {
@@ -766,7 +771,8 @@ TEST_CASE("a project's own object settings are listed, used by default and switc
         if (e.object.empty() || e.z < 0.5)
             continue; // the first layer has a line width of its own
         if (e.object == "wide walls") {
-            CHECK(near(e.height, 0.2));
+            if (is_wall(e))
+                CHECK(near(e.height, 0.2));
             if (e.type == "Outer wall") {
                 CHECK(near(e.width, 0.8));
                 ++wide_outer;
@@ -791,6 +797,8 @@ TEST_CASE("a project's own object settings are listed, used by default and switc
                 ++other_infill;
             }
         }
+        if (!is_wall(e))
+            continue;
         if (e.z > 20.3) {
             CHECK(near(e.height, 0.16, 0.001));
             ++fine_layers;
@@ -817,9 +825,10 @@ TEST_CASE("a project's own object settings are listed, used by default and switc
         INFO(e.object << " " << e.type << " z=" << e.z << " height=" << e.height << " width=" << e.width);
         if (e.object.empty() || e.z < 0.5)
             continue;
-        CHECK(near(e.height, 0.2, 0.001));
-        if (e.type == "Outer wall" || e.type == "Inner wall")
+        if (is_wall(e)) {
+            CHECK(near(e.height, 0.2, 0.001));
             CHECK(near(e.width, 0.65));
+        }
         if (e.type == "Sparse infill")
             CHECK(near(e.width, 0.6));
         ++plain;
@@ -853,7 +862,7 @@ TEST_CASE("moving, turning and scaling reach a slice that uses the project's obj
     CHECK(is.max_y < was.max_y + 40. + 5.);
     int fine = 0;
     for (const Extruded &e : extruded(read_file(after.str())))
-        if (e.object == "tower" && e.z > 20.3 && near(e.height, 0.16, 0.001))
+        if (e.object == "tower" && is_wall(e) && e.z > 20.3 && near(e.height, 0.16, 0.001))
             ++fine;
     CHECK(fine > 50);
 
@@ -867,7 +876,7 @@ TEST_CASE("moving, turning and scaling reach a slice that uses the project's obj
     double top = 0;
     for (const Extruded &e : extruded(read_file(small.str()))) {
         top = std::max(top, e.z);
-        if (!e.object.empty())
+        if (!e.object.empty() && is_wall(e))
             CHECK(near(e.height, 0.2, 0.001));
     }
     CHECK(near(top, 15., 0.05));
@@ -881,7 +890,7 @@ TEST_CASE("object settings that cannot be used are dropped when the project is l
     INFO(r.error);
     REQUIRE(r.ok);
     REQUIRE(engine.plates().size() == 2);
-    CHECK(has_notice(r.notices, "1 modifier ignored: it only chooses another filament"));
+    CHECK(has_notice(r.notices, "1 modifier ignored: it has no setting that a modifier can change"));
     CHECK(has_notice(r.notices, "3 height ranges ignored"));
     CHECK(has_notice(r.notices, "multi-colour"));
     CHECK_FALSE(has_notice(r.notices, "one profile"));
@@ -910,8 +919,102 @@ TEST_CASE("object settings that cannot be used are dropped when the project is l
     CHECK(gcode.find("; skirt_loops = 7") == std::string::npos);
     CHECK(gcode.find("\nT1") == std::string::npos);
     for (const Extruded &e : extruded(gcode))
-        if (!e.object.empty())
+        if (!e.object.empty() && is_wall(e))
             CHECK(near(e.height, 0.2, 0.001));
+}
+
+TEST_CASE("settings are kept only where OrcaSlicer applies them, and objects of one name are told apart")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    auto r = engine.load_model(SETTING_PLACES_3MF);
+    INFO(r.error);
+    REQUIRE(r.ok);
+    // A part and a modifier carry region settings only: the part's layer height of 0.9 mm and its supports,
+    // and the modifier's brim, would not be used. A height range adds its layer height, but no brim.
+    const std::vector<pocketslicer::ObjectSetting> expected = {
+        {"shifted", "part", "shifted", "wall_loops", "4", 0},
+        {"shifted", "modifier", "band", "sparse_infill_density", "60%", 0},
+        {"shifted", "height range", "6 to 10 mm", "layer_height", "0.12", 0},
+        {"shifted", "height range", "6 to 10 mm", "wall_loops", "2", 0},
+        {"twin", "object", "", "wall_loops", "5", 2},
+    };
+    REQUIRE(r.object_settings.size() == expected.size());
+    for (size_t i = 0; i < expected.size(); ++i) {
+        INFO(i << ": " << r.object_settings[i].object << " #" << r.object_settings[i].object_index << " / " << r.object_settings[i].scope
+               << " / " << r.object_settings[i].name << " / " << r.object_settings[i].key << " = " << r.object_settings[i].value);
+        CHECK(r.object_settings[i] == expected[i]);
+    }
+    CHECK(has_notice(r.notices, "1 modifier ignored: it has no setting that a modifier can change"));
+    CHECK(has_notice(r.notices, "Own settings of \"shifted\", \"twin\" are used: 5 settings"));
+
+    // The objects of a plate say which place in the model they have, so that two of one name stay two.
+    auto first = engine.objects();
+    REQUIRE(first.size() == 1);
+    CHECK(first[0].index == 0);
+    REQUIRE(engine.select_plate(1));
+    auto twins = engine.objects();
+    REQUIRE(twins.size() == 2);
+    CHECK(twins[0].name == "twin");
+    CHECK(twins[1].name == "twin");
+    CHECK(twins[0].index == 1);
+    CHECK(twins[1].index == 2);
+
+    // The part's layer height was not kept, so nothing is refused, and the slice has no layer of 0.9 mm.
+    REQUIRE(engine.select_plate(0));
+    CHECK_FALSE(has_error(engine.validate()));
+    TempFile out("setting_places.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    int fine = 0, coarse = 0;
+    for (const Extruded &e : extruded(read_file(out.str()))) {
+        if (e.object.empty() || e.z < 0.5 || !is_wall(e))
+            continue;
+        INFO(e.type << " z=" << e.z << " height=" << e.height);
+        CHECK(e.height < 0.25);
+        if (e.z > 6.2 && e.z < 9.9)
+            fine += near(e.height, 0.12, 0.001);
+        else if (e.z < 5.9)
+            coarse += near(e.height, 0.2, 0.001);
+    }
+    CHECK(fine > 20);
+    CHECK(coarse > 20);
+}
+
+TEST_CASE("a part with a place of its own in its object is sliced where it is shown")
+{
+    // With its modifiers taken out, the one part left has its place moved into the object's copies; the
+    // model with the settings keeps the modifier, and so the part's own place. Both must print the same spot.
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(SETTING_PLACES_3MF).ok);
+    TempFile with("moved_part_with.gcode"), without("moved_part_without.gcode"), moved("moved_part_moved.gcode");
+    auto     s = engine.slice_to_file(with.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    const Extents own = extrusion_extents(with.str());
+    engine.set_use_object_settings(false);
+    REQUIRE(engine.slice_to_file(without.str()).ok);
+    const Extents plain = extrusion_extents(without.str());
+    INFO("with x " << own.min_x << ".." << own.max_x << " y " << own.min_y << ".." << own.max_y);
+    INFO("without x " << plain.min_x << ".." << plain.max_x << " y " << plain.min_y << ".." << plain.max_y);
+    CHECK(near(own.min_x, plain.min_x, 0.05));
+    CHECK(near(own.max_x, plain.max_x, 0.05));
+    CHECK(near(own.min_y, plain.min_y, 0.05));
+    CHECK(near(own.max_y, plain.max_y, 0.05));
+
+    // And it follows a move made on the phone by as much.
+    engine.set_use_object_settings(true);
+    REQUIRE(engine.move_copy(0, 0, -30., 20.));
+    s = engine.slice_to_file(moved.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    const Extents after = extrusion_extents(moved.str());
+    CHECK(near(after.min_x, own.min_x - 30., 0.05));
+    CHECK(near(after.max_x, own.max_x - 30., 0.05));
+    CHECK(near(after.min_y, own.min_y + 20., 0.05));
+    CHECK(near(after.max_y, own.max_y + 20., 0.05));
 }
 
 TEST_CASE("an object's own layer height that the profile cannot print is refused by name")
@@ -942,7 +1045,7 @@ TEST_CASE("an object's own layer height that the profile cannot print is refused
     INFO(s.error);
     REQUIRE(s.ok);
     for (const Extruded &e : extruded(read_file(out.str())))
-        if (!e.object.empty())
+        if (!e.object.empty() && is_wall(e))
             CHECK(near(e.height, 0.2, 0.001));
 }
 
@@ -980,9 +1083,9 @@ TEST_CASE("a project's object settings and modifiers are kept; support volumes, 
     INFO(r.error);
     REQUIRE(r.ok);
     const std::vector<pocketslicer::ObjectSetting> expected = {
-        {"block", "object", "", "wall_loops", "5"},
-        {"block", "part", "tab", "sparse_infill_density", "50%"},
-        {"block", "modifier", "denser top", "sparse_infill_density", "80%"},
+        {"block", "object", "", "wall_loops", "5", 0},
+        {"block", "part", "tab", "sparse_infill_density", "50%", 0},
+        {"block", "modifier", "denser top", "sparse_infill_density", "80%", 0},
     };
     REQUIRE(r.object_settings.size() == expected.size());
     for (size_t i = 0; i < expected.size(); ++i) {
@@ -1165,7 +1268,7 @@ TEST_CASE("the bridge describes plates and objects and places the model")
     CHECK(first.find("\"plates\":[{\"index\":0,\"name\":\"Cubes\",\"objectCount\":2},"
                      "{\"index\":1,\"name\":\"Cylinder\",\"objectCount\":1}]") != std::string::npos);
     CHECK(first.find("{\"name\":\"cube A\",\"sizeX\":20,\"sizeY\":20,\"sizeZ\":20,\"instances\":1,\"parts\":1,"
-                     "\"negativeVolumes\":0,\"triangles\":12,\"fits\":true}") != std::string::npos);
+                     "\"negativeVolumes\":0,\"triangles\":12,\"fits\":true,\"index\":0}") != std::string::npos);
 
     CHECK(bridge::place_model(engine, 2, false, 1., false) == "{\"ok\":false,\"error\":\"The model has no plate 3\"}");
     CHECK(bridge::place_model(engine, 1, false, 1., true) == "{\"ok\":true,\"error\":\"\"}");

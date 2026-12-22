@@ -288,6 +288,30 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual([p.find("metadata[@key='plater_name']").get("value") for p in settings.findall("plate")], ["Dropped", "Refused"])
         self.assertEqual(len(project["filament_settings_id"]), 2)
 
+    def test_object_setting_places_hold_a_moved_part_misplaced_settings_and_twins(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "p.3mf"
+            mc.object_setting_places(path)
+            _, settings, _, _ = read_project(path)
+            with zipfile.ZipFile(path) as z:
+                ranges = ET.fromstring(z.read("Metadata/layer_config_ranges.xml"))
+        shifted, first_twin, second_twin = settings.findall("object")
+        part, band, supports_only = shifted.findall("part")
+        # Only the part has a place of its own in the object: 15 mm along X, written row by row.
+        self.assertEqual(part.find("metadata[@key='matrix']").get("value"), "1 0 0 15 0 1 0 0 0 0 1 0 0 0 0 1")
+        self.assertEqual(band.find("metadata[@key='matrix']").get("value"), "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1")
+        self.assertEqual({m.get("key") for m in part.findall("metadata")},
+                         {"name", "matrix", "extruder", "layer_height", "enable_support", "wall_loops"})
+        self.assertEqual({m.get("key") for m in band.findall("metadata")}, {"name", "matrix", "extruder", "sparse_infill_density", "brim_width"})
+        self.assertEqual({m.get("key") for m in supports_only.findall("metadata")}, {"name", "matrix", "extruder", "enable_support"})
+        only = ranges.find("object[@id='1']/range")
+        self.assertEqual({o.get("opt_key"): o.text for o in only.findall("option")},
+                         {"extruder": "0", "layer_height": "0.12", "brim_width": "5", "wall_loops": "2"})
+        self.assertEqual([o.find("metadata[@key='name']").get("value") for o in (first_twin, second_twin)], ["twin", "twin"])
+        self.assertIsNone(first_twin.find("metadata[@key='wall_loops']"))
+        self.assertEqual(second_twin.find("metadata[@key='wall_loops']").get("value"), "5")
+        self.assertEqual([p.find("metadata[@key='plater_name']").get("value") for p in settings.findall("plate")], ["Moved part", "Twins"])
+
     def test_projects_without_height_ranges_have_no_ranges_file(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "p.3mf"

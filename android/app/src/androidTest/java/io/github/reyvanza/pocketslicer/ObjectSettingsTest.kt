@@ -58,15 +58,16 @@ class ObjectSettingsTest {
             assertTrue(used.error, used.ok)
             assertEquals(
                 listOf(
-                    ObjectSetting("wide walls", ObjectSetting.OBJECT, "", "outer_wall_line_width", "0.8"),
-                    ObjectSetting("tower", ObjectSetting.PART, "tower", "inner_wall_line_width", "0.7"),
-                    ObjectSetting("tower", ObjectSetting.MODIFIER, "wide infill", "sparse_infill_line_width", "0.9"),
-                    ObjectSetting("tower", ObjectSetting.HEIGHT_RANGE, "20 to 30 mm", "layer_height", "0.16"),
+                    ObjectSetting("wide walls", ObjectSetting.OBJECT, "", "outer_wall_line_width", "0.8", 0),
+                    ObjectSetting("tower", ObjectSetting.PART, "tower", "inner_wall_line_width", "0.7", 1),
+                    ObjectSetting("tower", ObjectSetting.MODIFIER, "wide infill", "sparse_infill_line_width", "0.9", 1),
+                    ObjectSetting("tower", ObjectSetting.HEIGHT_RANGE, "20 to 30 mm", "layer_height", "0.16", 1),
                 ),
                 used.objectSettings,
             )
             assertTrue(used.notices.toString(), used.notices.any { "are used: 4 settings" in it.text })
             assertTrue(used.notices.toString(), used.notices.none { it.severity != EngineMessage.Severity.INFO })
+            assertEquals(listOf(0, 1), used.info.objects.map { it.index })
 
             val ignored = withTimeout(60_000) { client.inspect(file.path, "", Placement(useObjectSettings = false)) }
             assertTrue(ignored.error, ignored.ok)

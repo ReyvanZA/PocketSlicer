@@ -174,8 +174,10 @@ def write_project(path, objects, plates, filaments=1):
             comps.append(f'    <component p:path="/3D/Objects/object_1.model" objectid="{next_id}" '
                          'transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n')
             meta = "".join(f'      <metadata key="{k}" value="{v}"/>\n' for k, v in settings.items())
+            # A part's own place in its object, row by row; OrcaSlicer saves the mesh where it shows.
+            dx, dy, dz = obj.get("moved", {}).get(name, (0, 0, 0))
             parts_xml.append(f'    <part id="{next_id}" subtype="{subtype}">\n      <metadata key="name" value="{name}"/>\n'
-                             '      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>\n'
+                             f'      <metadata key="matrix" value="1 0 0 {dx:g} 0 1 0 {dy:g} 0 0 1 {dz:g} 0 0 0 1"/>\n'
                              f'{meta}    </part>\n')
             next_id += 1
         components.append(f'  <object id="{parent}" type="model">\n   <components>\n{"".join(comps)}   </components>\n  </object>\n')
@@ -291,6 +293,28 @@ def odd_object_settings(path):
          "ranges": [(2, 6, {"extruder": "0", "layer_height": "0.01"})]},
     ], [("Dropped", [0]), ("Refused", [1])], filaments=2)
 
+def object_setting_places(path):
+    """Settings in places where OrcaSlicer does not apply them, a part with a place of its own in its
+    object, and two objects of one name. Plate 1: a part and a modifier carry object settings (layer
+    height, supports, brim) beside ones they may carry, a modifier carries nothing else, and a height
+    range carries a brim. Plate 2: of two objects called "twin" only the second has a setting."""
+    plate2 = BED * PLATE_GAP
+    write_project(path, [
+        {"name": "shifted", "x": 110, "y": 110, "settings": {"extruder": "1"}, "moved": {"shifted": (15, 0, 0)},
+         "parts": [
+             ("shifted", "normal_part", centered_box(20, 20, 10),
+              {"extruder": "1", "layer_height": "0.9", "enable_support": "1", "wall_loops": "4"}),
+             ("band", "modifier_part", translate(centered_box(20, 20, 4), 0, 0, 2),
+              {"extruder": "0", "sparse_infill_density": "60%", "brim_width": "5"}),
+             ("supports only", "modifier_part", translate(centered_box(10, 10, 4), 0, 0, 2), {"extruder": "0", "enable_support": "1"}),
+         ],
+         "ranges": [(6, 10, {"extruder": "0", "layer_height": "0.12", "brim_width": "5", "wall_loops": "2"})]},
+        {"name": "twin", "x": plate2 + 80, "y": 110, "settings": {"extruder": "1"},
+         "parts": [("twin", "normal_part", centered_box(20, 20, 20), {"extruder": "1"})]},
+        {"name": "twin", "x": plate2 + 140, "y": 110, "settings": {"extruder": "1", "wall_loops": "5"},
+         "parts": [("twin", "normal_part", centered_box(20, 20, 20), {"extruder": "1"})]},
+    ], [("Moved part", [0]), ("Twins", [1, 2])])
+
 def at_bed_edge(path):
     write_project(path, [{"name": "edge cube", "x": 12, "y": 110,
                           "parts": [("edge cube", "normal_part", centered_box(20, 20, 20), {})]}], [("", [0])])
@@ -308,6 +332,7 @@ PROJECTS = {
     "project_copies.3mf": copies_on_two_plates,
     "project_object_settings.3mf": object_settings,
     "project_odd_object_settings.3mf": odd_object_settings,
+    "project_object_setting_places.3mf": object_setting_places,
 }
 
 def main():

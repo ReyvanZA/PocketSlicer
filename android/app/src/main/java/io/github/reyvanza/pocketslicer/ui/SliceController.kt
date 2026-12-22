@@ -52,7 +52,7 @@ data class UiState(
 
     // The own settings of the objects on the chosen plate.
     val objectSettings: List<ObjectSetting>
-        get() = inspection?.let { i -> ObjectSettings.onPlate(i.objectSettings, i.info.objects.map { it.name }, i.info.plates.size) }.orEmpty()
+        get() = inspection?.let { ObjectSettings.onPlate(it.objectSettings, it.info.objects) }.orEmpty()
 
     fun session(): SavedSession? = model?.let {
         SavedSession(

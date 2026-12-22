@@ -1125,8 +1125,8 @@ class SliceControllerTest {
     }
 
     private val ownSettings = listOf(
-        ObjectSetting("cube", ObjectSetting.OBJECT, "", "wall_loops", "5"),
-        ObjectSetting("cylinder", ObjectSetting.HEIGHT_RANGE, "2 to 6 mm", "layer_height", "0.12"),
+        ObjectSetting("cube", ObjectSetting.OBJECT, "", "wall_loops", "5", 0),
+        ObjectSetting("cylinder", ObjectSetting.HEIGHT_RANGE, "2 to 6 mm", "layer_height", "0.12", 1),
     )
 
     private fun projectWithObjectSettings() {
@@ -1139,7 +1139,7 @@ class SliceControllerTest {
                     if (client.placements.last().useObjectSettings) EngineMessage(EngineMessage.Severity.INFO, "Own settings are used")
                     else EngineMessage(EngineMessage.Severity.WARNING, "Own settings ignored"),
                 ),
-                info = ModelInfo(plates, plate, listOf(ObjectSummary(shown, 20.0, 20.0, 20.0)), 0.0),
+                info = ModelInfo(plates, plate, listOf(ObjectSummary(shown, 20.0, 20.0, 20.0, index = plate)), 0.0),
                 objectSettings = ownSettings,
             )
         }

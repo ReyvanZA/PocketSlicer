@@ -21,6 +21,7 @@ PARTS = CORPUS / "generated" / "project_parts_and_modifiers.3mf"
 EDGE = CORPUS / "generated" / "project_at_bed_edge.3mf"
 OBJECT_SETTINGS = CORPUS / "generated" / "project_object_settings.3mf"
 ODD_SETTINGS = CORPUS / "generated" / "project_odd_object_settings.3mf"
+SETTING_PLACES = CORPUS / "generated" / "project_object_setting_places.3mf"
 PSLICE = os.environ.get("PSLICE")
 
 @unittest.skipUnless(PSLICE, "set PSLICE to the built pslice binary")
@@ -110,6 +111,17 @@ class PsliceCliTests(unittest.TestCase):
             "tower\theight range\t20 to 30 mm\tlayer_height\t0.16",
         ])
         self.assertIn('info: Own settings of "wide walls", "tower" are used: 4 settings', proc.stderr)
+        # A setting is listed only where OrcaSlicer applies it: no layer height of a part, no brim of a modifier.
+        proc = self.run_pslice("--list-object-settings", SETTING_PLACES)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines(), [
+            "shifted\tpart\tshifted\twall_loops\t4",
+            "shifted\tmodifier\tband\tsparse_infill_density\t60%",
+            "shifted\theight range\t6 to 10 mm\tlayer_height\t0.12",
+            "shifted\theight range\t6 to 10 mm\twall_loops\t2",
+            "twin\tobject\t\twall_loops\t5",
+        ])
+        self.assertIn("1 modifier ignored: it has no setting that a modifier can change", proc.stderr)
         for model in (CUBE, TWO_PLATES):
             with self.subTest(model=model):
                 proc = self.run_pslice("--list-object-settings", model)
@@ -148,7 +160,7 @@ class PsliceCliTests(unittest.TestCase):
         self.assertNotIn("are used", proc.stderr)
         proc = self.run_pslice("--quiet", "--profile", PROJECT, ODD_SETTINGS, "-o", self.out)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("1 modifier ignored: it only chooses another filament", proc.stderr)
+        self.assertIn("1 modifier ignored: it has no setting that a modifier can change", proc.stderr)
         self.assertIn("3 height ranges ignored", proc.stderr)
 
     def test_center_fixes_a_skirt_off_the_bed(self):

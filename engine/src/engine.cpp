@@ -486,27 +486,45 @@ bool chooses_a_filament(const std::string &key)
     return key == "extruder" || boost::algorithm::ends_with(key, "_filament") || boost::algorithm::ends_with(key, "_filament_id");
 }
 
-// The settings an object, a part, a modifier or a height range may carry: OrcaSlicer's own lists of
-// object and region settings, which are the only ones it applies from there, without those that
-// choose a filament. Printer settings such as post_process are in neither list.
-const std::unordered_set<std::string> &object_setting_keys()
+// Where in an object a setting is carried. OrcaSlicer applies object settings (layer height, supports,
+// brim, ...) only from the object itself, region settings (walls, infill, speeds, ...) from the object,
+// its parts, its modifiers and its height ranges, and from a height range also its layer height.
+enum class SettingsOf { Object, Volume, HeightRange };
+
+// OrcaSlicer's own list of object or of region settings, without those that choose a filament. Printer
+// settings such as post_process are in neither list.
+const std::unordered_set<std::string> &setting_keys(bool of_regions)
 {
-    static const std::unordered_set<std::string> keys = [] {
+    auto without_filaments = [](const t_config_option_keys &list) {
         std::unordered_set<std::string> out;
-        for (const t_config_option_keys &list : {PrintObjectConfig::defaults().keys(), PrintRegionConfig::defaults().keys()})
-            for (const std::string &key : list)
-                if (!chooses_a_filament(key))
-                    out.insert(key);
+        for (const std::string &key : list)
+            if (!chooses_a_filament(key))
+                out.insert(key);
         return out;
-    }();
-    return keys;
+    };
+    static const std::unordered_set<std::string> object_keys = without_filaments(PrintObjectConfig::defaults().keys());
+    static const std::unordered_set<std::string> region_keys = without_filaments(PrintRegionConfig::defaults().keys());
+    return of_regions ? region_keys : object_keys;
 }
 
-DynamicPrintConfig kept_settings(const DynamicPrintConfig &own)
+bool is_kept_setting(const std::string &key, SettingsOf where)
+{
+    if (setting_keys(true).count(key))
+        return true;
+    switch (where) {
+    case SettingsOf::Object: return setting_keys(false).count(key) > 0;
+    case SettingsOf::HeightRange: return key == "layer_height";
+    case SettingsOf::Volume: break;
+    }
+    return false;
+}
+
+// What OrcaSlicer would apply of the settings carried there. The rest would only be listed, not used.
+DynamicPrintConfig kept_settings(const DynamicPrintConfig &own, SettingsOf where)
 {
     DynamicPrintConfig out;
     for (const std::string &key : own.keys()) {
-        if (!object_setting_keys().count(key))
+        if (!is_kept_setting(key, where))
             continue;
         const ConfigOption *option = own.option(key);
         if (option == nullptr)
@@ -538,7 +556,7 @@ struct OutOfScope
 };
 
 // Takes out of a loaded model what PocketSlicer does not slice. With keep_object_settings an object's,
-// a part's, a modifier's and a height range's own settings stay, as far as object_setting_keys() goes;
+// a part's, a modifier's and a height range's own settings stay, as far as OrcaSlicer applies them there (kept_settings);
 // without, everything is sliced with the one profile.
 OutOfScope reduce_to_scope(Model &model, bool keep_object_settings)
 {
@@ -547,7 +565,7 @@ OutOfScope reduce_to_scope(Model &model, bool keep_object_settings)
         bool settings = has_settings_besides_extruder(object->config);
         out.multi_colour |= uses_another_filament(object->config);
         if (keep_object_settings)
-            object->config.assign_config(kept_settings(object->config.get()));
+            object->config.assign_config(kept_settings(object->config.get(), SettingsOf::Object));
         else
             object->config.reset();
         if (!object->layer_height_profile.empty()) {
@@ -559,7 +577,7 @@ OutOfScope reduce_to_scope(Model &model, bool keep_object_settings)
                 t_layer_config_ranges kept;
                 for (const auto &[range, config] : object->layer_config_ranges) {
                     out.multi_colour |= uses_another_filament(config);
-                    DynamicPrintConfig own = kept_settings(config.get());
+                    DynamicPrintConfig own = kept_settings(config.get(), SettingsOf::HeightRange);
                     if (usable_height_range(range, own))
                         kept[range].assign_config(std::move(own));
                     else
@@ -586,9 +604,9 @@ OutOfScope reduce_to_scope(Model &model, bool keep_object_settings)
             }
             if (modifier) {
                 out.multi_colour |= uses_another_filament(volume->config);
-                DynamicPrintConfig own = kept_settings(volume->config.get());
+                DynamicPrintConfig own = kept_settings(volume->config.get(), SettingsOf::Volume);
                 if (own.empty()) {
-                    // Nothing is left of a modifier that only chose a filament.
+                    // Nothing is left of a modifier that only chose a filament or carried settings of the whole object.
                     ++out.empty_modifiers;
                     object->delete_volume(i);
                     continue;
@@ -598,7 +616,7 @@ OutOfScope reduce_to_scope(Model &model, bool keep_object_settings)
                 settings |= has_settings_besides_extruder(volume->config);
                 out.multi_colour |= uses_another_filament(volume->config) || volume->is_mm_painted();
                 if (keep_object_settings)
-                    volume->config.assign_config(kept_settings(volume->config.get()));
+                    volume->config.assign_config(kept_settings(volume->config.get(), SettingsOf::Volume));
                 else
                     volume->config.reset();
             }
@@ -660,16 +678,36 @@ const char *const SCOPE_RANGE    = "height range";
 std::vector<ObjectSetting> list_object_settings(const Model &model)
 {
     std::vector<ObjectSetting> out;
-    auto add = [&out](const ModelObject &object, const char *scope, const std::string &name, const DynamicPrintConfig &config) {
-        for (const std::string &key : config.keys())
-            out.push_back({object.name, scope, name, key, config.opt_serialize(key)});
-    };
-    for (const ModelObject *object : model.objects) {
-        add(*object, SCOPE_OBJECT, std::string(), object->config.get());
-        for (const ModelVolume *volume : object->volumes)
-            add(*object, volume->is_modifier() ? SCOPE_MODIFIER : SCOPE_PART, volume->name, volume->config.get());
-        for (const auto &[range, config] : object->layer_config_ranges)
-            add(*object, SCOPE_RANGE, range_name(range), config.get());
+    for (size_t index = 0; index < model.objects.size(); ++index) {
+        const ModelObject &object = *model.objects[index];
+        auto add = [&out, &object, index](const char *scope, const std::string &name, const DynamicPrintConfig &config) {
+            for (const std::string &key : config.keys())
+                out.push_back({object.name, scope, name, key, config.opt_serialize(key), int(index)});
+        };
+        add(SCOPE_OBJECT, std::string(), object.config.get());
+        for (const ModelVolume *volume : object.volumes)
+            add(volume->is_modifier() ? SCOPE_MODIFIER : SCOPE_PART, volume->name, volume->config.get());
+        for (const auto &[range, config] : object.layer_config_ranges)
+            add(SCOPE_RANGE, range_name(range), config.get());
+    }
+    return out;
+}
+
+// For each object, the matrix that makes a copy's place in `project` out of its place in `reduced`, the
+// same model with more of its volumes taken out; nothing where the two places are the same. Every copy
+// of an object differs by the same matrix: the place in the object of the one part that was left.
+std::vector<std::optional<Transform3d>> unfold_of(const Model &reduced, const Model &project)
+{
+    std::vector<std::optional<Transform3d>> out(reduced.objects.size());
+    for (size_t o = 0; o < reduced.objects.size() && o < project.objects.size(); ++o) {
+        const ModelObject &a = *reduced.objects[o];
+        const ModelObject &b = *project.objects[o];
+        if (a.instances.empty() || b.instances.empty())
+            continue;
+        const Transform3d &in_reduced = a.instances.front()->get_transformation().get_matrix();
+        const Transform3d &in_project = b.instances.front()->get_transformation().get_matrix();
+        if (!in_reduced.isApprox(in_project))
+            out[o] = in_reduced.inverse() * in_project;
     }
     return out;
 }
@@ -681,8 +719,8 @@ void add_scope_notices(const OutOfScope &gone, int plates_with_settings, bool ob
     if (gone.modifiers > 0)
         warn(count_of(gone.modifiers, "modifier", "modifiers") + " ignored" + one_profile);
     if (gone.empty_modifiers > 0)
-        warn(count_of(gone.empty_modifiers, "modifier", "modifiers") + " ignored: " + (gone.empty_modifiers == 1 ? "it only chooses" : "they only choose") +
-             " another filament");
+        warn(count_of(gone.empty_modifiers, "modifier", "modifiers") + " ignored: " + (gone.empty_modifiers == 1 ? "it has" : "they have") +
+             " no setting that a modifier can change");
     if (gone.seam_markers > 0)
         warn(count_of(gone.seam_markers, "seam marker", "seam markers") + " ignored: seams follow the profile's settings");
     if (gone.support_volumes > 0)
@@ -780,6 +818,11 @@ struct Engine::Impl
     std::optional<Model>       project;
     std::vector<ObjectSetting> object_settings;
     bool                       use_object_settings = true;
+    // Per object, what turns a copy's place in `model` into its place in `project`; empty where the two
+    // are the same. When a modifier is taken out and one part is left, OrcaSlicer moves that part's own
+    // place in the object into the object's copies (ModelObject::delete_volume). `model` loses every
+    // modifier and `project` keeps those with settings, so only `model` may have been changed that way.
+    std::vector<std::optional<Transform3d>> project_unfold;
 
     std::mutex         print_mutex;
     Print             *print = nullptr;
@@ -957,6 +1000,8 @@ struct Engine::Impl
     {
         if (!slices_object_settings() || project->objects.size() != model.objects.size())
             return model;
+        if (project_unfold.size() != model.objects.size())
+            return model;
         Model out = *project;
         for (size_t o = 0; o < out.objects.size(); ++o) {
             ModelObject       &to   = *out.objects[o];
@@ -964,7 +1009,11 @@ struct Engine::Impl
             if (to.instances.size() != from.instances.size())
                 return model;
             for (size_t i = 0; i < to.instances.size(); ++i) {
-                to.instances[i]->set_transformation(from.instances[i]->get_transformation());
+                if (project_unfold[o])
+                    to.instances[i]->set_transformation(
+                        Geometry::Transformation(from.instances[i]->get_transformation().get_matrix() * *project_unfold[o]));
+                else
+                    to.instances[i]->set_transformation(from.instances[i]->get_transformation());
                 to.instances[i]->printable = from.instances[i]->printable;
             }
             to.invalidate_bounding_box();
@@ -991,6 +1040,7 @@ struct Engine::Impl
         selected = 0;
         project.reset();
         object_settings.clear();
+        project_unfold.clear();
         use_object_settings = true;
     }
 };
@@ -1129,6 +1179,7 @@ LoadResult Engine::load_model(const std::string &path)
             result.notices.push_back(make_message(Severity::Info, "Own settings of " + join_names(names) + " are used: " +
                                                                       count_of(int(d.object_settings.size()), "setting", "settings")));
             add_scope_notices(kept, plates_with_settings, true, result.notices);
+            d.project_unfold = unfold_of(d.model, *project);
             d.project = std::move(project);
         }
     }
@@ -1166,11 +1217,13 @@ std::vector<ObjectInfo> Engine::objects() const
         config = d.full_config();
         d.model.update_print_volume_state(d.build_volume(config, d.plate_origin(config, d.selected)));
     }
-    for (const ModelObject *object : d.model.objects) {
-        const std::vector<size_t> here = d.instances_on_selected_plate(*object);
+    for (size_t index = 0; index < d.model.objects.size(); ++index) {
+        const ModelObject        *object = d.model.objects[index];
+        const std::vector<size_t> here   = d.instances_on_selected_plate(*object);
         if (here.empty())
             continue;
         ObjectInfo info;
+        info.index     = int(index);
         info.name      = object->name;
         info.instances = int(here.size());
         BoundingBoxf3 box;
