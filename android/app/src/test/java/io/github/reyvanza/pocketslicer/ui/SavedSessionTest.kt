@@ -25,13 +25,16 @@ class SavedSessionTest {
         assertTrue(SavedSession.fromJson("""{"name":"a","type":"stl","path":"/x","size":1}""")!!.thumbnail)
         val plain = SavedSession("a.stl", ModelType.STL, "/c/model.stl", 10)
         assertEquals(plain, SavedSession.fromJson(plain.toJson()))
+        val obj = SavedSession("a.obj", ModelType.OBJ, "/c/model.obj", 10, layFlat = true)
+        assertEquals(obj, SavedSession.fromJson(obj.toJson()))
+        assertEquals(ModelType.OBJ, SavedSession.fromJson("""{"name":"a","type":"obj","path":"/x","size":1}""")!!.modelType)
     }
 
     @Test
     fun damagedOrOddInputGivesNullOrSafeValues() {
         assertNull(SavedSession.fromJson(null))
         assertNull(SavedSession.fromJson("not json"))
-        assertNull(SavedSession.fromJson("""{"name":"a","type":"obj","path":"/x","size":1}"""))
+        assertNull(SavedSession.fromJson("""{"name":"a","type":"step","path":"/x","size":1}"""))
         val odd = SavedSession.fromJson("""{"name":"a","type":"stl","path":"/x","size":1,"scale":1e308,"plate":-3,"walls":99,"layerHeight":-1,"support":"BOGUS"}""")!!
         assertEquals(1.0, odd.scale, 0.0)
         assertEquals(0, odd.plate)

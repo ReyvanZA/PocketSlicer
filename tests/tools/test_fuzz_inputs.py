@@ -2,11 +2,13 @@ import io
 import os
 import random
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 from tools import fuzz_inputs
 
@@ -58,7 +60,34 @@ class MutatorTests(unittest.TestCase):
 
     def test_the_corpus_has_seeds_of_every_kind(self):
         suffixes = {p.suffix for p in fuzz_inputs.find_seeds(CORPUS)}
-        self.assertEqual(suffixes, {".stl", ".3mf", ".gcode"})
+        self.assertEqual(suffixes, {".stl", ".obj", ".3mf", ".gcode"})
+
+    def test_an_obj_is_damaged_as_text(self):
+        data = (CORPUS / "generated" / "cube_20mm_quads.obj").read_bytes()
+        changed = 0
+        for i in range(50):
+            mutated = fuzz_inputs.mutate(random.Random(i), ".obj", data)
+            self.assertIsInstance(mutated, bytes)
+            changed += mutated != data
+        self.assertGreater(changed, 40)
+
+    def test_a_damaged_obj_is_sliced_listed_or_measured_like_an_stl(self):
+        seen = set()
+        with tempfile.TemporaryDirectory() as d:
+            for i in range(40):
+                runs = []
+                def fake(argv, **kwargs):
+                    runs.append(argv)
+                    return subprocess.CompletedProcess(argv, 1, "", "")
+                with mock.patch.object(fuzz_inputs.subprocess, "run", fake):
+                    finding, mutated, argv, _ = fuzz_inputs.run_one(
+                        "pslice", CORPUS / "generated" / "cube_20mm.obj", i, "s", CORPUS / "orca" / "ender3pro_profile.3mf", 5, Path(d))
+                self.assertIsNone(finding)
+                self.assertEqual(mutated.suffix, ".obj")
+                self.assertNotIn("--profile-info", argv)
+                self.assertIn(str(mutated), argv)
+                seen.add("plates" if "--list-plates" in argv else "objects" if "--objects" in argv else "slice")
+        self.assertEqual(seen, {"slice", "plates", "objects"})
 
 class AsciiStlTests(unittest.TestCase):
     def test_ascii_binary_and_binary_with_a_solid_header(self):

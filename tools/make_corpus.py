@@ -12,9 +12,14 @@ PROFILE_PROJECT = ROOT / "test-corpus" / "orca" / "ender3pro_profile.3mf"
 BED = 220.0
 PLATE_GAP = 1.2
 
+BOX_QUADS = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+
+def box_corners(sx, sy, sz):
+    return [(x * sx, y * sy, z * sz) for z in (0, 1) for y in (0, 1) for x in (0, 1)]
+
 def box(sx, sy, sz):
-    v = [(x * sx, y * sy, z * sz) for z in (0, 1) for y in (0, 1) for x in (0, 1)]
-    quads = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+    v = box_corners(sx, sy, sz)
+    quads = BOX_QUADS
     tris = []
     for a, b, c, d in quads:
         tris += [(v[a], v[b], v[c]), (v[a], v[c], v[d])]
@@ -68,6 +73,44 @@ MODELS = {
 }
 
 OPEN_MODELS = {"open_cube.stl"}
+
+def obj_number(value):
+    return repr(float(value))
+
+def obj_triangles(name, tris):
+    """An OBJ of triangles that share vertices, numbered in the order the triangles first use them."""
+    index, faces = {}, []
+    for t in tris:
+        faces.append([index.setdefault(p, len(index) + 1) for p in t])
+    lines = ["# PocketSlicer test corpus", "o " + name]
+    lines += ["v " + " ".join(obj_number(k) for k in p) for p in index]
+    lines += ["f " + " ".join(str(i) for i in face) for face in faces]
+    return "\n".join(lines) + "\n"
+
+def obj_quad_box(name, sx, sy, sz):
+    """A box as a modelling program exports it: a material file, normals, texture coordinates and
+    four-cornered faces. The material file is not part of the corpus; a phone never gets it either."""
+    corners = box_corners(sx, sy, sz)
+    lines = ["# PocketSlicer test corpus", "mtllib " + name + ".mtl", "o " + name]
+    lines += ["v " + " ".join(obj_number(k) for k in p) for p in corners]
+    lines += ["vt 0.0 0.0", "vt 1.0 0.0", "vt 1.0 1.0", "vt 0.0 1.0"]
+    for quad in BOX_QUADS:
+        a, b, c = (corners[i] for i in quad[:3])
+        lines.append("vn " + " ".join(obj_number(round(k, 6) + 0.0) for k in normal((a, b, c))))
+    lines += ["usemtl Material", "s 0"]
+    for n, quad in enumerate(BOX_QUADS, start=1):
+        lines.append("f " + " ".join(f"{corner + 1}/{t}/{n}" for t, corner in enumerate(quad, start=1)))
+    return "\n".join(lines) + "\n"
+
+OBJ_MODELS = {
+
+    "cube_20mm.obj": lambda: obj_triangles("cube_20mm", box(20, 20, 20)),
+
+    "cube_20mm_quads.obj": lambda: obj_quad_box("cube_20mm_quads", 20, 20, 20),
+}
+
+def write_obj(path, text):
+    Path(path).write_text(text, encoding="ascii", newline="\n")
 
 def translate(tris, dx, dy, dz):
     return [tuple((x + dx, y + dy, z + dz) for x, y, z in t) for t in tris]
@@ -219,6 +262,9 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     for name, make in MODELS.items():
         write_stl(out / name, make())
+        print(out / name)
+    for name, make in OBJ_MODELS.items():
+        write_obj(out / name, make())
         print(out / name)
     for name, make in PROJECTS.items():
         make(out / name)

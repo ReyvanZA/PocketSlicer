@@ -109,7 +109,12 @@ class ModelDownloader(
         val stream = CancelableStream(reply.body, canceled)
         val body = if (type != null && type.startsWith("text/")) {
             val header = ModelFiles.readHeader(stream)
-            if (ModelFiles.detect(null, header, 0) == null) throw IOException(NOT_A_MODEL)
+            // Text is taken for a model by what it holds, not by its name. Only an OBJ, which has
+            // no signature, also goes by a name that ends in .obj.
+            val objName = name?.takeIf { it.endsWith(".obj", ignoreCase = true) }
+            val found = ModelFiles.detect(objName, header, 0) ?: throw IOException(NOT_A_MODEL)
+            // The importer goes by the name first: text that reads as an OBJ under another model's name would fail there.
+            if (found == ModelType.OBJ && name != null && objName == null) throw IOException(NOT_A_MODEL)
             SequenceInputStream(ByteArrayInputStream(header), stream)
         } else {
             stream
@@ -146,7 +151,7 @@ class ModelDownloader(
         private val PAGE_TYPES = setOf("text/html", "application/xhtml+xml", "application/json")
 
         fun isModelName(name: String?): Boolean =
-            name != null && name.substringAfterLast('.', "").lowercase().let { it == "stl" || it == "3mf" }
+            name != null && name.substringAfterLast('.', "").lowercase().let { ext -> ModelType.entries.any { it.extension == ext } }
 
         fun fileNameFrom(header: String?): String? {
             if (header == null) return null

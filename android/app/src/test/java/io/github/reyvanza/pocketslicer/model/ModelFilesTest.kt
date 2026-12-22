@@ -63,10 +63,105 @@ class ModelFilesTest {
         assertNull(ModelFiles.detect("empty.stl", ByteArray(0), 0))
     }
 
+    private fun header(text: String) = text.toByteArray(Charsets.UTF_8).let { it.copyOf(minOf(it.size, ModelFiles.HEADER_BYTES)) }
+
+    @Test
+    fun detectsTheCorpusObjs() {
+        val files = corpus.listFiles { _, n -> n.endsWith(".obj") }!!
+        assertEquals(2, files.size)
+        for (f in files) {
+            val header = f.readBytes().copyOf(ModelFiles.HEADER_BYTES)
+            assertEquals(f.name, ModelType.OBJ, ModelFiles.detect(f.name, header, f.length()))
+            assertEquals(f.name, ModelType.OBJ, ModelFiles.detect(f.name.uppercase(), header, f.length()))
+            assertEquals(f.name, ModelType.OBJ, ModelFiles.detect(null, header, f.length()))
+            assertEquals(f.name, ModelType.OBJ, ModelFiles.detect("download", header, -1))
+            assertNull(f.name, ModelFiles.detect("notes.txt", header, f.length()))
+        }
+    }
+
+    @Test
+    fun anObjIsToldByItsLines() {
+        val models = listOf(
+            "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
+            "# Blender 4.2\r\n# www.blender.org\r\nmtllib cube.mtl\r\no Cube\r\nv 1.000000 1.000000 -1.000000\r\nv 1.0 -1.0 -1.0\r\n",
+            "\n\n  \tv 0 0 0\rv 1 0 0\rvn 0 0 1\rvt 0 0\rvp 0\rg\rs off\rusemtl red\rl 1 2\rp 1\rf 1//1 2//1 1//1\r",
+            "\uFEFF# made on Windows\nv 0 0 0\n",
+            "# caf\u00e9 \u6a21\u578b\ng part\nv 0 0 0\n",
+            "# export\nmaplib tex.lib\nusemap wood\ncstype bezier\ndeg 3\nv 0 0 0\n",
+            "mg 1 0.5\nshadow_obj s.obj\nlod 1\nbevel off\nv 0 0 0\nend\n",
+        )
+        for (text in models) {
+            for (name in listOf("part.obj", "PART.OBJ", null, "", "part")) {
+                assertEquals("$name: $text", ModelType.OBJ, ModelFiles.detect(name, header(text), text.length.toLong()))
+            }
+            for (name in listOf("part.txt", "part.obj.bak", "part.3mf")) assertNull("$name: $text", ModelFiles.detect(name, header(text), text.length.toLong()))
+        }
+    }
+
+    @Test
+    fun aLastLineCutShortByTheHeaderStillCounts() {
+        for (tail in listOf("usemtl", "usem", "mtllib a.mtl", "mtl", "v", "vn 0 0 1", "f 1/1/1 2/2/2 3/3/3", "o", "#", "")) {
+            val text = "# " + "x".repeat(ModelFiles.HEADER_BYTES - 11 - tail.length) + "\nv 0 0 0\n" + tail
+            assertEquals(ModelFiles.HEADER_BYTES, text.length)
+            assertEquals(tail, ModelType.OBJ, ModelFiles.detect(null, header(text), 500))
+        }
+        // The same cut word in a file that ends there is not a keyword, and neither is other text.
+        assertNull(ModelFiles.detect("a.obj", header("v 0 0 0\nusem"), 12))
+        assertNull(ModelFiles.detect("a.obj", header("v 0 0 0\nxyz"), 11))
+        val other = "v 0 0 0\n" + "x".repeat(200)
+        assertNull(ModelFiles.detect("a.obj", header(other), other.length.toLong()))
+    }
+
+    @Test
+    fun anObjNameAloneIsNotEnough() {
+        val comments = "# exported model\n# " + "-".repeat(120) + "\n"
+        assertEquals(ModelType.OBJ, ModelFiles.detect("part.obj", header(comments), comments.length.toLong()))
+        assertNull(ModelFiles.detect(null, header(comments), comments.length.toLong()))
+        assertNull(ModelFiles.detect("README", header("# Bracket\n\n## Printing\n"), 24))
+
+        val notModels = listOf(
+            "",
+            "\n\n   \n",
+            "hello world",
+            "Print with 3 walls\nv 0 0 0\n",
+            "; made by a slicer\nG28\nG1 X10 Y10 F3000\n",
+            "<!DOCTYPE html><html><body>Sign in</body></html>",
+            "{\"v\": 1}",
+            "v 0 0 0\u0000\nf 1 1 1\n",
+            "v 0 0 0\u001b[0m\n",
+            "vertex 0 0 0\n",
+            "V 0 0 0\n",
+            "\u007fELF\u0001\u0001\u0001",
+        )
+        for (text in notModels) {
+            for (name in listOf("part.obj", null, "", "part")) assertNull("$name: $text", ModelFiles.detect(name, header(text), text.length.toLong()))
+        }
+    }
+
+    @Test
+    fun whatAFileHoldsWinsOverAnObjName() {
+        val ascii = "solid cube\n  facet normal 0 0 1\n".toByteArray()
+        assertEquals(ModelType.STL, ModelFiles.detect("cube.obj", ascii, ascii.size.toLong()))
+        assertEquals(ModelType.STL, ModelFiles.detect("cube.obj", binaryStlHeader(12), 84L + 50 * 12))
+        val zip = byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4) + ByteArray(80)
+        assertNull(ModelFiles.detect("cube.obj", zip, 5000))
+        val obj = File(corpus, "cube_20mm.obj")
+        assertEquals(ModelType.STL, ModelFiles.detect("cube.stl", obj.readBytes().copyOf(ModelFiles.HEADER_BYTES), obj.length()))
+    }
+
+    @Test
+    fun everyModelTypeHasItsOwnFileEnding() {
+        assertEquals(listOf("stl", "3mf", "obj"), ModelType.entries.map { it.extension })
+        assertTrue(ModelFiles.NOT_A_MODEL.contains("STL, OBJ or 3MF"))
+        for (type in ModelType.entries) assertTrue(ModelDownloader.isModelName("Part.${type.extension.uppercase()}"))
+    }
+
     @Test
     fun baseAndGcodeNames() {
         assertEquals("bracket", ModelFiles.baseName("bracket.stl"))
         assertEquals("my.part.v2", ModelFiles.baseName("my.part.v2.3mf"))
+        assertEquals("benchy", ModelFiles.baseName("benchy.obj"))
+        assertEquals("benchy.gcode", ModelFiles.gcodeName("benchy.OBJ"))
         assertEquals("evil", ModelFiles.baseName("../../evil.stl"))
         assertEquals("a_b_c", ModelFiles.baseName("a:b*c.stl"))
         assertEquals("model", ModelFiles.baseName(null))

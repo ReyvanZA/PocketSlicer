@@ -34,6 +34,20 @@ class EngineAssetsTest {
     )
 
     @Test
+    fun aFreshScratchFolderIsEmptyAndThere() {
+        val scratch = File(tmp.root, "cache/engine-tmp")
+        assertTrue(assets("1-100").freshScratch(scratch).isDirectory)
+        File(scratch, "pocketslicer_obj/4010_0").mkdirs()
+        File(scratch, "pocketslicer_obj/4010_0/model.obj").writeText("v 0 0 0")
+        File(scratch, "left.tmp").writeText("x")
+        val other = File(tmp.root, "cache/import/model.obj").apply { parentFile!!.mkdirs(); writeText("v 0 0 0") }
+        assertEquals(scratch, assets("1-100").freshScratch(scratch))
+        assertTrue(scratch.isDirectory)
+        assertEquals(emptyList<String>(), scratch.list()!!.toList())
+        assertTrue(other.isFile)
+    }
+
+    @Test
     fun copiesOnceAndReuses() {
         val a = assets("1-100")
         val dir = a.ensure()

@@ -6,7 +6,8 @@ decisions the code depends on.
 
 ## v1 scope
 
-- Input: STL and 3MF only.
+- Input: STL, 3MF and OBJ only. OBJ was added at the owner's request on 2026-12-22, as a plain
+  one-filament model: its material file and colours are not read, and faces need three or four corners.
 - 3D view of the selected plate as it will be sliced (bed, placement, model tools, fit), added at
   the owner's request on 2026-12-19. After a slice the same view shows the G-code (see below).
 - Flow: import, choose plate, choose profile, adjust, slice, save G-code.
@@ -81,7 +82,7 @@ decisions the code depends on.
   address and API key redacted (`log/Redactor`).
 
 - Open from a link (Rey, 2026-12-19): share a link from the browser to PocketSlicer, or paste one
-  under "Open link", and the STL/3MF is downloaded and imported like a picked file. Supported with
+  under "Open link", and the STL, OBJ or 3MF is downloaded and imported like a picked file. Supported with
   no account or key: direct https links to a file, GitHub file pages (fetched as the raw file) and
   Dropbox share links. https only (also across redirects), 512 MB cap, no cookies or login. Sites that
   need a login or a private API (Printables, Thingiverse, MakerWorld, ...) are named and refused with
@@ -126,7 +127,7 @@ decisions the code depends on.
   Review findings and fixes are recorded in the PR description.
 - Unit tests: every change to code comes with tests, run by CI on every pull request. A PR merges
   only with CI green.
-- Fuzz tests: damaged STL, 3MF and G-code files are fed to the engine (`tools/fuzz_inputs.py`, on the
+- Fuzz tests: damaged STL, OBJ, 3MF and G-code files are fed to the engine (`tools/fuzz_inputs.py`, on the
   release and ASan builds) and to the app's parsers (`FuzzTest` in the JVM unit tests). A bad input must
   be refused cleanly: no crash, hang, sanitizer report or unexpected exception. Fixed seeds; findings are
   turned into regression tests. Added at the owner's request on 2026-12-19.

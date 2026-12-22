@@ -137,7 +137,7 @@ target_compile_options(libslic3r PRIVATE -w)
 target_include_directories(libslic3r PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/compat")
 target_compile_options(libslic3r_cgal PRIVATE -w)
 
-add_library(pocketslicer_engine STATIC src/engine.cpp)
+add_library(pocketslicer_engine STATIC src/engine.cpp src/obj_input.cpp)
 target_include_directories(pocketslicer_engine PUBLIC include)
 target_link_libraries(pocketslicer_engine PRIVATE libslic3r boost_libs TBB::tbb Threads::Threads)
 target_compile_definitions(pocketslicer_engine PRIVATE

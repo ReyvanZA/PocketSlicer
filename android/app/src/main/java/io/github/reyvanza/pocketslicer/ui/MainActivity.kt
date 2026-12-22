@@ -138,14 +138,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
-            viewModel.shareLink(intent.getStringExtra(Intent.EXTRA_TEXT))
-            return
-        }
-        val uri = when (intent?.action) {
-            Intent.ACTION_VIEW -> intent.data
-            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-            else -> null
+        if (intent == null) return
+        // Extras are read only for a share, and a bundle that cannot be read counts as empty:
+        // reading any extra unpacks them all, which throws on a class of the sending app.
+        val sharing = intent.action == Intent.ACTION_SEND
+        val text = if (sharing) runCatching { intent.getStringExtra(Intent.EXTRA_TEXT) }.getOrNull() else null
+        val shared = if (sharing) runCatching { IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) }.getOrNull() else null
+        val uri = when (UriPolicy.incoming(intent.action, intent.type, text, shared != null)) {
+            UriPolicy.Incoming.NOTHING -> return
+            UriPolicy.Incoming.LINK -> return viewModel.shareLink(text)
+            UriPolicy.Incoming.VIEWED_FILE -> intent.data
+            UriPolicy.Incoming.SHARED_FILE -> shared
         } ?: return
         if (!UriPolicy.isOpenableScheme(uri.scheme)) return
         viewModel.open(uri)

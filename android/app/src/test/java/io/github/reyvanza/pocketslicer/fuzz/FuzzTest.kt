@@ -237,10 +237,20 @@ class FuzzTest {
     @Test
     fun modelDetectionNeverThrowsAndNamesAreSafe() = Fuzz.repeat(
         "model-files",
-        { rnd -> Triple(Fuzz.text(rnd, "abc.STLstl3mf/\\:*?\"<>|\u0000\n \u00e9", 30).takeIf { rnd.nextInt(8) != 0 }, Fuzz.bytes(rnd, ModelFiles.HEADER_BYTES), rnd.nextLong() % 1_000_000_000_000L) },
+        { rnd ->
+            val name = Fuzz.text(rnd, "abc.STLstl3mfOBJobj/\\:*?\"<>|\u0000\n \u00e9", 30).takeIf { rnd.nextInt(8) != 0 }
+            // Half of the headers are text made of the pieces an OBJ is told by, so that the line check is reached.
+            val header = if (rnd.nextBoolean()) Fuzz.bytes(rnd, ModelFiles.HEADER_BYTES)
+            else Fuzz.text(rnd, "vfnotgslpmuiber# \t\r\n\n0123456789./-\u0000\u00ef\u00bb\u00bf", ModelFiles.HEADER_BYTES).toByteArray(Charsets.ISO_8859_1)
+            Triple(name, header, rnd.nextLong() % 1_000_000_000_000L)
+        },
         { (name, header, size) -> "name=$name header=${Fuzz.hex(header)} size=$size" },
     ) { (name, header, size) ->
-        ModelFiles.detect(name, header, size)
+        val type = ModelFiles.detect(name, header, size)
+        if (type == io.github.reyvanza.pocketslicer.model.ModelType.OBJ) {
+            assertTrue("an OBJ is text", header.none { it in 0..8 || it in 14..31 || it == 127.toByte() })
+            assertTrue("an OBJ has a comment or a keyword line", header.any { it > 32 })
+        }
         val base = ModelFiles.baseName(name)
         assertTrue(base.isNotEmpty() && base.length <= 100)
         assertTrue("unsafe base name: $base", base.none { it.code < 0x20 || it in "<>:\"/\\|?*" })

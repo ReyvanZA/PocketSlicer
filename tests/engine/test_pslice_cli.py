@@ -7,6 +7,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from tools import gcode_diff
+
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "test-corpus"
 CUBE = CORPUS / "generated" / "cube_20mm.stl"
@@ -115,6 +117,32 @@ class PsliceCliTests(unittest.TestCase):
         proc = self.run_pslice("--profile", PROJECT, "--fit", OVERSIZED, "-o", self.out)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertRegex(proc.stderr, r"scaled to 7\d")
+
+    def test_an_obj_cube_slices_to_the_desktop_g_code_of_the_stl_cube(self):
+        golden = CORPUS / "golden" / "cube_20mm.gcode"
+        want = golden.read_text(encoding="utf-8")
+        self.assertIn("cube_20mm.stl", want)
+        for name in ("cube_20mm.obj", "cube_20mm_quads.obj"):
+            with self.subTest(name=name):
+                proc = self.run_pslice("--quiet", "--profile", golden, CORPUS / "generated" / name, "-o", self.out)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                got = self.out.read_text(encoding="utf-8")
+                self.assertIn(name, got)
+                report, total, _ = gcode_diff.diff(want.replace("cube_20mm.stl", name).splitlines(), got.splitlines(), 10, 1)
+                self.assertEqual(total, 0, "".join(report))
+
+    def test_objects_of_an_obj(self):
+        proc = self.run_pslice("--profile", PROJECT, "--objects", CORPUS / "generated" / "cube_20mm_quads.obj")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines()[0], "cube_20mm_quads.obj\t20 x 20 x 20 mm\t1 part(s)\t0 negative\t1 instance(s)\t12 triangles\tfits")
+        self.assertEqual(proc.stderr, "")
+
+    def test_an_obj_with_many_cornered_faces_is_refused(self):
+        bad = Path(self.tmp.name, "five.obj")
+        bad.write_text("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nf 1 2 3 4 5\n")
+        proc = self.run_pslice("--profile", PROJECT, "--objects", bad)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("more than four corners", proc.stderr)
 
     def test_slices_cube_with_override(self):
         proc = self.run_pslice("--quiet", "--profile", PROJECT, "--set", "layer_height=0.25",
