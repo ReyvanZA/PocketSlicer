@@ -51,6 +51,23 @@ class SliceControllerTest {
             canceled += jobId
         }
 
+        var runningJob: SliceJob? = null
+        var runningReply = CompletableDeferred<JobResult>()
+        var runningProgress: ((Progress) -> Unit)? = null
+        val strayStopped = mutableListOf<Long>()
+        var resumeError: Exception? = null
+        override suspend fun resumeRunning(accept: (SliceJob) -> Boolean, onProgress: (Progress) -> Unit): JobResult? {
+            resumeError?.let { throw it }
+            val job = runningJob ?: return null
+            runningJob = null
+            if (!accept(job)) {
+                strayStopped += job.id
+                return null
+            }
+            runningProgress = onProgress
+            return runningReply.await()
+        }
+
         var profileRequests = 0
         val profilePathsRead = mutableListOf<String>()
         var values: () -> Map<String, String> = { ENDER }
@@ -632,6 +649,178 @@ class SliceControllerTest {
         c.restore(session)
         assertNull(c.state.value.model)
         assertNull(c.state.value.session())
+    }
+
+    private fun TestScope.restoredWhileSlicing(change: (SliceJob) -> SliceJob = { it }): Pair<SliceController, SliceJob> {
+        val first = controller()
+        first.import { model("cube.stl") }
+        advanceUntilIdle()
+        first.changeSettings { it.copy(walls = 5) }
+        first.slice()
+        advanceUntilIdle()
+        val job = client.jobs.last()
+        val json = first.state.value.session()!!.toJson()
+        client.reply.complete(JobResult(job.id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
+        client.reply = CompletableDeferred()
+        client.jobs.clear()
+        client.runningJob = change(job)
+        val second = controller()
+        assertTrue(second.restore(SavedSession.fromJson(json)!!))
+        return second to job
+    }
+
+    @Test
+    fun aSliceStillRunningAfterTheAppWasEndedIsFollowedToItsResult() = runTest {
+        val (c, job) = restoredWhileSlicing()
+        val requestsBefore = client.profileRequests
+        val inspectionsBefore = client.inspections.size
+        advanceUntilIdle()
+        assertTrue(c.state.value.phase is Phase.Slicing)
+        assertTrue(c.busy)
+        assertEquals(requestsBefore, client.profileRequests)
+        assertEquals(inspectionsBefore, client.inspections.size)
+        client.runningProgress!!(Progress(40, "Walls"))
+        assertEquals(Phase.Slicing(40, "Walls"), c.state.value.phase)
+
+        File(job.gcodePath).apply { parentFile!!.mkdirs() }.writeText(tower)
+        client.runningReply.complete(JobResult(job.id, JobResult.Status.OK))
+        advanceUntilIdle()
+        val sliced = c.state.value.phase as Phase.Sliced
+        assertEquals(job.id, sliced.sliceId)
+        assertTrue(sliced.gcode.readText().contains("; thumbnail begin 300x300 "))
+        assertTrue(c.state.value.profile is ProfileState.Loaded)
+        assertEquals(inspectionsBefore + 1, client.inspections.size)
+        assertEquals(emptyList<Long>(), client.strayStopped)
+        assertEquals(emptyList<SliceJob>(), client.jobs)
+    }
+
+    @Test
+    fun aResumedSliceCanBeCanceled() = runTest {
+        val (c, job) = restoredWhileSlicing()
+        advanceUntilIdle()
+        c.cancel()
+        assertEquals(listOf(job.id), client.canceled)
+        client.runningReply.complete(JobResult(job.id, JobResult.Status.CANCELED, "Canceled"))
+        advanceUntilIdle()
+        assertEquals(Phase.Ready, c.state.value.phase)
+        assertEquals("Slicing canceled", c.state.value.message)
+        c.slice()
+        advanceUntilIdle()
+        val next = client.jobs.single()
+        assertEquals(mapOf("wall_loops" to "5"), next.overrides)
+        client.reply.complete(JobResult(next.id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun aRunningSliceOfAnotherModelPlacementOrProfileIsStoppedNotShown() = runTest {
+        val changes = listOf<(SliceJob) -> SliceJob>(
+            { it.copy(modelPath = it.modelPath + ".other") },
+            { it.copy(scale = 2.0) },
+            { it.copy(profilePath = "/profiles/other.ini") },
+        )
+        for (change in changes) {
+            client.strayStopped.clear()
+            val (c, job) = restoredWhileSlicing(change)
+            advanceUntilIdle()
+            assertEquals(listOf(job.id), client.strayStopped)
+            assertEquals(Phase.Ready, c.state.value.phase)
+            assertTrue(c.state.value.profile is ProfileState.Loaded)
+            assertFalse(c.state.value.inspecting)
+        }
+    }
+
+    @Test
+    fun aRestoreWithNoRunningSliceOrABrokenEngineStillLoadsTheModel() = runTest {
+        val (c, _) = restoredWhileSlicing { it }.also { client.runningJob = null }
+        advanceUntilIdle()
+        assertEquals(Phase.Ready, c.state.value.phase)
+        assertTrue(c.state.value.profile is ProfileState.Loaded)
+
+        client.resumeError = IllegalStateException("The engine process stopped")
+        val (broken, _) = restoredWhileSlicing()
+        advanceUntilIdle()
+        assertEquals(Phase.Ready, broken.state.value.phase)
+        assertTrue(broken.state.value.profile is ProfileState.Loaded)
+        assertEquals("cube.stl", broken.state.value.model?.displayName)
+    }
+
+    @Test
+    fun aSliceNoScreenWaitsForIsStoppedWhenNothingIsRestored() = runTest {
+        client.runningJob = SliceJob(77, "/gone/model.stl", "/gone/out.gcode", "model.stl")
+        val c = controller()
+        c.stopStraySlice()
+        advanceUntilIdle()
+        assertEquals(listOf(77L), client.strayStopped)
+        assertEquals(Phase.NoModel, c.state.value.phase)
+
+        client.resumeError = IllegalStateException("The engine process stopped")
+        c.stopStraySlice()
+        advanceUntilIdle()
+        assertEquals(Phase.NoModel, c.state.value.phase)
+    }
+
+    @Test
+    fun sliceBeforeTheProfileIsReadStillSendsTheChosenSettings() = runTest {
+        val first = controller()
+        first.import { model("cube.stl") }
+        advanceUntilIdle()
+        first.changeSettings { it.copy(layerHeight = 0.12, support = SupportChoice.TREE) }
+        first.setAdvanced("brim_width", "4")
+        val json = first.state.value.session()!!.toJson()
+
+        val c = controller()
+        c.restore(SavedSession.fromJson(json)!!)
+        assertEquals(ProfileState.NotLoaded, c.state.value.profile)
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals(
+            mapOf("layer_height" to "0.12", "enable_support" to "1", "support_type" to "tree(auto)", "brim_width" to "4"),
+            job.overrides,
+        )
+        File(job.gcodePath).writeText(tower)
+        client.reply.complete(JobResult(job.id, JobResult.Status.OK))
+        advanceUntilIdle()
+        val sliced = c.state.value.phase as Phase.Sliced
+        assertEquals("0.12 mm layers, 3 walls, tree supports", sliced.settingsSummary)
+        assertTrue(c.state.value.profile is ProfileState.Loaded)
+    }
+
+    @Test
+    fun chosenSettingsAreNeverDroppedWhenTheProfileCannotBeRead() = runTest {
+        val first = controller()
+        first.import { model("cube.stl") }
+        advanceUntilIdle()
+        first.changeSettings { it.copy(walls = 5) }
+        val json = first.state.value.session()!!.toJson()
+
+        client.values = { throw IllegalStateException("The slicing engine did not answer in time") }
+        val c = controller()
+        c.restore(SavedSession.fromJson(json)!!)
+        c.slice()
+        advanceUntilIdle()
+        assertEquals(emptyList<SliceJob>(), client.jobs)
+        val failed = c.state.value.phase as Phase.Failed
+        assertTrue(failed.error, failed.error.startsWith("Could not read the profile, so the chosen settings were not applied"))
+        assertTrue(failed.error, failed.error.endsWith("The slicing engine did not answer in time"))
+        assertFalse(c.busy)
+
+        client.values = { ENDER - "wall_loops" }
+        c.slice()
+        advanceUntilIdle()
+        assertEquals(emptyList<SliceJob>(), client.jobs)
+        assertTrue((c.state.value.phase as Phase.Failed).error.contains("wall_loops"))
+
+        client.values = { ENDER }
+        c.slice()
+        advanceUntilIdle()
+        val job = client.jobs.single()
+        assertEquals(mapOf("wall_loops" to "5"), job.overrides)
+        assertTrue(c.state.value.profile is ProfileState.Loaded)
+        client.reply.complete(JobResult(job.id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
     }
 
     private companion object {

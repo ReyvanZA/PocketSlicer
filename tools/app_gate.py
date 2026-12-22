@@ -12,6 +12,9 @@ instrumentation tests in android/app/src/androidTest:
   process; its memory must stay flat and LeakCanary must find no leaks;
 - EngineCrashTest: a crash of the engine process is reported as an error and
   the next slice works;
+- StraySliceTest: a slice that is still running when a new screen connects is
+  followed to its result, or stopped when it is not wanted or a new slice
+  starts;
 - OpenWithTest: "Open with" and the share sheet hand a model to the app;
 - ProfileImportTest: Rey's OrcaSlicer project and G-code import as profiles
   through the engine process and slice with them;

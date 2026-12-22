@@ -1,8 +1,10 @@
 package io.github.reyvanza.pocketslicer.model
 
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.SequenceInputStream
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.Proxy
@@ -101,12 +103,20 @@ class ModelDownloader(
 
     private fun save(reply: HttpReply, url: String, nameHint: String?, target: File, canceled: () -> Boolean): Result {
         val type = reply.contentType?.substringBefore(';')?.trim()?.lowercase()
-        if (type != null && (type.startsWith("text/") || type == "application/xhtml+xml" || type == "application/json")) {
-            throw IOException("This link is a web page, not a model file. Open the file's own download link.")
-        }
+        if (type != null && type in PAGE_TYPES) throw IOException(NOT_A_MODEL)
         if (reply.contentLength > maxBytes) throw IOException("The file is larger than ${maxBytes / (1024 * 1024)} MB")
         val name = listOf(fileNameFrom(reply.contentDisposition), nameHint).firstOrNull { isModelName(it) }
-        val size = ModelFiles.copyAtomically(CancelableStream(reply.body, canceled), target, maxBytes)
+        val stream = CancelableStream(reply.body, canceled)
+        val body = if (type != null && type.startsWith("text/")) {
+            val header = ModelFiles.readHeader(stream)
+            val size = if (reply.contentLength >= 0) reply.contentLength else Long.MAX_VALUE
+            val markup = String(header, Charsets.ISO_8859_1).trimStart().startsWith("<")
+            if (markup || ModelFiles.detect(name, header, size) == null) throw IOException(NOT_A_MODEL)
+            SequenceInputStream(ByteArrayInputStream(header), stream)
+        } else {
+            stream
+        }
+        val size = ModelFiles.copyAtomically(body, target, maxBytes)
         return Result(name, size)
     }
 
@@ -134,6 +144,9 @@ class ModelDownloader(
     }
 
     companion object {
+        private const val NOT_A_MODEL = "This link is a web page, not a model file. Open the file's own download link."
+        private val PAGE_TYPES = setOf("text/html", "application/xhtml+xml", "application/json")
+
         fun isModelName(name: String?): Boolean =
             name != null && name.substringAfterLast('.', "").lowercase().let { it == "stl" || it == "3mf" }
 

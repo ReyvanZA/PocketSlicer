@@ -106,4 +106,16 @@ class PrinterAddressTest {
         assertEquals("http://printer.mydomain.net", PrinterAddress.parseStored("http://printer.mydomain.net")?.toString())
         assertNull(PrinterAddress.parseStored("ftp://printer.mydomain.net"))
     }
+
+    @Test fun aMistypedIpAddressIsRefusedWithoutANameLookup() {
+        for (bad in listOf("192.168.1.256", "192.168.01.5", "999.1.1.1", "192.168.1.256:7125", "[zz::1]", "[1::2::3]", "[fe80::1%]")) {
+            assertEquals(bad, false, PrinterAddress.isLocalHost(bad.substringBefore(":7125")))
+            assertEquals(bad, "https", PrinterAddress.defaultScheme(bad))
+            assertNull(bad, parsed(bad))
+        }
+        assertTrue(PrinterAddress.isLocalHost("192.168.1.255"))
+        assertTrue(PrinterAddress.isLocalHost("[fe80::1%wlan0]"))
+        assertTrue(PrinterAddress.isLocalHost("[fec0::1]"))
+        assertEquals(false, PrinterAddress.isLocalHost("[2606:4700::1111]"))
+    }
 }

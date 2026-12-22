@@ -35,6 +35,7 @@ data class PrinterAddress private constructor(val base: String) {
             if (scheme != "http" && scheme != "https") return null
             val host = uri.host?.takeIf { it.isNotEmpty() } ?: return null
             if (uri.userInfo != null) return null
+            if (IPV4.matches(host) && IpLiteral.parse(host) == null) return null
             if (scheme == "http" && !allowPublicHttp && !isLocalHost(host)) return null
             if (uri.port != -1 && uri.port !in MIN_PORT..MAX_PORT) return null
             val port = if (uri.port == -1) "" else ":${uri.port}"
@@ -44,13 +45,9 @@ data class PrinterAddress private constructor(val base: String) {
         fun isLocalHost(host: String): Boolean {
             val name = host.removePrefix("[").removeSuffix("]").lowercase().trimEnd('.')
             if (name.isEmpty()) return false
-            val literal = name.contains(':') || IPV4.matches(name)
-            if (literal) {
-                val address = try {
-                    java.net.InetAddress.getByName(name)
-                } catch (_: java.net.UnknownHostException) {
-                    return false
-                }
+            if (name.contains(':') || IPV4.matches(name)) {
+                val bytes = IpLiteral.parse(name) ?: return false
+                val address = java.net.InetAddress.getByAddress(bytes)
                 return address.isLoopbackAddress || address.isLinkLocalAddress || address.isSiteLocalAddress ||
                     (address.address.size == 4 && (address.address[0].toInt() and 0xFF) == 100 && (address.address[1].toInt() and 0xC0) == 64) ||
                     (address.address.size == 16 && (address.address[0].toInt() and 0xFE) == 0xFC)

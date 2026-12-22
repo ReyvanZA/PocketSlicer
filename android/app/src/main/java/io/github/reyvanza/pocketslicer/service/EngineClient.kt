@@ -35,6 +35,8 @@ interface SliceClient {
 
     suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String = ""): ModelInspection =
         ModelInspection(false, "Not supported")
+
+    suspend fun resumeRunning(accept: (SliceJob) -> Boolean, onProgress: (Progress) -> Unit): JobResult? = null
 }
 
 interface ProfileImporter {
@@ -52,13 +54,24 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     private var bound = false
     private var connected: CompletableDeferred<Messenger>? = null
 
-    private class Pending(val job: SliceJob, val onProgress: (Progress) -> Unit) {
+    private class Pending(val job: SliceJob, var onProgress: (Progress) -> Unit) {
         val result = CompletableDeferred<JobResult>()
         val startedAt = System.currentTimeMillis()
         var started = false
         var engineDied = false
+        var adopted = false
     }
     private var pending: Pending? = null
+
+    private class RunningRequest(val adopt: Boolean) {
+        val answer = CompletableDeferred<SliceJob?>()
+    }
+    private class StrayJob(val jobId: Long) {
+        val ended = CompletableDeferred<Unit>()
+    }
+    private val runningRequests = mutableMapOf<Long, RunningRequest>()
+    private var stray: StrayJob? = null
+    private var resuming = false
     private var pidRequest: CompletableDeferred<Int>? = null
     private val sentAt = mutableMapOf<Long, Long>()
     private val profileRequests = mutableMapOf<Long, CompletableDeferred<ProfileOutcome>>()
@@ -108,7 +121,8 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         pending = p
         try {
             try {
-                connectForSlice()
+                val m = connectForSlice()
+                runningJob(m, adopt = false)?.takeIf { it.id != job.id }?.let { stopStray(it.id) }
                 ContextCompat.startForegroundService(
                     app,
                     Intent(app, SliceService::class.java)
@@ -135,6 +149,56 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         } finally {
             if (pending === p) pending = null
         }
+    }
+
+    override suspend fun resumeRunning(accept: (SliceJob) -> Boolean, onProgress: (Progress) -> Unit): JobResult? {
+        if (pending != null || resuming) return null
+        resuming = true
+        var p: Pending? = null
+        try {
+            val job = runningJob(ensureConnected(), adopt = true) ?: return null
+            p = pending?.takeIf { it.adopted && it.job.id == job.id } ?: return null
+            if (!accept(job)) {
+                pending = null
+                stopStray(job.id)
+                return null
+            }
+            p.onProgress = onProgress
+            return p.result.await()
+        } catch (e: CancellationException) {
+            p?.let { withContext(NonCancellable) { sendCancel(it.job.id) } }
+            throw e
+        } finally {
+            resuming = false
+            pending?.takeIf { it.adopted }?.let { pending = null }
+        }
+    }
+
+    private suspend fun runningJob(m: Messenger, adopt: Boolean): SliceJob? {
+        val id = nextRequestId++
+        val request = RunningRequest(adopt)
+        runningRequests[id] = request
+        try {
+            m.send(
+                Message.obtain(null, SliceProtocol.MSG_GET_RUNNING_JOB).apply {
+                    replyTo = incoming
+                    data = Bundle().apply { putLong(SliceProtocol.KEY_REQUEST_ID, id) }
+                },
+            )
+            return reply(request.answer, RUNNING_TIMEOUT_MS)
+        } catch (e: RemoteException) {
+            throw IllegalStateException("The engine process stopped", e)
+        } finally {
+            runningRequests.remove(id)
+        }
+    }
+
+    private suspend fun stopStray(jobId: Long) {
+        val waiting = stray?.takeIf { it.jobId == jobId } ?: StrayJob(jobId).also { stray = it }
+        Log.w(TAG, "Stopping slice job $jobId, which no screen is waiting for")
+        sendCancel(jobId)
+        withTimeoutOrNull(STRAY_TIMEOUT_MS) { waiting.ended.await() }
+        if (stray === waiting) stray = null
     }
 
     override suspend fun importProfile(sourcePath: String, targetPath: String): ProfileOutcome {
@@ -341,8 +405,20 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             SliceProtocol.MSG_RESULT -> {
                 val json = msg.data.getString(SliceProtocol.KEY_RESULT) ?: return
                 val result = runCatching { JobJson.decodeResult(json) }.getOrNull() ?: return
+                stray?.takeIf { it.jobId == result.jobId }?.ended?.complete(Unit)
                 val p = pending ?: return
                 if (result.jobId == p.job.id) p.result.complete(result)
+            }
+            SliceProtocol.MSG_RUNNING_JOB -> {
+                val request = runningRequests[msg.data.getLong(SliceProtocol.KEY_REQUEST_ID)] ?: return
+                val job = msg.data.getString(SliceProtocol.KEY_RESULT)?.let { runCatching { JobJson.decodeJob(it) }.getOrNull() }
+                if (job != null && request.adopt && pending == null) {
+                    pending = Pending(job, {}).also {
+                        it.started = true
+                        it.adopted = true
+                    }
+                }
+                request.answer.complete(job)
             }
             SliceProtocol.MSG_PROFILE_RESULT -> {
                 val json = msg.data.getString(SliceProtocol.KEY_RESULT) ?: return
@@ -413,6 +489,11 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         waitingDefs.forEach { it.completeExceptionally(IllegalStateException("The engine process stopped")) }
         pidRequest?.completeExceptionally(IllegalStateException("The engine process stopped"))
         pidRequest = null
+        val asking = runningRequests.values.toList()
+        runningRequests.clear()
+        asking.forEach { it.answer.completeExceptionally(IllegalStateException("The engine process stopped")) }
+        stray?.ended?.complete(Unit)
+        stray = null
         connected?.completeExceptionally(EngineDiedException())
         connected = null
     }
@@ -424,6 +505,8 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         const val QUERY_TIMEOUT_MS = 60_000L
         const val IMPORT_TIMEOUT_MS = 120_000L
         const val INSPECT_TIMEOUT_MS = 300_000L
+        const val RUNNING_TIMEOUT_MS = 10_000L
+        const val STRAY_TIMEOUT_MS = 30_000L
     }
 }
 

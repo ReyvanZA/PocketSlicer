@@ -157,6 +157,13 @@ class SliceService : Service() {
             SliceProtocol.MSG_GET_PID -> msg.replyTo?.let { reply ->
                 trySend(reply, Message.obtain(null, SliceProtocol.MSG_PID, Process.myPid(), 0))
             }
+            SliceProtocol.MSG_GET_RUNNING_JOB -> msg.replyTo?.let { reply ->
+                val data = Bundle().apply {
+                    putLong(SliceProtocol.KEY_REQUEST_ID, msg.data.getLong(SliceProtocol.KEY_REQUEST_ID))
+                    currentJob?.let { putString(SliceProtocol.KEY_RESULT, JobJson.encode(it)) }
+                }
+                trySend(reply, Message.obtain(null, SliceProtocol.MSG_RUNNING_JOB).apply { this.data = data })
+            }
             SliceProtocol.MSG_GET_PROFILE_VALUES -> msg.replyTo?.let { reply ->
                 val requestId = msg.data.getLong(SliceProtocol.KEY_REQUEST_ID)
                 val keys = msg.data.getStringArrayList(SliceProtocol.KEY_KEYS).orEmpty()

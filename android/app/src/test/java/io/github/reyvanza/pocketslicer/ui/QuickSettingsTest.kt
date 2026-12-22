@@ -116,6 +116,37 @@ class QuickSettingsTest {
     }
 
     @Test
+    fun manualSupportsBecomeAutomaticBecausePaintedSupportsAreDropped() {
+        val manual = ProfileBasics.from(ender + ("support_type" to "normal(manual)"))
+        assertTrue(manual.manualSupport)
+        assertFalse(p.manualSupport)
+        assertEquals(SupportChoice.NORMAL, manual.support)
+        assertEquals(mapOf("support_type" to "normal(auto)"), QuickSettings().overrides(manual))
+        assertEquals(mapOf("support_type" to "normal(auto)"), QuickSettings(support = SupportChoice.NORMAL).overrides(manual))
+        assertEquals(
+            mapOf("enable_support" to "1", "support_type" to "tree(auto)"),
+            QuickSettings(support = SupportChoice.TREE).overrides(manual),
+        )
+        assertEquals(mapOf("enable_support" to "0"), QuickSettings(support = SupportChoice.OFF).overrides(manual))
+        val tree = ProfileBasics.from(ender + mapOf("support_type" to "tree(manual)", "support_style" to "snug"))
+        assertEquals(mapOf("support_type" to "tree(auto)", "support_style" to "default"), QuickSettings().overrides(tree))
+        val off = ProfileBasics.from(ender + mapOf("enable_support" to "0", "support_type" to "tree(manual)"))
+        assertEquals(emptyMap<String, String>(), QuickSettings().overrides(off))
+        assertEquals(
+            mapOf("enable_support" to "1", "support_type" to "tree(auto)"),
+            QuickSettings(support = SupportChoice.TREE).overrides(off),
+        )
+    }
+
+    @Test
+    fun anAutomaticChangeDoesNotCountAsTheUsersChange() {
+        val manual = ProfileBasics.from(ender + ("support_type" to "normal(manual)"))
+        assertFalse(QuickSettings().isChanged(manual))
+        assertTrue(QuickSettings(walls = 2).isChanged(manual))
+        assertTrue(QuickSettings(support = SupportChoice.TREE).isChanged(manual))
+    }
+
+    @Test
     fun layerChoicesStayWithinThePrintersLimits() {
         assertEquals(listOf(0.12, 0.16, 0.2, 0.24, 0.28, 0.32), QuickSettings.layerChoices(p))
         assertEquals(

@@ -22,6 +22,7 @@ data class ProfileBasics(
     val supportStyle: String = "default",
     val supportSpacing: Double? = null,
     val checked: Map<String, String> = emptyMap(),
+    val manualSupport: Boolean = false,
 ) {
     companion object {
         val KEYS = listOf(
@@ -71,6 +72,7 @@ data class ProfileBasics(
                 supportStyle = text("support_style").ifEmpty { "default" },
                 supportSpacing = text("support_base_pattern_spacing").substringBefore(',').toDoubleOrNull(),
                 checked = SettingChecks.KEYS.mapNotNull { k -> values[k]?.let { k to it } }.toMap(),
+                manualSupport = text("support_type").endsWith(MANUAL),
             )
         }
 
@@ -86,6 +88,7 @@ data class ProfileBasics(
         }
 
         private const val AUTO_WIDTH = 1.05
+        private const val MANUAL = "(manual)"
     }
 }
 
@@ -105,13 +108,11 @@ data class QuickSettings(
         if (!same(layerHeight(p), p.layerHeight)) out["layer_height"] = mm(layerHeight(p))
         if (walls(p) != p.walls) out["wall_loops"] = walls(p).toString()
         val support = support(p)
-        if (support != p.support) {
-            out["enable_support"] = if (support == SupportChoice.OFF) "0" else "1"
-            if (support != SupportChoice.OFF) {
-                val tree = support == SupportChoice.TREE
-                out["support_type"] = if (tree) "tree(auto)" else "normal(auto)"
-                if (!styleFits(p.supportStyle, tree)) out["support_style"] = "default"
-            }
+        if (support != p.support) out["enable_support"] = if (support == SupportChoice.OFF) "0" else "1"
+        if (support != SupportChoice.OFF && (support != p.support || p.manualSupport)) {
+            val tree = support == SupportChoice.TREE
+            out["support_type"] = if (tree) "tree(auto)" else "normal(auto)"
+            if (!styleFits(p.supportStyle, tree)) out["support_style"] = "default"
         }
         if (support != SupportChoice.OFF && p.supportSpacing != null && p.supportSpacing < ProfileBasics.DENSE_SPACING) {
             out["support_base_pattern_spacing"] = ProfileBasics.SPARSE_SPACING
@@ -122,7 +123,7 @@ data class QuickSettings(
         return out
     }
 
-    fun isChanged(p: ProfileBasics) = overrides(p).isNotEmpty()
+    fun isChanged(p: ProfileBasics) = overrides(p) != QuickSettings().overrides(p)
 
     fun wallThickness(p: ProfileBasics): Double {
         val n = walls(p)

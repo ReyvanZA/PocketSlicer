@@ -108,6 +108,41 @@ class MoonrakerClientTest {
         assertTrue(requests.isEmpty() || requests.single().body.size < 500_000)
     }
 
+    private fun <T> withAPrinterThatStopsTakingData(block: suspend (PrinterConfig, java.io.File) -> T): T =
+        ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { silent ->
+            val gcode = tmp.newFile().apply { java.io.RandomAccessFile(this, "rw").use { it.setLength(64L shl 20) } }
+            runBlocking { block(PrinterConfig(PrinterAddress.parse("127.0.0.1:${silent.localPort}")!!), gcode) }
+        }
+
+    @Test(timeout = 30_000) fun cancelStopsAnUploadThatThePrinterNoLongerTakes() = withAPrinterThatStopsTakingData { stuck, gcode ->
+        val patient = MoonrakerClient(connectTimeoutMs = 2_000, readTimeoutMs = 5_000, stallTimeoutMs = 600_000, watchIntervalMs = 20)
+        val cancel = java.util.concurrent.atomic.AtomicBoolean(false)
+        val sent = mutableListOf<Int>()
+        val later = Thread {
+            Thread.sleep(700)
+            cancel.set(true)
+        }.apply { start() }
+        try {
+            patient.upload(stuck, gcode, "big.gcode", print = false, progress = { sent += it }, canceled = { cancel.get() })
+            fail("Expected the upload to stop")
+        } catch (_: UploadCanceledException) {
+        }
+        later.join()
+        assertTrue(sent.toString(), sent.last() < 100)
+    }
+
+    @Test(timeout = 30_000) fun anUploadThatThePrinterNoLongerTakesEndsWithAnExplanation() = withAPrinterThatStopsTakingData { stuck, gcode ->
+        val impatient = MoonrakerClient(connectTimeoutMs = 2_000, readTimeoutMs = 5_000, stallTimeoutMs = 400, watchIntervalMs = 20)
+        try {
+            impatient.upload(stuck, gcode, "big.gcode", print = false, progress = {})
+            fail("Expected the upload to stop")
+        } catch (e: UploadCanceledException) {
+            fail("A stalled upload is not a canceled one")
+        } catch (e: PrinterException) {
+            assertTrue(e.message.orEmpty(), "took no data" in e.message.orEmpty())
+        }
+    }
+
     @Test fun otherErrorsShowMoonrakersMessage() = runBlocking {
         answer = { 400 to """{"error":{"code":400,"message":"Klippy Disconnected"}}""" }
         assertFails("error 400: Klippy Disconnected") { client.status(config) }

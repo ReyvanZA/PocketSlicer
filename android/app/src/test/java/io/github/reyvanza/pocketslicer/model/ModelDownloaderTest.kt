@@ -132,10 +132,34 @@ class ModelDownloaderTest {
     }
 
     @Test fun refusesDataTypesThatAreNotModels() {
-        for (t in listOf("text/plain", "application/json")) {
+        for (t in listOf("text/plain", "application/json", "text/html", "application/xhtml+xml", "text/csv")) {
             val d = downloader(1000, "https://a.example/x" to reply(body = ByteArray(3), type = t))
             assertTrue(expectError { d.download("https://a.example/x", null, File(tmp.root, "t")) }.contains("web page"))
         }
+    }
+
+    @Test fun aModelServedAsPlainTextIsTakenByWhatItHolds() {
+        val ascii = "solid cube\n facet normal 0 0 1\n".toByteArray() + ByteArray(300) { ' '.code.toByte() }
+        val binary = ByteArray(84 + 50).also { it[80] = 1 }
+        val project = byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4) + ByteArray(200)
+        for ((body, hint) in listOf(ascii to "cube.stl", ascii to null, binary to "part.stl", project to "plate.3mf")) {
+            val target = File(tmp.root, "t-${hint ?: "none"}-${body.size}")
+            val d = downloader(1000, "https://a.example/x" to reply(body = body, type = "text/plain; charset=utf-8"))
+            val r = d.download("https://a.example/x", hint, target)
+            assertEquals(body.size.toLong(), r.sizeBytes)
+            assertTrue(body.contentEquals(target.readBytes()))
+        }
+    }
+
+    @Test fun aPageServedAsPlainTextIsStillRefused() {
+        val page = "<!DOCTYPE html><html><body>Not found</body></html>".toByteArray() + ByteArray(100) { ' '.code.toByte() }
+        for (hint in listOf(null, "notes.txt", "plate.3mf", "cube.stl")) {
+            val d = downloader(1000, "https://a.example/x" to reply(body = page, type = "text/plain"))
+            assertTrue(expectError { d.download("https://a.example/x", hint, File(tmp.root, "p")) }.contains("web page"))
+            assertFalse(File(tmp.root, "p").exists())
+        }
+        val tooBig = downloader(100, "https://a.example/x" to reply(body = "solid x\n".toByteArray() + ByteArray(200), type = "text/plain", length = -1))
+        assertTrue(expectError { tooBig.download("https://a.example/x", "x.stl", File(tmp.root, "big")) }.contains("larger"))
     }
 
     @Test fun givesUpAfterTheDeadline() {
