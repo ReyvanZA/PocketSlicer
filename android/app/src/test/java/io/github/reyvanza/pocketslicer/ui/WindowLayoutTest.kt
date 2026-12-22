@@ -25,9 +25,25 @@ class WindowLayoutTest {
 
     @Test fun tabletsAndUnfoldedFoldablesGetEverything() {
         assertEquals(tablet, WindowLayout.of(600f, 960f)) // small tablet, upright
-        assertEquals(tablet, WindowLayout.of(960f, 600f))
         assertEquals(tablet, WindowLayout.of(1280f, 800f)) // large tablet
+        assertEquals(tablet, WindowLayout.of(800f, 1280f))
         assertEquals(tablet, WindowLayout.of(673f, 841f)) // unfolded foldable
+    }
+
+    @Test fun aLowTabletWindowKeepsThePreviewOnPrepareLikeAPhoneOnItsSide() {
+        assertEquals(low, WindowLayout.of(960f, 600f)) // small tablet on its side
+        assertEquals(low, WindowLayout.of(700f, 480f)) // a split screen
+        assertEquals(low, WindowLayout.of(1280f, 699f))
+    }
+
+    @Test fun thePreviewBesideTheResultKeepsAUsefulHeight() {
+        // What the scene keeps at the lowest window that shows it: bars, the result's share, the button, the layer controls.
+        val bars = 72f
+        val button = 64f
+        val layerControls = 190f
+        val pane = WindowLayout.TALL_FROM_DP - bars
+        val scene = pane - pane * WindowLayout.RESULT_SHARE - button - layerControls
+        assertTrue("the scene keeps $scene dp", scene >= 150f)
     }
 
     @Test fun aNarrowSplitScreenOnATabletIsLaidOutLikeAPhone() {
@@ -38,8 +54,8 @@ class WindowLayoutTest {
     @Test fun theLimitsAreInclusive() {
         assertFalse(WindowLayout.of(599f, 900f).wide)
         assertTrue(WindowLayout.of(600f, 900f).wide)
-        assertFalse(WindowLayout.of(700f, 479f).previewBesideResult)
-        assertTrue(WindowLayout.of(700f, 480f).previewBesideResult)
+        assertFalse(WindowLayout.of(700f, 699f).previewBesideResult)
+        assertTrue(WindowLayout.of(700f, 700f).previewBesideResult)
     }
 
     @Test fun theRightPaneOfPrepareTakesAShareOfTheWidthWithinLimits() {

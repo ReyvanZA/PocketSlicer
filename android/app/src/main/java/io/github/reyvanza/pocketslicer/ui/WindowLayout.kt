@@ -16,8 +16,15 @@ data class WindowLayout(
     companion object {
         const val WIDE_FROM_DP = 600f
 
-        /** Under this height the right pane of Slice holds the result only; the preview stays on Prepare. */
-        const val TALL_FROM_DP = 480f
+        /**
+         * Under this height the right pane of Slice holds the result only, with its Preview button; the
+         * preview stays on Prepare. At this height the system's bars, the result's share, the pinned
+         * button and the layer controls leave the scene about 150 dp.
+         */
+        const val TALL_FROM_DP = 700f
+
+        /** The most of the right pane's height the progress and the result take above the G-code preview. */
+        const val RESULT_SHARE = 0.35f
 
         val PHONE = WindowLayout(wide = false, previewBesideResult = false)
 

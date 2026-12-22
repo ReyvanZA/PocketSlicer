@@ -41,7 +41,7 @@ decisions the code depends on.
   split screen) keeps the layout above. From 600 dp wide (a tablet, an unfolded foldable, a phone on
   its side) the bottom bar is a rail on the left with the ⋮ menu at its top, and each destination
   shows two panes: Prepare has the 3D view beside its tools and the model's details; Slice has the
-  profiles and settings beside the result and, from 480 dp high, the G-code preview; Print has the
+  profiles and settings beside the result and, from 700 dp high, the G-code preview; Print has the
   camera beside the print controls. The pinned button sits at the bottom of the right pane. One
   rule from the window's size decides (`ui/WindowLayout.kt`); the panes are today's parts,
   rearranged in `ui/SliceScreen.kt`. Turning the phone rebuilds the screen: what the user chose in

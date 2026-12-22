@@ -132,6 +132,13 @@ class TabletLayoutTest {
         assertTrue("right pane $right is too narrow", right.width >= left.width * 0.3f)
     }
 
+    /** The G-code scene beside the result is not squeezed to a strip by the result and the layer controls. */
+    private fun sceneHasRoom() {
+        val scene = bounds("previewView")
+        val pane = bounds("rightPane")
+        assertTrue("the scene $scene is a strip in $pane", scene.height >= pane.height * 0.2f && scene.width >= pane.width * 0.9f)
+    }
+
     private fun sliceTheCube() {
         compose.onNodeWithTag("navSlice").performClick()
         compose.onNodeWithTag("slice").assertIsEnabled().performClick()
@@ -163,6 +170,7 @@ class TabletLayoutTest {
         railAndTwoPanes()
         for (tag in listOf("result", "layerSlider", "layerLabel", "previewView", "pinnedSend")) inPane("rightPane", tag)
         compose.onNodeWithTag("layerLabel").assertTextContains("Layer 100 of 100", substring = true)
+        sceneHasRoom()
         none("previewGcode") // nothing to go to: the preview is beside the result
         none("previewMode")
 
@@ -226,6 +234,22 @@ class TabletLayoutTest {
         railAndTwoPanes()
         for (tag in listOf("chip:PRINTER", "chip:MATERIAL", "chip:PROCESS")) inPane("leftPane", tag)
         for (tag in listOf("result", "layerSlider", "previewView", "pinnedSend")) inPane("rightPane", tag)
+        sceneHasRoom()
+    }
+
+    @Test
+    fun aLowTabletWindowKeepsTheGcodePreviewOnPrepare() {
+        show(960, 600)
+        openTheCube()
+        sliceTheCube()
+        railAndTwoPanes()
+        for (tag in listOf("result", "previewGcode", "pinnedSend")) inPane("rightPane", tag)
+        none("layerSlider") // a preview here would be a sliver
+        none("previewView")
+        compose.onNodeWithTag("previewGcode").performClick()
+        waitFor("layerSlider")
+        inPane("leftPane", "previewView")
+        inPane("rightPane", "layerSlider")
     }
 
     @Test

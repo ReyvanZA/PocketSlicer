@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -53,6 +54,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -250,8 +253,9 @@ fun SliceScreen(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val layout = WindowLayout.of(maxWidth.value, maxHeight.value)
-        val windowHeight = maxHeight
         val sidePane = WindowLayout.sidePaneDp(maxWidth.value).dp
+        val density = LocalDensity.current
+        var pinnedHeight by remember { mutableStateOf(0.dp) }
         LaunchedEffect(statusKey, destination == Destination.SLICE, layout.wide) {
             // In one column the progress and the result sit above the settings: bring them into view.
             if (statusKey != null && destination == Destination.SLICE && !layout.wide) sliceScroll.animateScrollTo(0)
@@ -259,7 +263,7 @@ fun SliceScreen(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             // Without bars of its own the wide layout keeps clear of the system's bars and the camera cut-out
-            // itself. The keyboard is left to the one pane that has fields.
+            // itself. The keyboard is left to the panes that have fields.
             contentWindowInsets = if (layout.wide) WindowInsets.systemBars.union(WindowInsets.displayCutout) else ScaffoldDefaults.contentWindowInsets,
             topBar = {
                 if (!layout.wide) {
@@ -338,7 +342,13 @@ fun SliceScreen(
                             arrange = { scene, controls ->
                                 scene(Modifier.weight(1f).fillMaxHeight().testTag("leftPane"))
                                 Column(Modifier.width(sidePane).fillMaxHeight().testTag("rightPane")) {
-                                    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                                    // The details have a field (the scale). The keyboard may cover the button under
+                                    // them, so only what it covers beyond the button is kept clear.
+                                    Column(
+                                        Modifier.fillMaxWidth().weight(1f)
+                                            .consumeWindowInsets(PaddingValues(bottom = pinnedHeight)).imePadding()
+                                            .verticalScroll(rememberScrollState()),
+                                    ) {
                                         controls()
                                         importStatus()
                                         if (state.model != null) {
@@ -348,7 +358,7 @@ fun SliceScreen(
                                             )
                                         }
                                     }
-                                    pinnedRow()
+                                    Box(Modifier.onSizeChanged { pinnedHeight = with(density) { it.height.toDp() } }) { pinnedRow() }
                                 }
                             },
                         )
@@ -360,24 +370,28 @@ fun SliceScreen(
                                 chips()
                                 settings()
                             }
-                            Column(Modifier.weight(1f).fillMaxHeight().testTag("rightPane")) {
-                                if (layout.previewBesideResult) {
-                                    Column(
-                                        Modifier.heightIn(max = windowHeight * RESULT_SHARE).verticalScroll(rememberScrollState()).padding(Spacing.screen),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.section),
-                                    ) {
-                                        SliceStatus(state, controller, onSave, onShare, onPreviewGcode = null)
+                            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().testTag("rightPane")) {
+                                val paneHeight = maxHeight
+                                Column(Modifier.fillMaxSize()) {
+                                    if (layout.previewBesideResult) {
+                                        // The result takes what it needs up to its share and scrolls beyond it: the rest is the preview's.
+                                        Column(
+                                            Modifier.heightIn(max = paneHeight * WindowLayout.RESULT_SHARE).verticalScroll(rememberScrollState()).padding(Spacing.screen),
+                                            verticalArrangement = Arrangement.spacedBy(Spacing.section),
+                                        ) {
+                                            SliceStatus(state, controller, onSave, onShare, onPreviewGcode = null)
+                                        }
+                                        PreviewTab(state, Modifier.fillMaxWidth().weight(1f), toolpathCache, view = previewView, watchOnly = true)
+                                    } else {
+                                        Column(
+                                            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(Spacing.screen),
+                                            verticalArrangement = Arrangement.spacedBy(Spacing.section),
+                                        ) {
+                                            SliceStatus(state, controller, onSave, onShare, onPreviewGcode = { onDestination(Destination.PREPARE) })
+                                        }
                                     }
-                                    PreviewTab(state, Modifier.fillMaxWidth().weight(1f), toolpathCache, view = previewView, watchOnly = true)
-                                } else {
-                                    Column(
-                                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(Spacing.screen),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.section),
-                                    ) {
-                                        SliceStatus(state, controller, onSave, onShare, onPreviewGcode = { onDestination(Destination.PREPARE) })
-                                    }
+                                    pinnedRow()
                                 }
-                                pinnedRow()
                             }
                         }
                         Destination.PRINT -> {
@@ -408,9 +422,6 @@ private val NAV_ITEMS = listOf(
     NavItem(Destination.SLICE, "▶", R.string.nav_slice, "navSlice"),
     NavItem(Destination.PRINT, "⎙", R.string.nav_print, "navPrint"),
 )
-
-/** The most of the window's height the progress and the result take above the G-code preview. */
-private const val RESULT_SHARE = 0.45f
 
 @Composable
 private fun OverflowMenu(
