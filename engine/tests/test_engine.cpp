@@ -802,7 +802,12 @@ TEST_CASE("a project's own object settings are listed, used by default and switc
         }
         if (!is_wall(e))
             continue;
-        if (e.z > 20.3) {
+        if (e.z > 29.2) {
+            // The slicer shares what is left under the top of a height range among its last layers:
+            // 58 layers of 0.16 mm, then five of 0.144 mm.
+            CHECK(e.height < 0.161);
+            CHECK(e.height > 0.14);
+        } else if (e.z > 20.3) {
             CHECK(near(e.height, 0.16, 0.001));
             ++fine_layers;
         } else if (e.z < 19.9) {
@@ -851,6 +856,9 @@ TEST_CASE("moving, turning and scaling reach a slice that uses the project's obj
     Engine engine;
     REQUIRE(engine.load_profile(PROJECT).ok);
     REQUIRE(engine.load_model(OBJECT_SETTINGS_3MF).ok);
+    // The profile prints one object after the other, and then keeps them further apart than this
+    // test moves them: the tower is as high as the print head's rod is above the nozzle.
+    REQUIRE(engine.set_option("print_sequence", "by layer"));
     TempFile before("object_settings_before.gcode"), after("object_settings_after.gcode");
     REQUIRE(engine.slice_to_file(before.str()).ok);
     const Extents was = extrusion_extents(before.str());
@@ -865,7 +873,7 @@ TEST_CASE("moving, turning and scaling reach a slice that uses the project's obj
     CHECK(is.max_y < was.max_y + 40. + 5.);
     int fine = 0;
     for (const Extruded &e : extruded(read_file(after.str())))
-        if (e.object == "tower" && is_wall(e) && e.z > 20.3 && near(e.height, 0.16, 0.001))
+        if (e.object == "tower" && is_wall(e) && e.z > 20.3 && e.z < 29.2 && near(e.height, 0.16, 0.001))
             ++fine;
     CHECK(fine > 50);
 
@@ -904,6 +912,7 @@ TEST_CASE("object settings that cannot be used are dropped when the project is l
     for (const auto &setting : r.object_settings) {
         INFO(setting.object << " / " << setting.scope << " / " << setting.name << " / " << setting.key << " = " << setting.value);
         CHECK(setting.key != "skirt_loops"); // a setting of the print, not of an object
+        CHECK(setting.key != "enable_overhang_speed"); // an empty list
         CHECK(setting.key != "extruder");
         CHECK(setting.scope != "modifier");
         CHECK_FALSE(setting.value.empty());
@@ -1030,9 +1039,12 @@ TEST_CASE("an object's own layer height that the profile cannot print is refused
     REQUIRE(has_error(problems));
     CHECK(has_notice(problems, "\"too thick\": its own layer height of 0.9 mm cannot be printed with this profile (0.12 to 0.6 mm)"));
     CHECK(has_notice(problems, "\"too thick\", 2 to 6 mm: its own layer height of 0.01 mm cannot be printed"));
+    // A speed without a number is read as 0, which no profile may hold either.
+    CHECK(has_notice(problems, "\"no speed\": its own outer_wall_speed is refused: 0 not in range"));
+    CHECK(problems.size() == 3);
     for (const auto &m : problems) {
         INFO(m.text);
-        CHECK(m.option_key == "layer_height");
+        CHECK(m.option_key == (m.text.find("\"no speed\"") == std::string::npos ? "layer_height" : "outer_wall_speed"));
         CHECK(m.text.find("\"odd\"") == std::string::npos); // the other plate's object is not checked
     }
     TempFile out("too_thick.gcode");

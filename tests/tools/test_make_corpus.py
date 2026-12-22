@@ -273,9 +273,10 @@ class ProjectTests(unittest.TestCase):
             _, settings, project, _ = read_project(path)
             with zipfile.ZipFile(path) as z:
                 ranges = ET.fromstring(z.read("Metadata/layer_config_ranges.xml"))
-        odd, thick = settings.findall("object")
+        odd, thick, no_speed = settings.findall("object")
         self.assertEqual(odd.find("metadata[@key='skirt_loops']").get("value"), "7")
-        self.assertEqual(odd.find("metadata[@key='outer_wall_speed']").get("value"), "")
+        self.assertEqual(odd.find("metadata[@key='enable_overhang_speed']").get("value"), "")
+        self.assertEqual(no_speed.find("metadata[@key='outer_wall_speed']").get("value"), "")
         modifier = odd.findall("part")[1]
         self.assertEqual(modifier.get("subtype"), "modifier_part")
         self.assertEqual([m.get("key") for m in modifier.findall("metadata")], ["name", "matrix", "extruder"])

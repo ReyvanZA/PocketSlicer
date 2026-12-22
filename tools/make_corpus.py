@@ -277,21 +277,25 @@ def object_settings(path):
 def odd_object_settings(path):
     """Object settings a careful reader must drop or refuse. Plate 1: a modifier that only chooses a
     filament, height ranges without a layer height or a span, a printer setting and an empty list on
-    an object. Plate 2: layer heights of its own that the profile's nozzle cannot print."""
+    an object. Plate 2: layer heights of its own that the profile's nozzle cannot print, and a speed
+    without a number, which OrcaSlicer reads as 0 (a list of switches without a value is read as
+    an empty list, a list of numbers as one 0)."""
     plate2 = BED * PLATE_GAP
     write_project(path, [
         {"name": "odd", "x": 110, "y": 110,
-         "settings": {"extruder": "1", "skirt_loops": "7", "outer_wall_speed": "", "wall_loops": "2"},
+         "settings": {"extruder": "1", "skirt_loops": "7", "enable_overhang_speed": "", "wall_loops": "2"},
          "parts": [
              ("odd", "normal_part", centered_box(20, 20, 20), {"extruder": "1"}),
              ("other filament", "modifier_part", translate(centered_box(20, 20, 4), 0, 0, 4), {"extruder": "2"}),
          ],
          "ranges": [(2, 6, {"extruder": "0"}), (12, 8, {"extruder": "0", "layer_height": "0.16"}),
                     (14, 18, {"extruder": "0", "layer_height": "0"})]},
-        {"name": "too thick", "x": plate2 + 110, "y": 110, "settings": {"extruder": "1", "layer_height": "0.9"},
+        {"name": "too thick", "x": plate2 + 50, "y": 110, "settings": {"extruder": "1", "layer_height": "0.9"},
          "parts": [("too thick", "normal_part", centered_box(20, 20, 20), {"extruder": "1"})],
          "ranges": [(2, 6, {"extruder": "0", "layer_height": "0.01"})]},
-    ], [("Dropped", [0]), ("Refused", [1])], filaments=2)
+        {"name": "no speed", "x": plate2 + 160, "y": 110, "settings": {"extruder": "1", "outer_wall_speed": ""},
+         "parts": [("no speed", "normal_part", centered_box(20, 20, 20), {"extruder": "1"})]},
+    ], [("Dropped", [0]), ("Refused", [1, 2])], filaments=2)
 
 def object_setting_places(path):
     """Settings in places where OrcaSlicer does not apply them, a part with a place of its own in its
