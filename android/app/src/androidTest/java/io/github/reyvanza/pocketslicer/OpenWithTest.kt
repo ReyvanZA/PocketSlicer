@@ -54,6 +54,37 @@ class OpenWithTest {
     }
 
     @Test
+    fun openAnObjThenSlice() {
+        val uri = TestModels.contentUri("cube_20mm_quads.obj")
+        launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "model/obj")).use {
+            compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("cube_20mm_quads.obj").assertExists()
+            compose.onNodeWithTag("modelName").performClick()
+            compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
+            org.junit.Assert.assertTrue(compose.onAllNodes(hasText("20 × 20 × 20 mm", substring = true)).fetchSemanticsNodes().isNotEmpty())
+            compose.onNodeWithTag("navSlice").performClick()
+            compose.onNodeWithTag("slice").assertIsEnabled().performClick()
+            compose.waitUntil(120_000) {
+                compose.onAllNodes(hasTestTag("result")).fetchSemanticsNodes().isNotEmpty() ||
+                    compose.onAllNodes(hasTestTag("error")).fetchSemanticsNodes().isNotEmpty()
+            }
+            val errors = compose.onAllNodes(hasTestTag("error")).fetchSemanticsNodes()
+                .map { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString().orEmpty() }
+            org.junit.Assert.assertTrue("Slice failed: $errors", errors.isEmpty())
+            compose.onNode(hasText("cube_20mm_quads_PLA_0.2mm_", substring = true)).assertExists()
+        }
+    }
+
+    @Test
+    fun anObjSharedAsTextOpensAsAModel() {
+        val uri = TestModels.contentUri("cube_20mm.obj")
+        launch(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri)).use {
+            compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("cube_20mm.obj").assertExists()
+        }
+    }
+
+    @Test
     fun shareSheet() {
         val uri = TestModels.contentUri("tilted_cylinder.stl")
         launch(Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, uri)).use {
@@ -69,7 +100,7 @@ class OpenWithTest {
         val uri = androidx.core.content.FileProvider.getUriForFile(TestModels.target, "${TestModels.target.packageName}.files", junk)
         launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream")).use {
             compose.waitUntil(10_000) {
-                compose.onAllNodes(androidx.compose.ui.test.hasText("not an STL or 3MF", substring = true)).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(androidx.compose.ui.test.hasText("not an STL, OBJ or 3MF", substring = true)).fetchSemanticsNodes().isNotEmpty()
             }
         }
     }

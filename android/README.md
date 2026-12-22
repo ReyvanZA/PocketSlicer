@@ -1,6 +1,6 @@
 # PocketSlicer Android app
 
-Kotlin and Jetpack Compose. Open an STL or 3MF, slice it with a profile, save or share the G-code.
+Kotlin and Jetpack Compose. Open an STL, OBJ or 3MF, slice it with a profile, save or share the G-code.
 The built-in profile is Rey's Ender 3 Pro desktop project (`test-corpus/orca/ender3pro_profile.3mf`);
 more are imported from OrcaSlicer desktop files (Phase 4). Quick settings (from Phase 7) change the
 layer height, the number of walls and the supports on top of the profile.

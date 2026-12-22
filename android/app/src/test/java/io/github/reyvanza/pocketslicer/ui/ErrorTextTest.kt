@@ -17,6 +17,7 @@ class ErrorTextTest {
     @Test
     fun aPathWithSpacesIsCutToo() {
         assertEquals("Could not read x.3mf.", ErrorText.clean("Could not read /storage/emulated/0/My Models/x.3mf."))
+        assertEquals("Could not read my cube.obj.", ErrorText.clean("Could not read /storage/emulated/0/My Models/my cube.obj."))
     }
 
     @Test

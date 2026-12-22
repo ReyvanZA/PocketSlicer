@@ -123,6 +123,8 @@ class ModelDownloaderTest {
         val d = downloader(1000, "https://a.example/x" to reply(body = ByteArray(3)))
         assertNull(d.download("https://a.example/x", "get.php", File(tmp.root, "t")).displayName)
         assertTrue(ModelDownloader.isModelName("A.STL"))
+        assertTrue(ModelDownloader.isModelName("a.obj"))
+        assertFalse(ModelDownloader.isModelName("a.mtl"))
         assertFalse(ModelDownloader.isModelName("a.zip"))
     }
 
@@ -152,13 +154,34 @@ class ModelDownloaderTest {
         }
     }
 
+    @Test fun anObjServedAsPlainTextIsTakenByItsLinesOrItsName() {
+        val obj = "# cube\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n".repeat(6).toByteArray()
+        val commentsFirst = ("# " + "-".repeat(100) + "\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n").toByteArray()
+        for ((body, hint) in listOf(obj to "cube.obj", obj to null, obj to "download", commentsFirst to "cube.OBJ")) {
+            for (length in listOf(body.size.toLong(), -1L)) {
+                val target = File(tmp.root, "obj-${hint ?: "none"}-${body.size}-$length")
+                val d = downloader(1000, "https://a.example/x" to reply(body = body, type = "text/plain; charset=utf-8", length = length))
+                val r = d.download("https://a.example/x", hint, target)
+                assertEquals(body.size.toLong(), r.sizeBytes)
+                assertEquals(hint?.takeIf { it.endsWith("obj", ignoreCase = true) }, r.displayName)
+                assertTrue(body.contentEquals(target.readBytes()))
+            }
+        }
+        // Comments alone are a model only under an OBJ name, and a name does not make other text a model.
+        for ((body, hint) in listOf(commentsFirst to null, commentsFirst to "notes.txt", commentsFirst to "cube.stl", "hello world, this is not a model\n".repeat(4).toByteArray() to "cube.obj")) {
+            val d = downloader(1000, "https://a.example/x" to reply(body = body, type = "text/plain"))
+            assertTrue(expectError { d.download("https://a.example/x", hint, File(tmp.root, "refused-obj")) }.contains("web page"))
+            assertFalse(File(tmp.root, "refused-obj").exists())
+        }
+    }
+
     @Test fun textThatIsNotAModelIsRefusedWhateverItsNameOrLength() {
         val readme = "# Bracket\n\nPrint with 3 walls and 20% infill. ".repeat(8).toByteArray()
         val gcode = "; made by a slicer\nG28\nG1 X10 Y10 F3000\n".repeat(8).toByteArray()
         val marked = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "<html><body>Not found</body></html>".toByteArray() + ByteArray(100) { ' '.code.toByte() }
         for (body in listOf(readme, gcode, marked)) {
             assertTrue(body.size >= 84)
-            for (hint in listOf(null, "README.md", "part.stl")) {
+            for (hint in listOf(null, "README.md", "part.stl", "part.obj")) {
                 for (length in listOf(body.size.toLong(), -1L)) {
                     val target = File(tmp.root, "refused")
                     val d = downloader(1000, "https://a.example/x" to reply(body = body, type = "text/plain", length = length))

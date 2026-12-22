@@ -31,7 +31,7 @@ class ModelImporter(private val resolver: ContentResolver, private val importDir
 
         val header = open(uri).use { ModelFiles.readHeader(it) }
         val type = ModelFiles.detect(name, header, size)
-            ?: throw IOException("This is not an STL or 3MF file")
+            ?: throw IOException(ModelFiles.NOT_A_MODEL)
 
         val target = File(importDir, "model." + type.extension)
         val copied = open(uri).use { ModelFiles.copyAtomically(it, target) }
@@ -45,7 +45,7 @@ class ModelImporter(private val resolver: ContentResolver, private val importDir
         val type = ModelFiles.detect(displayName, header, size)
         if (type == null) {
             file.delete()
-            throw IOException("This is not an STL or 3MF file")
+            throw IOException(ModelFiles.NOT_A_MODEL)
         }
         val target = File(importDir, "model." + type.extension)
         importDir.mkdirs()

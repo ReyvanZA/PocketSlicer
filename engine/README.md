@@ -19,8 +19,13 @@ built without the GUI, plus a small wrapper API that the Android app will call.
 
 `patches/0001-minimal-headless-engine.patch` adds `SLIC3R_MINIMAL_ENGINE` to libslic3r. With it on,
 the engine does not need OCCT, OpenCV, Assimp, Draco or OpenVDB. Lost: STEP, SVG, DRC, OBJ/GLB
-texture colours and SLA hollowing. None is in v1 scope (STL and 3MF, FFF printers only). FFF slicing
-code is unchanged.
+texture colours and SLA hollowing. None is in v1 scope (STL, OBJ and 3MF as one-filament models, FFF
+printers only). FFF slicing code is unchanged.
+
+An OBJ is read from a scratch copy without its `mtllib` lines (`src/obj_input.cpp`), because
+upstream's reader opens any path such a line names, and the texture files named in there. The copy
+also ends the last line, which the reader would otherwise skip, and drops a byte order mark, which
+would make it skip the first line. Faces need three or four corners, as on the desktop.
 
 ## Building on Linux
 
@@ -104,6 +109,7 @@ A slice whose skirt, brim or supports leave the bed fails, as the desktop's "too
 
 ```sh
 pslice --profile ender3pro_profile.3mf model.stl -o model.gcode   # STL with a desktop profile
+pslice --profile ender3pro_profile.3mf model.obj -o model.gcode   # OBJ, read without its materials
 pslice project.3mf -o project.gcode                                # 3MF with its own settings
 pslice --list-plates project.3mf
 pslice --profile p.3mf --plate 2 --objects project.3mf             # objects of plate 2: size, parts, fit
@@ -116,7 +122,7 @@ pslice --profile p.3mf --set layer_height=0.28 model.stl -o out.gcode
 
 ## Fuzzing the file readers
 
-`tools/fuzz_inputs.py` damages the corpus's STL, 3MF and G-code files (bit flips, cuts, inserts; for a
+`tools/fuzz_inputs.py` damages the corpus's STL, OBJ, 3MF and G-code files (bit flips, cuts, inserts; for a
 3MF also inside one zip entry, so the XML and config parsers see it) and runs `pslice` on each. A bad
 file must be refused with exit status 0, 1 or 2. A signal, any other status, a hang or a sanitizer
 report is a finding, and the file is copied to `--out` with a note on how to reproduce it.

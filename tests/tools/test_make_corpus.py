@@ -133,7 +133,72 @@ class StlWriterTests(unittest.TestCase):
                     mc.main()
             finally:
                 sys.argv = argv
-            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), sorted([*mc.MODELS, *mc.PROJECTS]))
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), sorted([*mc.MODELS, *mc.OBJ_MODELS, *mc.PROJECTS]))
+
+def read_obj(text):
+    """Vertices and faces (lists of 0-based vertex numbers) of an OBJ, and its other keywords."""
+    vertices, faces, other = [], [], []
+    for line in text.splitlines():
+        word, _, rest = line.strip().partition(" ")
+        if word == "v":
+            vertices.append(tuple(float(k) for k in rest.split()))
+        elif word == "f":
+            faces.append([int(corner.split("/")[0]) - 1 for corner in rest.split()])
+        elif word and word != "#":
+            other.append(word)
+    return vertices, faces, other
+
+def obj_as_triangles(text):
+    vertices, faces, _ = read_obj(text)
+    tris = []
+    for face in faces:
+        for i in range(1, len(face) - 1):
+            tris.append((vertices[face[0]], vertices[face[i]], vertices[face[i + 1]]))
+    return tris
+
+class ObjWriterTests(unittest.TestCase):
+    def test_the_obj_cube_has_the_stl_cubes_triangles_in_the_same_order(self):
+        self.assertEqual(obj_as_triangles(mc.OBJ_MODELS["cube_20mm.obj"]()), mc.MODELS["cube_20mm.stl"]())
+
+    def test_the_obj_cube_shares_its_eight_corners(self):
+        vertices, faces, other = read_obj(mc.OBJ_MODELS["cube_20mm.obj"]())
+        self.assertEqual(len(vertices), 8)
+        self.assertEqual(len(set(vertices)), 8)
+        self.assertEqual([len(f) for f in faces], [3] * 12)
+        self.assertEqual(other, ["o"])
+
+    def test_the_quad_cube_is_a_closed_20mm_cube_of_six_four_cornered_faces(self):
+        text = mc.OBJ_MODELS["cube_20mm_quads.obj"]()
+        _, faces, other = read_obj(text)
+        self.assertEqual([len(f) for f in faces], [4] * 6)
+        tris = obj_as_triangles(text)
+        self.assertTrue(is_closed_and_consistent(tris))
+        self.assertAlmostEqual(signed_volume(tris), 8000.0)
+        self.assertEqual(size(tris), (20.0, 20.0, 20.0))
+
+    def test_the_quad_cube_has_what_a_modelling_program_writes(self):
+        text = mc.OBJ_MODELS["cube_20mm_quads.obj"]()
+        _, _, other = read_obj(text)
+        self.assertEqual(Counter(other), Counter({"mtllib": 1, "o": 1, "vt": 4, "vn": 6, "usemtl": 1, "s": 1}))
+        self.assertIn("f 1/1/1 3/2/1 4/3/1 2/4/1\n", text)
+        self.assertNotIn("-0.0", text)
+
+    def test_obj_files_are_ascii_with_unix_line_ends_and_a_last_line_end(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, make in mc.OBJ_MODELS.items():
+                with self.subTest(name=name):
+                    mc.write_obj(Path(d) / name, make())
+                    data = (Path(d) / name).read_bytes()
+                    data.decode("ascii")
+                    self.assertNotIn(b"\r", data)
+                    self.assertTrue(data.endswith(b"\n"))
+
+    def test_committed_obj_files_match_generator(self):
+        for name, make in mc.OBJ_MODELS.items():
+            with self.subTest(name=name):
+                committed = ROOT / "test-corpus" / "generated" / name
+                self.assertTrue(committed.exists(), f"{name} missing; run tools/make_corpus.py")
+                self.assertEqual(committed.read_bytes(), make().encode("ascii"))
 
 def read_project(path):
     import json

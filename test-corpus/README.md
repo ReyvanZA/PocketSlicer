@@ -1,6 +1,10 @@
 # Test corpus
 
-`generated/` holds synthetic STLs made by `tools/make_corpus.py`. Regenerate them rather than editing.
+`generated/` holds synthetic models made by `tools/make_corpus.py`. Regenerate them rather than editing.
+`cube_20mm.obj` and `cube_20mm_quads.obj` are the 20 mm cube as an OBJ, with triangles and with
+four-cornered faces (and the material, normal and texture lines a modelling program writes). They have
+no desktop G-code of their own: the tests slice them and expect the STL cube's G-code, with only the
+file name changed.
 
 `orca/` holds real files from OrcaSlicer desktop 2.5.3, supplied by the owner:
 

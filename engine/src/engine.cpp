@@ -1,5 +1,7 @@
 #include "pocketslicer/engine.h"
 
+#include "obj_input.h"
+
 #include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/Config.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
@@ -29,6 +31,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <type_traits>
 #include <unordered_set>
 
@@ -88,6 +91,50 @@ private:
     std::set<boost::filesystem::path> m_before;
 };
 
+// A copy of an OBJ model without its material lines (obj_input.h), in a folder of its own under
+// the temporary folder. The copy keeps the model's file name, which names the object.
+class ObjScratchCopy
+{
+public:
+    explicit ObjScratchCopy(const std::string &source)
+    {
+        static std::atomic<unsigned> counter{0};
+        const boost::filesystem::path root = boost::filesystem::path(Slic3r::temporary_dir()) / "pocketslicer_obj";
+        m_dir = root / (std::to_string(Slic3r::get_current_pid()) + "_" + std::to_string(counter++));
+        try {
+            boost::system::error_code ec;
+            boost::filesystem::remove_all(m_dir, ec);
+            boost::filesystem::create_directories(m_dir);
+            m_path = (m_dir / boost::filesystem::path(source).filename()).string();
+            boost::nowide::ifstream in(source, std::ios::binary);
+            if (!in)
+                throw std::runtime_error("Could not open the OBJ file");
+            boost::nowide::ofstream out(m_path, std::ios::binary | std::ios::trunc);
+            if (!out || !detail::copy_obj_without_materials(in, out).ok)
+                throw std::runtime_error("Could not prepare the OBJ file: the temporary folder cannot be written");
+        } catch (...) {
+            remove();
+            throw;
+        }
+    }
+    ~ObjScratchCopy() { remove(); }
+    ObjScratchCopy(const ObjScratchCopy &)            = delete;
+    ObjScratchCopy &operator=(const ObjScratchCopy &) = delete;
+
+    const std::string &path() const { return m_path; }
+
+private:
+    void remove()
+    {
+        boost::system::error_code ec;
+        boost::filesystem::remove_all(m_dir, ec);
+        boost::filesystem::remove(m_dir.parent_path(), ec);
+    }
+
+    boost::filesystem::path m_dir;
+    std::string             m_path;
+};
+
 }
 
 namespace {
@@ -136,6 +183,8 @@ constexpr int     SOURCE_LINES       = 50;
 constexpr size_t  MAX_SOURCE_TEXT    = 64;
 const char *const SETTINGS_ENTRY     = "Metadata/project_settings.config";
 const char *const SETTINGS_TOO_LARGE = "The settings in this 3MF are too large to read";
+const char *const OBJ_MANY_CORNERS   = "This OBJ has faces with more than four corners, which cannot be read. "
+                                       "Export it with triangulated faces and try again.";
 const char *const XML_SPACE          = " \t\r\n";
 const char *const LINE_SPACE         = " \t\r\n\v\f";
 
@@ -770,8 +819,10 @@ LoadResult Engine::load_model(const std::string &path)
     LoadResult result;
     Impl      &d = *m_impl;
 
-    if (!ends_with(path, ".stl") && !ends_with(path, ".3mf")) {
-        result.error = "Only STL and 3MF files are supported";
+    const bool is_3mf = ends_with(path, ".3mf");
+    const bool is_obj = ends_with(path, ".obj");
+    if (!ends_with(path, ".stl") && !is_3mf && !is_obj) {
+        result.error = "Only STL, OBJ and 3MF files are supported";
         return result;
     }
     if (!boost::filesystem::exists(path)) {
@@ -779,13 +830,12 @@ LoadResult Engine::load_model(const std::string &path)
         return result;
     }
 
-    const bool                is_3mf = ends_with(path, ".3mf");
     DynamicPrintConfig        embedded;
     ConfigSubstitutionContext substitutions(ForwardCompatibilitySubstitutionRule::EnableSilent);
     PlateDataList             plate_data;
     Model                     model;
-    if (is_3mf && Slic3r::temporary_dir().empty()) {
-        result.error = "No temporary folder: call set_temporary_dir() before loading a 3MF";
+    if ((is_3mf || is_obj) && Slic3r::temporary_dir().empty()) {
+        result.error = std::string("No temporary folder: call set_temporary_dir() before loading ") + (is_3mf ? "a 3MF" : "an OBJ");
         return result;
     }
     try {
@@ -797,13 +847,26 @@ LoadResult Engine::load_model(const std::string &path)
         LoadStrategy strategy = LoadStrategy::LoadModel | LoadStrategy::AddDefaultInstances;
         if (is_3mf)
             strategy = strategy | LoadStrategy::LoadConfig;
-        model = Model::read_from_file(path, &embedded, &substitutions, strategy, &plate_data.list);
+        if (is_obj) {
+            const ObjScratchCopy copy(path);
+            model = Model::read_from_file(copy.path(), &embedded, &substitutions, strategy, &plate_data.list);
+            for (ModelObject *object : model.objects) {
+                object->input_file = path;
+                for (ModelVolume *volume : object->volumes)
+                    volume->source.input_file = path;
+            }
+            model.texture_mesh.reset();
+        } else {
+            model = Model::read_from_file(path, &embedded, &substitutions, strategy, &plate_data.list);
+        }
         model.set_backup_path("detach");
     } catch (const std::bad_alloc &) {
         result.error = OUT_OF_MEMORY_ERROR;
         return result;
     } catch (const std::exception &e) {
         result.error = e.what();
+        if (is_obj && result.error.find("more than 4 vertices") != std::string::npos)
+            result.error = OBJ_MANY_CORNERS;
         return result;
     }
     if (model.objects.empty()) {

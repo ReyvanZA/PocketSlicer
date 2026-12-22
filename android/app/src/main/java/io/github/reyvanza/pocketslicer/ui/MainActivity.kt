@@ -138,14 +138,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
-            viewModel.shareLink(intent.getStringExtra(Intent.EXTRA_TEXT))
-            return
-        }
-        val uri = when (intent?.action) {
-            Intent.ACTION_VIEW -> intent.data
-            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-            else -> null
+        if (intent == null) return
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+        val shared = if (intent.action == Intent.ACTION_SEND) IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) else null
+        val uri = when (UriPolicy.incoming(intent.action, intent.type, text, shared != null)) {
+            UriPolicy.Incoming.NOTHING -> return
+            UriPolicy.Incoming.LINK -> return viewModel.shareLink(text)
+            UriPolicy.Incoming.VIEWED_FILE -> intent.data
+            UriPolicy.Incoming.SHARED_FILE -> shared
         } ?: return
         if (!UriPolicy.isOpenableScheme(uri.scheme)) return
         viewModel.open(uri)

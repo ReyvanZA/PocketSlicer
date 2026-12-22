@@ -5,7 +5,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
-enum class ModelType(val extension: String) { STL("stl"), THREE_MF("3mf") }
+enum class ModelType(val extension: String) { STL("stl"), THREE_MF("3mf"), OBJ("obj") }
 
 object ModelFiles {
     fun clearOldModels(dir: java.io.File, keep: java.io.File) {
@@ -20,8 +20,12 @@ object ModelFiles {
         "application/vnd.ms-pki.stl",
         "model/3mf",
         "application/vnd.ms-package.3dmanufacturing-3dmodel+xml",
+        "model/obj",
+        "application/x-tgif",
         "application/octet-stream",
     )
+
+    const val NOT_A_MODEL = "This is not an STL, OBJ or 3MF file"
 
     const val HEADER_BYTES = 84
 
@@ -44,7 +48,42 @@ object ModelFiles {
         if (looksLikeBinaryStl(header, fileSize)) return ModelType.STL
         if (String(header, Charsets.ISO_8859_1).trimStart().startsWith("solid", ignoreCase = true)) return ModelType.STL
         if (ext == "stl" && header.size >= HEADER_BYTES) return ModelType.STL
+        if ((ext == "obj" || ext.isNullOrEmpty()) && looksLikeObj(header, named = ext == "obj")) return ModelType.OBJ
         return null
+    }
+
+    private val OBJ_KEYWORDS = setOf("v", "vn", "vt", "vp", "f", "o", "g", "s", "l", "p", "mtllib", "usemtl")
+    private const val BYTE_ORDER_MARK = "\u00EF\u00BB\u00BF"
+
+    /**
+     * An OBJ is plain text with no signature, so it is told by its lines: each one in the first
+     * bytes must be empty, a comment, or start with an OBJ keyword. A file named .obj passes on
+     * that alone (its first bytes can be all comments); without the name, at least one line must
+     * start with a keyword, so that other text is not taken for a model.
+     */
+    private fun looksLikeObj(header: ByteArray, named: Boolean): Boolean {
+        val text = String(header, Charsets.ISO_8859_1).removePrefix(BYTE_ORDER_MARK)
+        if (text.any { (it.code < 0x20 && it != '\t' && it != '\n' && it != '\r') || it.code == 0x7F }) return false
+        val lines = text.split('\n', '\r')
+        val cutShort = header.size >= HEADER_BYTES
+        var statements = 0
+        var comments = 0
+        for ((index, raw) in lines.withIndex()) {
+            val line = raw.trim(' ', '\t')
+            if (line.isEmpty()) continue
+            if (line.startsWith('#')) {
+                comments++
+                continue
+            }
+            val word = line.takeWhile { it != ' ' && it != '\t' }
+            val cutInTheWord = cutShort && index == lines.lastIndex && word.length == line.length
+            when {
+                word in OBJ_KEYWORDS -> statements++
+                cutInTheWord && OBJ_KEYWORDS.any { it.startsWith(word) } -> Unit
+                else -> return false
+            }
+        }
+        return statements > 0 || (named && comments > 0)
     }
 
     private fun looksLikeBinaryStl(header: ByteArray, fileSize: Long): Boolean {

@@ -6,7 +6,7 @@ Usage:
                                  [--seed 20261219] [--start 0] [--timeout 120]
                                  [--out fuzz-findings] [--seeds-dir test-corpus]
 
-Each iteration picks a seed file from the corpus (STL, 3MF project, Orca G-code),
+Each iteration picks a seed file from the corpus (STL, OBJ, 3MF project, Orca G-code),
 damages it (bit flips, cuts, inserts, truncation; for a 3MF also inside one of its
 zip entries, so the XML and config parsers see the damage rather than the unzip
 step alone), and runs one pslice command on it. A bad file must be refused
@@ -36,7 +36,7 @@ SANITIZER = re.compile(r"AddressSanitizer|LeakSanitizer|UndefinedBehaviorSanitiz
 
 COMMANDS = ("slice", "plates", "objects", "profile-info", "slice-with-profile")
 CLEAN_MODEL = "generated/cube_20mm.stl"
-EXTENSIONS = (".stl", ".3mf", ".gcode")
+EXTENSIONS = (".stl", ".obj", ".3mf", ".gcode")
 
 def mutate_bytes(rnd, data, max_edits=8):
     b = bytearray(data)
@@ -115,7 +115,7 @@ def mutate_zip(rnd, data):
 def mutate(rnd, name, data):
     if name.endswith(".3mf"):
         return mutate_zip(rnd, data)
-    if name.endswith(".gcode"):
+    if name.endswith((".gcode", ".obj")):
         return mutate_text(rnd, data)
     return mutate_text(rnd, data) if is_ascii_stl(data) else mutate_bytes(rnd, data)
 

@@ -295,7 +295,7 @@ class SliceControllerTest {
         val first = model("a.stl")
         c.import { first }
         advanceUntilIdle()
-        c.import { throw IOException("This is not an STL or 3MF file") }
+        c.import { throw IOException(io.github.reyvanza.pocketslicer.model.ModelFiles.NOT_A_MODEL) }
         advanceUntilIdle()
         assertEquals(first, c.state.value.model)
         assertEquals(Phase.Ready, c.state.value.phase)
