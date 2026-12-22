@@ -41,7 +41,8 @@ your desktop would make with the same settings.
 - **Straight to the printer.** On a Klipper printer, one tap sends the G-code to Mainsail over your
   home network, with no SD card to carry.
 - **Made for a phone.** Big buttons, a short path from file to G-code, and only the settings you
-  change often up front. Everything else is one search away.
+  change often up front. Everything else is one search away. On a tablet, or with the phone on its
+  side, the same screens show two panes side by side.
 
 ## What it does
 
@@ -176,7 +177,7 @@ we learn from your feedback.
 | 23 | Separate printer, material and process profiles: each chip lists and manages only its own kind; edit any profile's settings (simple ones, or all of them with Advanced), Save or Save as new; save changed slice settings back into the profile; existing profiles are split automatically | Done |
 | 24 | Slice progress and result show at the top of the Slice tab, above the settings, so slicing is visible without scrolling | Done |
 | 25 | Fixes from the third code review (2026-12-22): a mistyped printer address no longer closes the app; the settings you chose always reach the slice, also right after the app was reopened; a profile set to manual supports gets automatic supports (painted supports are not read); a slice that is still running when the app comes back is shown again instead of lost; Cancel stops an upload to a printer that went away; a multi-plate project made for another bed size keeps every part on its plate; text STL files open from GitHub links | Done |
-| 26 | Tablet and landscape layout | Planned |
+| 26 | Tablet and landscape layout: from 600 dp wide (a tablet, an unfolded foldable, a phone on its side) a rail on the left and two panes on Prepare, Slice and Print; turning the phone keeps a running slice, open sheets, the viewing angle and the chosen layer | Done |
 | 27 | Send to OctoPrint, next to Mainsail | Planned |
 | 28 | Calibration prints (temperature tower, flow rate, pressure advance, retraction) | Planned |
 | 29 | Translations | Planned |

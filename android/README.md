@@ -10,6 +10,7 @@ layer height, the number of walls and the supports on top of the profile.
 | Part | Where | What it does |
 | --- | --- | --- |
 | Screen | `ui/MainActivity.kt`, `ui/SliceScreen.kt` | File picker, "Open with", share sheet in; save dialog and share sheet out |
+| Window layout | `ui/WindowLayout.kt`, `ui/PreviewViewState.kt` | One rule from the window's size: narrow keeps the bottom bar and one column; from 600 dp wide a rail and two panes per destination (the G-code preview beside the result from 700 dp high). The activity is rebuilt when the phone turns, so what was chosen in the 3D view, open sheets and open questions are held above the panes and saved |
 | Flow | `ui/SliceController.kt` | Import, slice, cancel, save. No Android types, so JVM-tested |
 | Profiles | `profile/ProfileStore.kt`, `ui/ProfilesController.kt`, `ui/ProfilesScreen.kt` | Import from an OrcaSlicer project 3MF or G-code, choose, rename, duplicate, delete |
 | Engine client | `service/EngineClient.kt` | Binds to the engine process, starts jobs and profile imports, turns its death into an error |
@@ -134,6 +135,8 @@ look further: `FUZZ_SEED=5 FUZZ_ITERATIONS=20000 ./gradlew :app:testDebugUnitTes
 `tools/app_gate.py` (from the repository root) installs both APKs over adb and runs the on-phone
 tests: 20 import, slice and save cycles with the engine process's memory checked for growth and
 LeakCanary checking the app for leaks, an engine crash in the middle of a slice, and "Open with"
-and share-sheet input, and the quick settings reaching the G-code. CI builds the APKs on every pull request (artifact `pocketslicer-apks`).
+and share-sheet input, and the quick settings reaching the G-code. `TabletLayoutTest` lays the front
+screen out in windows the size of a tablet and of a phone on its side, and `RotationTest` turns the phone
+during a slice, with a sheet open and with the 3D view turned. CI builds the APKs on every pull request (artifact `pocketslicer-apks`).
 
 The debug build carries LeakCanary, which also shows its own launcher icon on the phone.

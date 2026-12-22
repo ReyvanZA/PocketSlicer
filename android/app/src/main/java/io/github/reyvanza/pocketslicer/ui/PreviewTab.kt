@@ -159,20 +159,43 @@ class ModelEditActions(
 
 enum class PreviewMode { MODEL, GCODE }
 
+/** Where the 3D scene and the controls that belong to it go. The scene takes the modifier it is given. */
+typealias PreviewArrangement = @Composable (scene: @Composable (Modifier) -> Unit, controls: @Composable () -> Unit) -> Unit
+
+/**
+ * The 3D view of the model or of the sliced G-code, with its controls.
+ *
+ * [watchOnly] is the view beside a slice's result: the G-code once there is one and the model
+ * until then, with nothing to edit and no switch between the two.
+ * [arrange] places the scene and the controls; without it the controls sit under the scene.
+ */
 @Composable
 fun PreviewTab(
     state: UiState,
     modifier: Modifier = Modifier,
     toolpathCache: ToolpathCache = remember { ToolpathCache() },
     actions: ModelEditActions = ModelEditActions.None,
+    view: PreviewViewState = rememberPreviewViewState(),
+    watchOnly: Boolean = false,
+    arrange: PreviewArrangement = { scene, controls ->
+        Column(modifier) {
+            scene(Modifier.weight(1f).fillMaxWidth())
+            controls()
+        }
+    },
 ) {
     if (state.model == null) {
-        Box(modifier.padding(16.dp)) { Text(stringResource(R.string.preview_no_model)) }
+        arrange({ m -> Box(m.padding(16.dp)) { Text(stringResource(R.string.preview_no_model)) } }, {})
         return
     }
     val gcode = (state.phase as? Phase.Sliced)?.let { SlicedGcode(it.gcode, it.sliceId) }
-    var mode by remember(gcode) { mutableStateOf(if (gcode != null) PreviewMode.GCODE else PreviewMode.MODEL) }
-    if (gcode == null) mode = PreviewMode.MODEL
+    val modelKey = PreviewViewState.modelKey(state.model)
+    val sliceKey = PreviewViewState.sliceKey(gcode)
+    val mode = when {
+        !watchOnly -> view.mode(sliceKey)
+        gcode != null -> PreviewMode.GCODE
+        else -> PreviewMode.MODEL
+    }
     val load by produceState<PreviewLoad>(PreviewLoad.Waiting, state.preview) {
         val file = state.preview
         value = if (file == null) PreviewLoad.Waiting else withContext(Dispatchers.IO) { PreviewLoad.read(file) }
@@ -182,53 +205,61 @@ fun PreviewTab(
         if (gcode != null && mode == PreviewMode.GCODE) value = withContext(Dispatchers.IO) { toolpathCache.get(gcode) }
     }
     val toolpaths = (toolpathLoad as? ToolpathLoad.Ready)?.gcode
-    var chosenLayer by remember(gcode) { mutableStateOf<Float?>(null) }
-    var onlyThisLayer by remember(gcode) { mutableStateOf(false) }
+    val chosenLayer = view.layer(sliceKey)
+    val onlyThisLayer = view.onlyThisLayer(sliceKey)
     val layerCount = toolpaths?.layerCount ?: 1
-    var tool by remember(state.model) { mutableStateOf(ViewTool.DEFAULT) }
-    val editable = !state.inspecting && state.phase !is Phase.Slicing && state.phase !is Phase.Importing
+    val tool = if (watchOnly) ViewTool.LOOK else view.tool(modelKey)
+    val editable = !watchOnly && !state.inspecting && state.phase !is Phase.Slicing && state.phase !is Phase.Importing
     val lastLayer = LayerChoice.position(chosenLayer, layerCount)
     val shownLayer = LayerChoice.shown(chosenLayer, layerCount)
 
-    Column(modifier) {
-        if (state.inspecting && mode == PreviewMode.MODEL) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            val l = load
-            val t = toolpathLoad
-            when {
-                mode == PreviewMode.GCODE -> when (t) {
-                    is ToolpathLoad.Ready -> SceneView(
-                        plate = (l as? PreviewLoad.Ready)?.plate,
-                        toolpaths = ToolpathView(t.gcode, if (onlyThisLayer) shownLayer else 0, shownLayer),
+    val scene: @Composable (Modifier) -> Unit = { sceneModifier ->
+        Column(sceneModifier) {
+            if (state.inspecting && mode == PreviewMode.MODEL) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                val l = load
+                val t = toolpathLoad
+                when {
+                    mode == PreviewMode.GCODE -> when (t) {
+                        is ToolpathLoad.Ready -> SceneView(
+                            plate = (l as? PreviewLoad.Ready)?.plate,
+                            toolpaths = ToolpathView(t.gcode, if (onlyThisLayer) shownLayer else 0, shownLayer),
+                            resetKey = state.model,
+                            camera = { view.camera(modelKey, PreviewMode.GCODE) },
+                            onCamera = { view.setCamera(modelKey, PreviewMode.GCODE, it) },
+                        )
+                        is ToolpathLoad.TooLarge -> Message(stringResource(R.string.toolpaths_too_large, LargeModel.count(t.segments)))
+                        is ToolpathLoad.Failed -> Message(stringResource(R.string.toolpaths_failed, t.error))
+                        ToolpathLoad.Waiting -> Waiting(stringResource(R.string.toolpaths_waiting))
+                    }
+                    state.previewError != null && state.preview == null ->
+                        Message(stringResource(R.string.preview_failed, state.previewError))
+                    l is PreviewLoad.Ready -> SceneView(
+                        plate = l.plate,
+                        toolpaths = null,
                         resetKey = state.model,
+                        camera = { view.camera(modelKey, PreviewMode.MODEL) },
+                        onCamera = { view.setCamera(modelKey, PreviewMode.MODEL, it) },
+                        tool = tool,
+                        editable = editable,
+                        selected = if (watchOnly) null else state.selectedCopy,
+                        actions = if (watchOnly) ModelEditActions.None else actions,
                     )
-                    is ToolpathLoad.TooLarge -> Message(stringResource(R.string.toolpaths_too_large, LargeModel.count(t.segments)))
-                    is ToolpathLoad.Failed -> Message(stringResource(R.string.toolpaths_failed, t.error))
-                    ToolpathLoad.Waiting -> Waiting(stringResource(R.string.toolpaths_waiting))
+                    l is PreviewLoad.TooLarge -> Message(stringResource(R.string.preview_too_large, LargeModel.count(l.triangles)))
+                    l is PreviewLoad.Failed -> Message(stringResource(R.string.preview_failed, l.error))
+                    else -> Waiting(stringResource(R.string.preview_waiting))
                 }
-                state.previewError != null && state.preview == null ->
-                    Message(stringResource(R.string.preview_failed, state.previewError))
-                l is PreviewLoad.Ready -> SceneView(
-                    plate = l.plate,
-                    toolpaths = null,
-                    resetKey = state.model,
-                    tool = tool,
-                    editable = editable,
-                    selected = state.selectedCopy,
-                    actions = actions,
-                )
-                l is PreviewLoad.TooLarge -> Message(stringResource(R.string.preview_too_large, LargeModel.count(l.triangles)))
-                l is PreviewLoad.Failed -> Message(stringResource(R.string.preview_failed, l.error))
-                else -> Waiting(stringResource(R.string.preview_waiting))
             }
         }
+    }
+    val controls: @Composable () -> Unit = {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (gcode != null) {
+            if (gcode != null && !watchOnly) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("previewMode")) {
                     PreviewMode.entries.forEachIndexed { i, m ->
                         SegmentedButton(
                             selected = mode == m,
-                            onClick = { mode = m },
+                            onClick = { view.setMode(sliceKey, m) },
                             shape = SegmentedButtonDefaults.itemShape(i, PreviewMode.entries.size),
                             modifier = Modifier.testTag(if (m == PreviewMode.MODEL) "previewModeModel" else "previewModeGcode"),
                         ) {
@@ -242,9 +273,9 @@ fun PreviewTab(
                     gcode = toolpaths,
                     layer = shownLayer,
                     position = lastLayer,
-                    onPosition = { chosenLayer = it },
+                    onPosition = { view.setLayer(sliceKey, it) },
                     onlyThisLayer = onlyThisLayer,
-                    onOnlyThisLayer = { onlyThisLayer = it },
+                    onOnlyThisLayer = { view.setOnlyThisLayer(sliceKey, it) },
                 )
             } else if (mode == PreviewMode.MODEL) {
                 val plates = state.inspection?.info?.plates.orEmpty()
@@ -252,7 +283,7 @@ fun PreviewTab(
                     ?: if (plates.size > 1) stringResource(R.string.plate_name, state.plate + 1) else state.model.displayName
                 Text(stringResource(R.string.preview_caption, plateName), style = MaterialTheme.typography.bodyMedium)
                 val ready = load as? PreviewLoad.Ready
-                if (ready != null) EditControls(tool, { tool = it }, state, editable, actions, ready.plate)
+                if (ready != null && !watchOnly) EditControls(tool, { view.setTool(modelKey, it) }, state, editable, actions, ready.plate)
                 if (ready != null && ready.plate.bed.isNotEmpty() && ready.plate.meshes.any { !it.fits }) {
                     Text(stringResource(R.string.preview_not_fitting), color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
                 }
@@ -260,6 +291,7 @@ fun PreviewTab(
             Text(stringResource(R.string.preview_hint), style = MaterialTheme.typography.bodySmall)
         }
     }
+    arrange(scene, controls)
 }
 
 @Composable
@@ -437,6 +469,8 @@ private fun SceneView(
     plate: PlatePreview?,
     toolpaths: ToolpathView?,
     resetKey: Any?,
+    camera: () -> OrbitCamera?,
+    onCamera: (OrbitCamera?) -> Unit,
     tool: ViewTool = ViewTool.LOOK,
     editable: Boolean = false,
     selected: CopyRef? = null,
@@ -450,13 +484,15 @@ private fun SceneView(
     var width by remember { mutableFloatStateOf(1f) }
     var height by remember { mutableFloatStateOf(1f) }
     val radius = if (toolpaths != null) PreviewRenderer.sceneRadius(toolpaths.gcode) else PreviewRenderer.sceneRadius(plate!!)
-    var camera by remember(resetKey) { mutableStateOf<OrbitCamera?>(null) }
+    // Read through the holder at each use: within one drag, several moves can arrive before the next recomposition.
+    val readCamera by rememberUpdatedState(camera)
+    val setCamera by rememberUpdatedState(onCamera)
     var drag by remember(plate) { mutableStateOf<CopySelection?>(null) }
     val scope = rememberCoroutineScope()
     val tapPick = remember { AtomicReference<kotlinx.coroutines.Job?>(null) }
     val slop = LocalViewConfiguration.current.touchSlop
     val currentActions by rememberUpdatedState(actions)
-    val shown = camera ?: OrbitCamera.framing(frameBox, aspect)
+    val shown = camera() ?: OrbitCamera.framing(frameBox, aspect)
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, view) {
@@ -514,7 +550,7 @@ private fun SceneView(
                         var planeZ = 0f
                         var from: FloatArray? = null
                         var to: FloatArray? = null
-                        val downRay = (camera ?: OrbitCamera.framing(frameBox, aspect)).ray(startPosition.x, startPosition.y, width, height)
+                        val downRay = (readCamera() ?: OrbitCamera.framing(frameBox, aspect)).ray(startPosition.x, startPosition.y, width, height)
                         val pending = if (canEdit && tool == ViewTool.MOVE) AtomicReference<PickResult?>() else null
                         val picking = pending?.let { box -> scope.launch(Dispatchers.Default) { box.set(PickResult(FacePicker.pick(plate!!, downRay))) } }
                         var resolved = pending == null
@@ -523,7 +559,7 @@ private fun SceneView(
                             val pressed = event.changes.filter { it.pressed }
                             if (pressed.size >= 2) multi = true
                             if (pressed.size == 1 && (pressed[0].position - startPosition).getDistance() > slop) moved = true
-                            val current = camera ?: OrbitCamera.framing(frameBox, aspect)
+                            val current = readCamera() ?: OrbitCamera.framing(frameBox, aspect)
                             val picked = if (!resolved) pending!!.get() else null
                             if (picked != null) {
                                 resolved = true
@@ -540,8 +576,9 @@ private fun SceneView(
                                     grabbed = null
                                     drag = null
                                     val pan = event.calculatePan()
-                                    camera = current.zoom(event.calculateZoom(), radius * MIN_ZOOM, radius * MAX_ZOOM)
-                                        .pan(pan.x, pan.y, height)
+                                    setCamera(
+                                        current.zoom(event.calculateZoom(), radius * MIN_ZOOM, radius * MAX_ZOOM).pan(pan.x, pan.y, height),
+                                    )
                                 }
                                 pressed.size == 1 && grabbed != null && !multi -> {
                                     if (moved) {
@@ -555,7 +592,7 @@ private fun SceneView(
                                 }
                                 pressed.size == 1 -> {
                                     val d = pressed[0].positionChange()
-                                    camera = current.rotate(d.x, d.y, width)
+                                    setCamera(current.rotate(d.x, d.y, width))
                                 }
                             }
                             event.changes.forEach { it.consume() }
@@ -567,7 +604,7 @@ private fun SceneView(
                             val edit = if (from != null && to != null) ViewEdits.move(mesh, from, to!!) else null
                             if (edit == null || !currentActions.onEdit(edit)) drag = null
                         } else if (!moved && !multi && canEdit && plate != null) {
-                            val cam = camera ?: OrbitCamera.framing(frameBox, aspect)
+                            val cam = readCamera() ?: OrbitCamera.framing(frameBox, aspect)
                             val ray = cam.ray(startPosition.x, startPosition.y, width, height)
                             tapPick.getAndSet(
                                 scope.launch {
@@ -581,7 +618,7 @@ private fun SceneView(
                 },
         )
         Row(Modifier.align(Alignment.TopEnd)) {
-            TextButton(onClick = { camera = null }, modifier = Modifier.testTag("previewReset")) {
+            TextButton(onClick = { onCamera(null) }, modifier = Modifier.testTag("previewReset")) {
                 Text(stringResource(R.string.preview_reset))
             }
         }

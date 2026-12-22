@@ -44,9 +44,10 @@ fun ProfileChipRow(
     onManage: (PresetKind) -> Unit,
     onEdit: (String) -> Unit,
     onAddFromLibrary: (PresetKind, String) -> Unit,
+    sheets: ChipSheets = rememberChipSheets(),
 ) {
-    var openKind by rememberSaveable { mutableStateOf<String?>(null) }
-    var libraryKind by rememberSaveable { mutableStateOf<String?>(null) }
+    var openKind by sheets.open
+    var libraryKind by sheets.library
     val kind = openKind?.let { name -> PresetKind.entries.firstOrNull { it.name == name } }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (chip in PhoneLayout.chips(profileState.active)) {
@@ -122,4 +123,17 @@ fun manageTitle(kind: PresetKind): Int = when (kind) {
     PresetKind.PRINTER -> R.string.manage_printers
     PresetKind.MATERIAL -> R.string.manage_materials
     PresetKind.PROCESS -> R.string.manage_processes
+}
+
+/**
+ * Which chip sheet and which library list are open, by the name of their kind. Held by the screen
+ * and not by the chip row, so that an open sheet stays open when a rotation moves the row to another pane.
+ */
+class ChipSheets(val open: androidx.compose.runtime.MutableState<String?>, val library: androidx.compose.runtime.MutableState<String?>)
+
+@Composable
+fun rememberChipSheets(): ChipSheets {
+    val open = rememberSaveable { mutableStateOf<String?>(null) }
+    val library = rememberSaveable { mutableStateOf<String?>(null) }
+    return androidx.compose.runtime.remember(open, library) { ChipSheets(open, library) }
 }

@@ -35,6 +35,11 @@ instrumentation tests in android/app/src/androidTest:
 - PrintScreenTest: the Print screen against a fake Moonraker and camera on the
   phone: the camera shows only when switched on; pause, resume and cancel
   (with its confirmation) reach the printer.
+- TabletLayoutTest: the front screen in windows the size of a large tablet,
+  a small tablet held upright and a phone on its side shows the rail and two
+  panes on every destination, and a narrow window keeps the bar.
+- RotationTest: turning the phone keeps a running slice, an open sheet, the
+  viewing angle and the chosen layer.
 
 The screen is kept awake and unlocked for the run (the phone's stay-on setting is
 restored afterwards), because a sleeping phone fails UI tests.

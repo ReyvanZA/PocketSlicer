@@ -4,6 +4,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +54,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -94,9 +108,6 @@ fun SliceScreen(
     val focusManager = LocalFocusManager.current
     val sliceScroll = rememberScrollState()
     val statusKey = PhoneLayout.statusKey(state.phase)
-    LaunchedEffect(statusKey, destination == Destination.SLICE) {
-        if (statusKey != null && destination == Destination.SLICE) sliceScroll.animateScrollTo(0)
-    }
     var linkDialog by rememberSaveable { mutableStateOf(false) }
     var linkText by rememberSaveable { mutableStateOf("") }
     val shared by sharedLink.collectAsStateWithLifecycle()
@@ -156,155 +167,249 @@ fun SliceScreen(
     val busy = phase is Phase.Importing || phase is Phase.Slicing
     val uploading = printerState.send is SendState.Sending
     val pinned = PhoneLayout.pinnedAction(destination, phase, state.model != null, uploading)
+    // Held here and not in the panes: a rotation rebuilds the screen and can move a part to another pane.
+    val previewView = rememberPreviewViewState()
+    val chipSheets = rememberChipSheets()
+    val printConfirms = rememberPrintConfirms()
+    var modelOpen by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var saveOpen by rememberSaveable { mutableStateOf(false) }
+    val editActions = remember(controller) { ModelEditActions(controller::edit, controller::undoEdit, controller::resetEdits, controller::selectCopy) }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(start = Spacing.screen, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                var menuOpen by remember { mutableStateOf(false) }
-                val moreLabel = stringResource(R.string.more_options)
-                Box {
-                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("menu").semantics { contentDescription = moreLabel }) {
-                        Text("⋮", style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {})
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.log_open)) },
-                            onClick = { menuOpen = false; onLog() },
-                            modifier = Modifier.testTag("log"),
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.about)) },
-                            onClick = { menuOpen = false; onAbout() },
-                            modifier = Modifier.testTag("about"),
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.printer_setup)) },
-                            enabled = !busy,
-                            onClick = { menuOpen = false; onPrinterSettings() },
-                            modifier = Modifier.testTag("printerSettings"),
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.manage_profiles)) },
-                            enabled = !busy && !uploading,
-                            onClick = { menuOpen = false; profiles.showKind(PresetKind.PRINTER); onProfiles() },
-                            modifier = Modifier.testTag("manageProfiles"),
-                        )
+    val menu: @Composable () -> Unit = {
+        OverflowMenu(
+            busy = busy,
+            uploading = uploading,
+            onLog = onLog,
+            onAbout = onAbout,
+            onPrinterSettings = onPrinterSettings,
+            onManageProfiles = { profiles.showKind(PresetKind.PRINTER); onProfiles() },
+        )
+    }
+    val pinnedRow: @Composable () -> Unit = {
+        if (pinned != null) {
+            PinnedRow(
+                pinned = pinned,
+                onOpen = onOpen,
+                onOpenLink = { linkDialog = true },
+                onSlice = {
+                    focusManager.clearFocus()
+                    onSlice()
+                },
+                onSend = { onDestination(Destination.PRINT) },
+            )
+        }
+    }
+    val goTo: (Destination) -> Unit = {
+        focusManager.clearFocus()
+        onDestination(it)
+    }
+    val importStatus: @Composable () -> Unit = {
+        when (phase) {
+            Phase.Importing -> LinearProgressIndicator(Modifier.fillMaxWidth().testTag("importProgress"))
+            is Phase.Failed -> Text(
+                phase.error,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.inner).testTag("importError"),
+            )
+            else -> Unit
+        }
+    }
+    val chips: @Composable () -> Unit = {
+        ProfileChipRow(
+            profileState = profileState,
+            enabled = PhoneLayout.chipsEnabled(phase, uploading, profileState.busy),
+            onSelect = profiles::select,
+            onManage = { kind -> profiles.showKind(kind); onProfiles() },
+            onEdit = onEditProfile,
+            onAddFromLibrary = profiles::addFromLibrary,
+            sheets = chipSheets,
+        )
+    }
+    val settings: @Composable () -> Unit = {
+        SliceSettings(state, profileState, controller, busy, onAdvanced, onSaveToProfile, saveOpen, onSaveOpen = { saveOpen = it })
+    }
+    val printJob: @Composable () -> Unit = {
+        val sliced = phase as? Phase.Sliced
+        if (sliced == null) {
+            if (printConfirms.print.value) printConfirms.print.value = false
+            if (printConfirms.cancel.value) printConfirms.cancel.value = false
+            Text(stringResource(R.string.print_nothing), modifier = Modifier.testTag("printNothing"))
+        } else {
+            Text(sliced.gcodeName, style = MaterialTheme.typography.titleMedium)
+            SendToPrinter(
+                gcode = sliced.gcode,
+                state = printerState,
+                onSend = printer::send,
+                onCancel = printer::cancelSend,
+                onSetUp = onPrinterSettings,
+                onOpenUrl = onOpenUrl,
+                onStartMonitor = printer::startMonitoring,
+                onStopMonitor = printer::stopMonitoring,
+                onControl = printer::control,
+                confirms = printConfirms,
+            )
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val layout = WindowLayout.of(maxWidth.value, maxHeight.value)
+        val sidePane = WindowLayout.sidePaneDp(maxWidth.value).dp
+        val density = LocalDensity.current
+        var pinnedHeight by remember { mutableStateOf(0.dp) }
+        LaunchedEffect(statusKey, destination == Destination.SLICE, layout.wide) {
+            // In one column the progress and the result sit above the settings: bring them into view.
+            if (statusKey != null && destination == Destination.SLICE && !layout.wide) sliceScroll.animateScrollTo(0)
+        }
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            // Without bars of its own the wide layout keeps clear of the system's bars and the camera cut-out
+            // itself. The keyboard is left to the panes that have fields.
+            contentWindowInsets = if (layout.wide) WindowInsets.systemBars.union(WindowInsets.displayCutout) else ScaffoldDefaults.contentWindowInsets,
+            topBar = {
+                if (!layout.wide) {
+                    Row(
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(start = Spacing.screen, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        menu()
                     }
                 }
-            }
-        },
-        bottomBar = {
-          Column {
-            if (pinned != null) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.inner), horizontalArrangement = Arrangement.spacedBy(Spacing.inner)) {
-                    when (pinned.kind) {
-                        PhoneLayout.Pinned.OPEN_MODEL -> {
-                            Button(onClick = onOpen, enabled = pinned.enabled, modifier = Modifier.weight(1f).testTag("openModel")) {
-                                Text(stringResource(R.string.open_model))
-                            }
-                            OutlinedButton(onClick = { linkDialog = true }, enabled = pinned.enabled, modifier = Modifier.testTag("openLink")) {
-                                Text(stringResource(R.string.open_link))
+            },
+            bottomBar = {
+                if (!layout.wide) {
+                    Column {
+                        pinnedRow()
+                        NavigationBar {
+                            for (item in NAV_ITEMS) {
+                                NavigationBarItem(
+                                    selected = destination == item.destination,
+                                    onClick = { goTo(item.destination) },
+                                    icon = { Text(item.glyph, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {}) },
+                                    label = { Text(stringResource(item.label)) },
+                                    modifier = Modifier.testTag(item.tag),
+                                )
                             }
                         }
-                        PhoneLayout.Pinned.SLICE -> Button(
-                            onClick = {
-                                focusManager.clearFocus()
-                                onSlice()
-                            },
-                            enabled = pinned.enabled,
-                            modifier = Modifier.weight(1f).testTag("slice"),
-                        ) { Text(stringResource(R.string.slice)) }
-                        PhoneLayout.Pinned.SEND_TO_PRINTER -> Button(
-                            onClick = { onDestination(Destination.PRINT) },
-                            enabled = pinned.enabled,
-                            modifier = Modifier.weight(1f).testTag("pinnedSend"),
-                        ) { Text(stringResource(R.string.send_to_printer_pinned)) }
                     }
                 }
-            }
-            NavigationBar {
-                for ((dest, glyph, label, tag) in listOf(
-                    NavItem(Destination.PREPARE, "✎", R.string.nav_prepare, "navPrepare"),
-                    NavItem(Destination.SLICE, "▶", R.string.nav_slice, "navSlice"),
-                    NavItem(Destination.PRINT, "⎙", R.string.nav_print, "navPrint"),
-                )) {
-                    NavigationBarItem(
-                        selected = destination == dest,
-                        onClick = {
-                            focusManager.clearFocus()
-                            onDestination(dest)
-                        },
-                        icon = { Text(glyph, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {}) },
-                        label = { Text(stringResource(label)) },
-                        modifier = Modifier.testTag(tag),
-                    )
+            },
+        ) { padding ->
+            if (!layout.wide) {
+                when (destination) {
+                    Destination.PREPARE -> Column(Modifier.fillMaxSize().padding(padding).testTag("onePane")) {
+                        PreviewTab(state, Modifier.fillMaxWidth().weight(1f), toolpathCache, editActions, previewView)
+                        importStatus()
+                        if (state.model != null) {
+                            ModelPanel(
+                                state, profileState, controller, busy, onUseProjectSettings,
+                                open = modelOpen ?: false, onOpen = { modelOpen = it }, scrollsInside = true,
+                            )
+                        }
+                    }
+                    Destination.SLICE -> Column(
+                        Modifier.fillMaxSize().padding(padding).imePadding().padding(Spacing.screen).verticalScroll(sliceScroll).testTag("onePane"),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.section),
+                    ) {
+                        chips()
+                        SliceStatus(state, controller, onSave, onShare, onPreviewGcode = { onDestination(Destination.PREPARE) })
+                        settings()
+                    }
+                    Destination.PRINT -> Column(
+                        Modifier.fillMaxSize().padding(padding).padding(Spacing.screen).verticalScroll(rememberScrollState()).testTag("onePane"),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.section),
+                    ) {
+                        printJob()
+                        printerState.config?.let { WebcamView(it, webcam) }
+                    }
                 }
-            }
-          }
-        },
-    ) { padding ->
-        when (destination) {
-            Destination.PREPARE -> Column(Modifier.fillMaxSize().padding(padding)) {
-                PreviewTab(
-                    state,
-                    Modifier.fillMaxWidth().weight(1f),
-                    toolpathCache,
-                    ModelEditActions(controller::edit, controller::undoEdit, controller::resetEdits, controller::selectCopy),
-                )
-                when (val ph = state.phase) {
-                    Phase.Importing -> LinearProgressIndicator(Modifier.fillMaxWidth().testTag("importProgress"))
-                    is Phase.Failed -> Text(
-                        ph.error,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.inner).testTag("importError"),
-                    )
-                    else -> Unit
+            } else {
+                Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                    NavigationRail(header = { menu() }, windowInsets = WindowInsets(0, 0, 0, 0), modifier = Modifier.testTag("navRail")) {
+                        for (item in NAV_ITEMS) {
+                            NavigationRailItem(
+                                selected = destination == item.destination,
+                                onClick = { goTo(item.destination) },
+                                icon = { Text(item.glyph, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {}) },
+                                label = { Text(stringResource(item.label)) },
+                                modifier = Modifier.testTag(item.tag),
+                            )
+                        }
+                    }
+                    when (destination) {
+                        Destination.PREPARE -> PreviewTab(
+                            state, toolpathCache = toolpathCache, actions = editActions, view = previewView,
+                            arrange = { scene, controls ->
+                                scene(Modifier.weight(1f).fillMaxHeight().testTag("leftPane"))
+                                Column(Modifier.width(sidePane).fillMaxHeight().testTag("rightPane")) {
+                                    // The details have a field (the scale). The keyboard may cover the button under
+                                    // them, so only what it covers beyond the button is kept clear.
+                                    Column(
+                                        Modifier.fillMaxWidth().weight(1f)
+                                            .consumeWindowInsets(PaddingValues(bottom = pinnedHeight)).imePadding()
+                                            .verticalScroll(rememberScrollState()),
+                                    ) {
+                                        controls()
+                                        importStatus()
+                                        if (state.model != null) {
+                                            ModelPanel(
+                                                state, profileState, controller, busy, onUseProjectSettings,
+                                                open = modelOpen ?: true, onOpen = { modelOpen = it }, scrollsInside = false,
+                                            )
+                                        }
+                                    }
+                                    Box(Modifier.onSizeChanged { pinnedHeight = with(density) { it.height.toDp() } }) { pinnedRow() }
+                                }
+                            },
+                        )
+                        Destination.SLICE -> {
+                            Column(
+                                Modifier.weight(1f).fillMaxHeight().imePadding().verticalScroll(sliceScroll).padding(Spacing.screen).testTag("leftPane"),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.section),
+                            ) {
+                                chips()
+                                settings()
+                            }
+                            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().testTag("rightPane")) {
+                                val paneHeight = maxHeight
+                                Column(Modifier.fillMaxSize()) {
+                                    if (layout.previewBesideResult) {
+                                        // The result takes what it needs up to its share and scrolls beyond it: the rest is the preview's.
+                                        Column(
+                                            Modifier.heightIn(max = paneHeight * WindowLayout.RESULT_SHARE).verticalScroll(rememberScrollState()).padding(Spacing.screen),
+                                            verticalArrangement = Arrangement.spacedBy(Spacing.section),
+                                        ) {
+                                            SliceStatus(state, controller, onSave, onShare, onPreviewGcode = null)
+                                        }
+                                        PreviewTab(state, Modifier.fillMaxWidth().weight(1f), toolpathCache, view = previewView, watchOnly = true)
+                                    } else {
+                                        Column(
+                                            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(Spacing.screen),
+                                            verticalArrangement = Arrangement.spacedBy(Spacing.section),
+                                        ) {
+                                            SliceStatus(state, controller, onSave, onShare, onPreviewGcode = { onDestination(Destination.PREPARE) })
+                                        }
+                                    }
+                                    pinnedRow()
+                                }
+                            }
+                        }
+                        Destination.PRINT -> {
+                            val camera = printerState.config?.takeIf { it.webcam.resolve(it.address) != null }
+                            if (camera != null) {
+                                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(Spacing.screen).testTag("leftPane")) {
+                                    WebcamView(camera, webcam)
+                                }
+                            }
+                            Column(
+                                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(Spacing.screen).testTag("rightPane"),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.section),
+                            ) {
+                                printJob()
+                            }
+                        }
+                    }
                 }
-                if (state.model != null) {
-                    ModelPanel(state, profileState, controller, busy, onUseProjectSettings)
-                }
-            }
-            Destination.SLICE -> Column(
-                Modifier.fillMaxSize().padding(padding).imePadding().padding(Spacing.screen).verticalScroll(sliceScroll),
-                verticalArrangement = Arrangement.spacedBy(Spacing.section),
-            ) {
-                SliceContent(
-                    state, profileState, profiles, controller, busy, uploading, onProfiles, onAdvanced,
-                    onSave, onShare, onPreviewGcode = { onDestination(Destination.PREPARE) },
-                    onEditProfile = onEditProfile, onSaveToProfile = onSaveToProfile,
-                )
-            }
-            Destination.PRINT -> Column(
-                Modifier.fillMaxSize().padding(padding).padding(Spacing.screen).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Spacing.section),
-            ) {
-                val sliced = state.phase as? Phase.Sliced
-                if (sliced == null) {
-                    Text(stringResource(R.string.print_nothing), modifier = Modifier.testTag("printNothing"))
-                } else {
-                    Text(sliced.gcodeName, style = MaterialTheme.typography.titleMedium)
-                    SendToPrinter(
-                        gcode = sliced.gcode,
-                        state = printerState,
-                        onSend = printer::send,
-                        onCancel = printer::cancelSend,
-                        onSetUp = onPrinterSettings,
-                        onOpenUrl = onOpenUrl,
-                        onStartMonitor = printer::startMonitoring,
-                        onStopMonitor = printer::stopMonitoring,
-                        onControl = printer::control,
-                    )
-                }
-                printerState.config?.let { WebcamView(it, webcam) }
             }
         }
     }
@@ -312,6 +417,86 @@ fun SliceScreen(
 
 private data class NavItem(val destination: Destination, val glyph: String, val label: Int, val tag: String)
 
+private val NAV_ITEMS = listOf(
+    NavItem(Destination.PREPARE, "✎", R.string.nav_prepare, "navPrepare"),
+    NavItem(Destination.SLICE, "▶", R.string.nav_slice, "navSlice"),
+    NavItem(Destination.PRINT, "⎙", R.string.nav_print, "navPrint"),
+)
+
+@Composable
+private fun OverflowMenu(
+    busy: Boolean,
+    uploading: Boolean,
+    onLog: () -> Unit,
+    onAbout: () -> Unit,
+    onPrinterSettings: () -> Unit,
+    onManageProfiles: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val moreLabel = stringResource(R.string.more_options)
+    Box {
+        IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("menu").semantics { contentDescription = moreLabel }) {
+            Text("⋮", style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {})
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.log_open)) },
+                onClick = { menuOpen = false; onLog() },
+                modifier = Modifier.testTag("log"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.about)) },
+                onClick = { menuOpen = false; onAbout() },
+                modifier = Modifier.testTag("about"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.printer_setup)) },
+                enabled = !busy,
+                onClick = { menuOpen = false; onPrinterSettings() },
+                modifier = Modifier.testTag("printerSettings"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.manage_profiles)) },
+                enabled = !busy && !uploading,
+                onClick = { menuOpen = false; onManageProfiles() },
+                modifier = Modifier.testTag("manageProfiles"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PinnedRow(
+    pinned: PhoneLayout.PinnedAction,
+    onOpen: () -> Unit,
+    onOpenLink: () -> Unit,
+    onSlice: () -> Unit,
+    onSend: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.inner), horizontalArrangement = Arrangement.spacedBy(Spacing.inner)) {
+        when (pinned.kind) {
+            PhoneLayout.Pinned.OPEN_MODEL -> {
+                Button(onClick = onOpen, enabled = pinned.enabled, modifier = Modifier.weight(1f).testTag("openModel")) {
+                    Text(stringResource(R.string.open_model))
+                }
+                OutlinedButton(onClick = onOpenLink, enabled = pinned.enabled, modifier = Modifier.testTag("openLink")) {
+                    Text(stringResource(R.string.open_link))
+                }
+            }
+            PhoneLayout.Pinned.SLICE -> Button(onClick = onSlice, enabled = pinned.enabled, modifier = Modifier.weight(1f).testTag("slice")) {
+                Text(stringResource(R.string.slice))
+            }
+            PhoneLayout.Pinned.SEND_TO_PRINTER -> Button(onClick = onSend, enabled = pinned.enabled, modifier = Modifier.weight(1f).testTag("pinnedSend")) {
+                Text(stringResource(R.string.send_to_printer_pinned))
+            }
+        }
+    }
+}
+
+/**
+ * The model's name, and under it its details. In one column the details open on a tap and scroll
+ * in a low box under the 3D view; in the right pane they start open and the pane scrolls.
+ */
 @Composable
 private fun ModelPanel(
     state: UiState,
@@ -319,13 +504,15 @@ private fun ModelPanel(
     controller: SliceController,
     busy: Boolean,
     onUseProjectSettings: () -> Unit,
+    open: Boolean,
+    onOpen: (Boolean) -> Unit,
+    scrollsInside: Boolean,
 ) {
     val model = state.model ?: return
-    var open by rememberSaveable { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.inner)) {
         Column {
             Row(
-                Modifier.fillMaxWidth().clickable { open = !open }.testTag("modelName").padding(Spacing.cardPadding),
+                Modifier.fillMaxWidth().clickable { onOpen(!open) }.testTag("modelName").padding(Spacing.cardPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -338,7 +525,7 @@ private fun ModelPanel(
             }
             if (open) {
                 Column(
-                    Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())
+                    (if (scrollsInside) Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()) else Modifier)
                         .padding(start = Spacing.cardPadding, end = Spacing.cardPadding, bottom = Spacing.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(Spacing.inner),
                 ) {
@@ -361,32 +548,16 @@ private fun ModelPanel(
 }
 
 @Composable
-private fun SliceContent(
+private fun SliceSettings(
     state: UiState,
     profileState: ProfilesState,
-    profiles: ProfilesController,
     controller: SliceController,
     busy: Boolean,
-    uploading: Boolean,
-    onProfiles: () -> Unit,
     onAdvanced: () -> Unit,
-    onSave: (suggestedName: String) -> Unit,
-    onShare: (File) -> Unit,
-    onPreviewGcode: () -> Unit,
-    onEditProfile: (String) -> Unit,
     onSaveToProfile: (Map<PresetKind, String>?) -> Unit,
+    saveOpen: Boolean,
+    onSaveOpen: (Boolean) -> Unit,
 ) {
-    val phase = state.phase
-    ProfileChipRow(
-        profileState = profileState,
-        enabled = PhoneLayout.chipsEnabled(phase, uploading, profileState.busy),
-        onSelect = profiles::select,
-        onManage = { kind -> profiles.showKind(kind); onProfiles() },
-        onEdit = onEditProfile,
-        onAddFromLibrary = profiles::addFromLibrary,
-    )
-    SliceStatus(state, controller, onSave, onShare, onPreviewGcode)
-    var saveOpen by rememberSaveable { mutableStateOf(false) }
     val pending = controller.pendingChanges(state)
     if (state.model == null) {
         Text(stringResource(R.string.slice_needs_model), style = MaterialTheme.typography.bodySmall)
@@ -410,7 +581,7 @@ private fun SliceContent(
         }
         if (pending.isNotEmpty()) {
             OutlinedButton(
-                onClick = { saveOpen = true },
+                onClick = { onSaveOpen(true) },
                 enabled = !busy && !profileState.busy,
                 modifier = Modifier.testTag("saveToProfile"),
             ) { Text(stringResource(R.string.save_to_profile)) }
@@ -420,8 +591,8 @@ private fun SliceContent(
         SaveSettingsDialog(
             changes = pending,
             active = profileState.active,
-            onSave = { names -> saveOpen = false; onSaveToProfile(names) },
-            onDismiss = { saveOpen = false },
+            onSave = { names -> onSaveOpen(false); onSaveToProfile(names) },
+            onDismiss = { onSaveOpen(false) },
         )
     }
 
@@ -450,7 +621,7 @@ private fun SliceStatus(
     controller: SliceController,
     onSave: (suggestedName: String) -> Unit,
     onShare: (File) -> Unit,
-    onPreviewGcode: () -> Unit,
+    onPreviewGcode: (() -> Unit)?,
 ) {
     val phase = state.phase
     when (phase) {
@@ -483,8 +654,10 @@ private fun SliceStatus(
                     Text(stringResource(R.string.save_gcode))
                 }
                 OutlinedButton(onClick = { onShare(phase.gcode) }) { Text(stringResource(R.string.share_gcode)) }
-                OutlinedButton(onClick = onPreviewGcode, modifier = Modifier.testTag("previewGcode")) {
-                    Text(stringResource(R.string.preview_gcode))
+                if (onPreviewGcode != null) {
+                    OutlinedButton(onClick = onPreviewGcode, modifier = Modifier.testTag("previewGcode")) {
+                        Text(stringResource(R.string.preview_gcode))
+                    }
                 }
             }
             Messages(phase.warnings)
