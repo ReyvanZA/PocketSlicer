@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class LargeModelTest {
     private fun obj(triangles: Long, instances: Int = 1) = ObjectSummary("o", 10.0, 10.0, 10.0, instances = instances, triangles = triangles)
@@ -35,7 +36,9 @@ class LargeModelTest {
     @Test
     fun countsReadAsWords() {
         assertEquals("850,000", LargeModel.count(850_000))
-        assertEquals("1.2 million", LargeModel.count(1_234_567))
+        assertEquals("1,234,567", LargeModel.count(1_234_567))
+        assertEquals("1.234.567", LargeModel.count(1_234_567, Locale.GERMAN))
+        assertEquals("1,234,567", LargeModel.count(1_234_567, Locale.SIMPLIFIED_CHINESE))
         assertEquals("12", LargeModel.count(12))
     }
 }

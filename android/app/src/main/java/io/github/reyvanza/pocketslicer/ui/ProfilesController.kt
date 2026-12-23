@@ -1,5 +1,6 @@
 package io.github.reyvanza.pocketslicer.ui
 
+import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.profile.Preset
 import io.github.reyvanza.pocketslicer.profile.PresetEdits
@@ -9,6 +10,7 @@ import io.github.reyvanza.pocketslicer.profile.PresetStore
 import io.github.reyvanza.pocketslicer.profile.ProfileIni
 import io.github.reyvanza.pocketslicer.profile.ProfileLibrary
 import io.github.reyvanza.pocketslicer.service.ProfileImporter
+import io.github.reyvanza.pocketslicer.text.Texts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -82,7 +84,7 @@ class ProfilesController(
             } finally {
                 withContext(NonCancellable + io) { picked.file.delete() }
             }
-            if (!outcome.ok) error(outcome.error.ifEmpty { "No OrcaSlicer settings found in this file" })
+            if (!outcome.ok) error(outcome.error.ifEmpty { Texts.of(R.string.profile_none_found) })
             val names = withContext(io) {
                 val parts = PresetIni.split(target.readText())
                 val wanted = mapOf(
@@ -90,7 +92,7 @@ class ProfilesController(
                     PresetKind.MATERIAL to outcome.info.filamentName,
                     PresetKind.PROCESS to outcome.info.processName,
                 )
-                val fallback = picked.displayName.substringBeforeLast('.').ifBlank { "Imported" }
+                val fallback = picked.displayName.substringBeforeLast('.').ifBlank { Texts.of(R.string.profile_imported_name) }
                 PresetKind.entries.map { kind ->
                     store.add(kind, wanted.getValue(kind).ifBlank { fallback }, parts.getValue(kind), origin = picked.displayName).name
                 }
@@ -105,7 +107,7 @@ class ProfilesController(
                     ),
                 )
             }
-            "Imported ${names.joinToString(" · ")}"
+            Texts.of(R.string.profile_imported, names.joinToString(" · "))
         } finally {
             withContext(NonCancellable + io) { target.delete() }
         }
@@ -131,31 +133,31 @@ class ProfilesController(
     fun duplicate(id: String) = run(null) {
         ensureBuiltIns()
         val copy = withContext(io) { store.duplicate(id, activate = false) }
-        "Copied as ${copy.name}"
+        Texts.of(R.string.profile_copied, copy.name)
     }
 
     fun addFromLibrary(kind: PresetKind, itemId: String) = run(null) {
-        val item = ProfileLibrary.items(kind).firstOrNull { it.id == itemId } ?: error("Not in the library")
+        val item = ProfileLibrary.items(kind).firstOrNull { it.id == itemId } ?: error(Texts.of(R.string.profile_not_in_library))
         ensureBuiltIns()
         val base = withContext(io) { store.text(store.active(kind).id) }
         val text = ProfileIni.patch(base, item.settings)
         check(kind, text)
         val added = withContext(io) { store.add(kind, item.name, text, origin = LIBRARY) }
-        "Added ${added.name}"
+        Texts.of(R.string.profile_added, added.name)
     }
 
     fun saveEdits(id: String, text: String, onDone: () -> Unit = {}) = run(onDone) {
-        val p = store.find(id) ?: error("The profile is gone")
-        require(!p.builtIn) { "A built-in profile cannot be changed; save it under a new name" }
+        val p = store.find(id) ?: error(Texts.of(R.string.profile_gone))
+        require(!p.builtIn) { Texts.of(R.string.profile_built_in_fixed) }
         check(p.kind, text, replacing = id)
         withContext(io) { store.update(id, text) }
-        "Saved ${p.name}"
+        Texts.of(R.string.profile_saved, p.name)
     }
 
     fun saveAsNew(kind: PresetKind, name: String, text: String, onDone: () -> Unit = {}) = run(onDone) {
         check(kind, text)
         val added = withContext(io) { store.add(kind, name, text, origin = store.active(kind).name) }
-        "Saved as ${added.name}"
+        Texts.of(R.string.profile_saved_as, added.name)
     }
 
     fun saveOverrides(
@@ -165,10 +167,10 @@ class ProfilesController(
         onDone: () -> Unit = {},
     ) = run(onDone) {
         val groups = PresetEdits.byKind(changes)
-        require(groups.isNotEmpty()) { "There are no changes to save" }
+        require(groups.isNotEmpty()) { Texts.of(R.string.profile_no_changes) }
         ensureBuiltIns()
         val targets = groups.keys.associateWith { store.active(it) }
-        if (newNames == null) require(targets.values.none { it.builtIn }) { "Built-in profiles cannot be changed; save as new" }
+        if (newNames == null) require(targets.values.none { it.builtIn }) { Texts.of(R.string.profile_built_ins_fixed) }
         val texts = withContext(io) { groups.mapValues { (kind, c) -> PresetEdits.apply(kind, store.text(targets.getValue(kind).id), c, types) } }
         checkAll(texts)
         val names = withContext(io) {
@@ -177,11 +179,11 @@ class ProfilesController(
                     store.update(targets.getValue(kind).id, text)
                     targets.getValue(kind).name
                 } else {
-                    store.add(kind, newNames[kind].orEmpty().ifBlank { store.copyName(targets.getValue(kind).name) }, text, origin = targets.getValue(kind).name).name
+                    store.add(kind, newNames[kind].orEmpty().ifBlank { PresetStore.copyName(targets.getValue(kind).name) }, text, origin = targets.getValue(kind).name).name
                 }
             }
         }
-        "Saved ${names.joinToString(" · ")}"
+        Texts.of(R.string.profile_saved, names.joinToString(" · "))
     }
 
     fun reportShown() = _state.update { it.copy(report = null) }
@@ -194,7 +196,7 @@ class ProfilesController(
         withContext(io) { work.mkdirs() }
         try {
             val outcome = importer.importProfile("", file.path)
-            if (!outcome.ok) error(outcome.error.ifEmpty { "Could not read the built-in profile" })
+            if (!outcome.ok) error(outcome.error.ifEmpty { Texts.of(R.string.profile_built_in_not_read) })
             withContext(io) { store.installBuiltIns(file.readText(), builtInVersion) }
         } finally {
             withContext(NonCancellable + io) { file.delete() }
@@ -215,7 +217,7 @@ class ProfilesController(
                 file.writeText(PresetIni.compose(parts))
             }
             val outcome = importer.importProfile(file.path, out.path)
-            if (!outcome.ok) error(outcome.error.ifEmpty { "The engine did not accept the settings" })
+            if (!outcome.ok) error(outcome.error.ifEmpty { Texts.of(R.string.profile_not_accepted) })
         } finally {
             withContext(NonCancellable + io) {
                 file.delete()
@@ -255,6 +257,6 @@ class ProfilesController(
     }
 
     companion object {
-        const val LIBRARY = "Library"
+        val LIBRARY get() = Texts.of(R.string.profile_from_library)
     }
 }

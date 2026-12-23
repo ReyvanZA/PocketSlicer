@@ -1,13 +1,28 @@
 package io.github.reyvanza.pocketslicer.ui
 
+import androidx.annotation.StringRes
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-enum class SupportChoice(val label: String) {
-    OFF("Off"),
-    NORMAL("Normal"),
-    TREE("Tree"),
+enum class SupportChoice(@StringRes private val title: Int) {
+    OFF(R.string.support_off),
+    NORMAL(R.string.support_normal),
+    TREE(R.string.support_tree),
+    ;
+
+    val label: String get() = Texts.of(title)
+
+    /** The choice as part of a sentence: "tree supports from the build plate". */
+    fun describe(buildPlateOnly: Boolean): String = Texts.of(
+        when (this) {
+            OFF -> R.string.support_text_off
+            NORMAL -> if (buildPlateOnly) R.string.support_text_normal_plate else R.string.support_text_normal
+            TREE -> if (buildPlateOnly) R.string.support_text_tree_plate else R.string.support_text_tree
+        },
+    )
 }
 
 data class ProfileBasics(
@@ -44,16 +59,16 @@ data class ProfileBasics(
             fun text(key: String) = values[key]?.trim().orEmpty()
             fun number(key: String): Double =
                 text(key).substringBefore(',').toDoubleOrNull()
-                    ?: throw IllegalArgumentException("The profile has no readable $key")
+                    ?: throw IllegalArgumentException(Texts.of(R.string.profile_key_unreadable, key))
 
             val nozzle = number("nozzle_diameter")
-            require(nozzle > 0) { "The profile's nozzle_diameter is not positive" }
+            require(nozzle > 0) { Texts.of(R.string.profile_nozzle_not_positive) }
             val layer = number("layer_height")
-            require(layer > 0) { "The profile's layer_height is not positive" }
+            require(layer > 0) { Texts.of(R.string.profile_layer_not_positive) }
             val min = number("min_layer_height").takeIf { it > 0 } ?: 0.07
             val max = number("max_layer_height").takeIf { it > 0 } ?: (nozzle * 0.75)
             val walls = text("wall_loops").toIntOrNull()
-                ?: throw IllegalArgumentException("The profile has no readable wall_loops")
+                ?: throw IllegalArgumentException(Texts.of(R.string.profile_key_unreadable, "wall_loops"))
             val general = width(text("line_width"), nozzle, null)
             val support = when {
                 !flag(text("enable_support")) -> SupportChoice.OFF
@@ -132,12 +147,9 @@ data class QuickSettings(
 
     fun summary(p: ProfileBasics): String {
         val walls = walls(p)
-        val support = when (support(p)) {
-            SupportChoice.OFF -> "no supports"
-            SupportChoice.NORMAL -> "normal supports"
-            SupportChoice.TREE -> "tree supports"
-        } + if (support(p) != SupportChoice.OFF && buildPlateOnly(p)) " from the build plate" else ""
-        return "${mm(layerHeight(p))} mm layers, $walls wall${if (walls == 1) "" else "s"}, $support"
+        return Texts.of(
+            R.string.settings_summary, mm(layerHeight(p)), Texts.plural(R.plurals.walls, walls, walls), support(p).describe(buildPlateOnly(p)),
+        )
     }
 
     companion object {

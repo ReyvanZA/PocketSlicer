@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.preview
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -64,7 +66,7 @@ class GcodePreview(
         }
     }
 
-    class TooLargeException(val segments: Long) : IOException("Too many moves to show: $segments")
+    class TooLargeException(val segments: Long) : IOException(Texts.of(R.string.preview_too_many_moves, segments))
 
     companion object {
         const val VERTEX_BYTES = 16

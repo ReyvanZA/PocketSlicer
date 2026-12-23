@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.model
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -42,7 +44,7 @@ object ModelFiles {
         "application/octet-stream",
     )
 
-    const val NOT_A_MODEL = "This is not an STL, OBJ, STEP or 3MF file"
+    val NOT_A_MODEL get() = Texts.of(R.string.model_not_a_model)
 
     /** How every STEP file starts (ISO 10303-21), after a byte order mark and white space. */
     const val STEP_SIGNATURE = "ISO-10303-21;"
@@ -153,7 +155,7 @@ object ModelFiles {
         var total = 0L
         try {
             tmp.outputStream().use { out -> total = copyLimited(input, out, maxBytes) }
-            if (!tmp.renameTo(target)) throw IOException("Could not write $target")
+            if (!tmp.renameTo(target)) throw IOException(Texts.of(R.string.file_not_written, target))
         } finally {
             tmp.delete()
         }
@@ -167,7 +169,7 @@ object ModelFiles {
             val n = input.read(buf)
             if (n < 0) return total
             total += n
-            if (total > maxBytes) throw IOException("The file is larger than ${maxBytes / (1024 * 1024)} MB")
+            if (total > maxBytes) throw IOException(Texts.of(R.string.file_too_large, maxBytes / (1024 * 1024)))
             out.write(buf, 0, n)
         }
     }

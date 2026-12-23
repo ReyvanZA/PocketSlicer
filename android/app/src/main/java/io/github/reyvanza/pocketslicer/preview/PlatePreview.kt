@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.preview
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -124,18 +126,18 @@ class PlatePreview(
                 indices.flip()
                 return PlatePreview(bed, height, vertices, indices, meshes)
             } catch (e: java.nio.BufferUnderflowException) {
-                throw IOException("The plate preview is cut short", e)
+                throw IOException(Texts.of(R.string.preview_cut_short), e)
             } catch (e: IllegalArgumentException) {
-                throw IOException("The plate preview is cut short", e)
+                throw IOException(Texts.of(R.string.preview_cut_short), e)
             }
         }
 
         private fun count(buf: ByteBuffer, bytesEach: Int): Int {
             val n = buf.int.toLong() and 0xffffffffL
-            if (n * bytesEach > buf.remaining()) throw IOException("The plate preview is cut short")
+            if (n * bytesEach > buf.remaining()) throw IOException(Texts.of(R.string.preview_cut_short))
             return n.toInt()
         }
     }
 
-    class TooLargeException(val triangles: Long) : IOException("Too many triangles to show: $triangles")
+    class TooLargeException(val triangles: Long) : IOException(Texts.of(R.string.preview_too_many_triangles, triangles))
 }

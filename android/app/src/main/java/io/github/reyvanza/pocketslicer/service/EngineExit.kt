@@ -4,17 +4,15 @@ import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 
 object EngineExit {
-    const val CRASHED = "The slicing engine stopped unexpectedly. Nothing was saved; you can slice again."
-    const val OUT_OF_MEMORY =
-        "The phone ran out of memory while slicing, so Android stopped the engine. Nothing was saved. " +
-            "Close other apps and try again, or try a smaller model or lighter settings (for example normal instead of tree supports)."
+    val CRASHED get() = Texts.of(R.string.engine_crashed)
+    val OUT_OF_MEMORY get() = Texts.of(R.string.engine_out_of_memory)
 
-    const val CRASHED_LOADING = "The slicing engine stopped unexpectedly while reading the file. Please try again."
-    const val OUT_OF_MEMORY_LOADING =
-        "The phone ran out of memory while reading the file, so Android stopped the engine. " +
-            "Close other apps and try again, or try a smaller file."
+    val CRASHED_LOADING get() = Texts.of(R.string.engine_crashed_loading)
+    val OUT_OF_MEMORY_LOADING get() = Texts.of(R.string.engine_out_of_memory_loading)
 
     fun loadMessage(reason: Int?): String =
         if (reason == ApplicationExitInfo.REASON_LOW_MEMORY) OUT_OF_MEMORY_LOADING else CRASHED_LOADING

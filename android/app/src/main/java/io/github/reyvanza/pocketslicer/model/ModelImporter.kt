@@ -3,6 +3,8 @@ package io.github.reyvanza.pocketslicer.model
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.io.File
 import java.io.IOException
 
@@ -18,7 +20,7 @@ data class ImportedModel(
 class ModelImporter(private val resolver: ContentResolver, private val importDir: File) {
 
     fun import(uri: Uri): ImportedModel {
-        if (!UriPolicy.isOpenableScheme(uri.scheme)) throw IOException("Only files shared by another app can be opened")
+        if (!UriPolicy.isOpenableScheme(uri.scheme)) throw IOException(Texts.of(R.string.model_only_shared))
         var name: String? = null
         var size = -1L
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
@@ -51,7 +53,7 @@ class ModelImporter(private val resolver: ContentResolver, private val importDir
         }
         val target = File(importDir, "model." + type.extension)
         importDir.mkdirs()
-        if (!file.renameTo(target)) throw IOException("Could not store the downloaded file")
+        if (!file.renameTo(target)) throw IOException(Texts.of(R.string.model_not_stored))
         ModelFiles.clearOldModels(importDir, target)
         return ImportedModel(displayName ?: target.name, type, target, size)
     }
@@ -67,5 +69,5 @@ class ModelImporter(private val resolver: ContentResolver, private val importDir
 
     fun downloadTarget(): File = File(importDir, "download.tmp")
 
-    private fun open(uri: Uri) = resolver.openInputStream(uri) ?: throw IOException("Could not open the file")
+    private fun open(uri: Uri) = resolver.openInputStream(uri) ?: throw IOException(Texts.of(R.string.file_not_opened))
 }

@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.model
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -8,9 +10,9 @@ import java.net.InetAddress
 object HostPolicy {
     fun refusal(host: String, resolve: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() }): String? {
         val addresses = resolve(host)
-        if (addresses.isEmpty()) throw IOException("Could not find $host")
+        if (addresses.isEmpty()) throw IOException(Texts.of(R.string.download_host_not_found, host))
         return if (addresses.any { !isPublic(it) }) {
-            "$host points to this phone or a private network, so the link was not opened"
+            Texts.of(R.string.download_host_private, host)
         } else {
             null
         }

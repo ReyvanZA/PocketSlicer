@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.printer
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -12,9 +14,9 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
     fun resolve(address: PrinterAddress): String? = if (enabled) resolveUrl(url, address) else null
 
     companion object {
-        const val NEEDS_ADDRESS = "Enter the camera's stream or snapshot address"
-        const val NEEDS_HTTPS = "http is only for cameras on your own network. Use https:// for other addresses"
-        const val NOT_AN_ADDRESS = "That is not a camera address. Try /webcam/?action=stream"
+        val NEEDS_ADDRESS get() = Texts.of(R.string.camera_needs_address)
+        val NEEDS_HTTPS get() = Texts.of(R.string.camera_needs_https)
+        val NOT_AN_ADDRESS get() = Texts.of(R.string.camera_not_an_address)
 
         fun resolveUrl(text: String, address: PrinterAddress): String? {
             val t = text.trim()
@@ -57,7 +59,7 @@ data class WebcamConfig(val enabled: Boolean = false, val url: String = "") {
                 val snapshot = w.optString("snapshot_url")
                 val mjpeg = w.optString("service").contains("mjpeg", ignoreCase = true) || w.optString("service").isEmpty()
                 val url = if (mjpeg && stream.isNotBlank()) stream else snapshot.ifBlank { null } ?: continue
-                out += WebcamSuggestion(w.optString("name").ifBlank { "Camera ${i + 1}" }, url)
+                out += WebcamSuggestion(w.optString("name").ifBlank { Texts.of(R.string.camera_number, i + 1) }, url)
             }
             return out
         }
@@ -93,13 +95,13 @@ class MjpegReader(source: InputStream, private val maxFrameBytes: Int = MAX_FRAM
             val b = input.read()
             if (b < 0) return if (sb.isEmpty()) null else sb.toString()
             if (b == '\n'.code) return sb.toString().trimEnd('\r')
-            if (sb.length >= MAX_HEADER_BYTES) throw IOException("The camera did not send an image stream")
+            if (sb.length >= MAX_HEADER_BYTES) throw IOException(Texts.of(R.string.camera_no_stream))
             sb.append(b.toChar())
         }
     }
 
     private fun readExactly(n: Int): ByteArray? {
-        if (n > maxFrameBytes) throw IOException("The camera's image is too large")
+        if (n > maxFrameBytes) throw IOException(Texts.of(R.string.camera_image_too_large))
         val buf = ByteArray(n)
         var read = 0
         while (read < n) {
@@ -115,7 +117,7 @@ class MjpegReader(source: InputStream, private val maxFrameBytes: Int = MAX_FRAM
         fun readByte(): Int {
             val b = input.read()
             if (b >= 0) out.write(b)
-            if (out.size() > maxFrameBytes) throw IOException("The camera's image is too large")
+            if (out.size() > maxFrameBytes) throw IOException(Texts.of(R.string.camera_image_too_large))
             return b
         }
         fun markerAfterSegment(): Int {
@@ -138,7 +140,7 @@ class MjpegReader(source: InputStream, private val maxFrameBytes: Int = MAX_FRAM
         val first = readByte()
         val second = if (first < 0) -1 else readByte()
         if (second < 0) return null
-        if (first != 0xFF || second != 0xD8) throw IOException("The camera did not send a JPEG image")
+        if (first != 0xFF || second != 0xD8) throw IOException(Texts.of(R.string.camera_no_jpeg))
         var marker = markerAfterSegment()
         while (true) {
             while (marker == 0xFF) marker = readByte()

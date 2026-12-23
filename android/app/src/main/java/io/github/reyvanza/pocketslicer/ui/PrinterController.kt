@@ -1,6 +1,7 @@
 package io.github.reyvanza.pocketslicer.ui
 
 import android.util.Log
+import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.printer.OtherPrinterException
 import io.github.reyvanza.pocketslicer.printer.PrintState
 import io.github.reyvanza.pocketslicer.printer.PrinterAddress
@@ -14,6 +15,7 @@ import io.github.reyvanza.pocketslicer.printer.PrintSnapshot
 import io.github.reyvanza.pocketslicer.printer.PrinterStatus
 import io.github.reyvanza.pocketslicer.printer.PrinterStore
 import io.github.reyvanza.pocketslicer.printer.UploadCanceledException
+import io.github.reyvanza.pocketslicer.text.Texts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -98,7 +100,7 @@ class PrinterController(
                 IllegalArgumentException(
                     PrinterAddress.portProblem(addressText)
                         ?: PrinterAddress.cleartextProblem(addressText)
-                        ?: "Enter the address you open ${webInterface(type)} with, e.g. 192.168.1.50 or ender3.local",
+                        ?: Texts.of(R.string.printer_enter_address, webInterface(type)),
                 ),
             )
         return Result.success(PrinterConfig(address, apiKey.trim(), type = type))
@@ -118,8 +120,8 @@ class PrinterController(
         if (config == _state.value.config) return null
         stopMonitoring()
         val saved = runCatching { store.save(config) }
-        saved.exceptionOrNull()?.let { return it.message ?: "Could not save the printer settings" }
-        _state.update { it.copy(config = config, message = "Printer saved") }
+        saved.exceptionOrNull()?.let { return it.message ?: Texts.of(R.string.printer_not_saved) }
+        _state.update { it.copy(config = config, message = Texts.of(R.string.printer_saved)) }
         return null
     }
 
@@ -128,7 +130,7 @@ class PrinterController(
         checking?.cancel()
         stopMonitoring()
         store.clear()
-        _state.update { PrinterUiState(message = "Printer removed") }
+        _state.update { PrinterUiState(message = Texts.of(R.string.printer_removed)) }
     }
 
     /**
@@ -196,7 +198,7 @@ class PrinterController(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: UploadCanceledException) {
-                _state.update { it.copy(send = SendState.Idle, message = "Upload canceled") }
+                _state.update { it.copy(send = SendState.Idle, message = Texts.of(R.string.upload_canceled)) }
                 return@launch
             } catch (e: Exception) {
                 SendState.Failed(gcode, print, e.message ?: e.javaClass.simpleName)
@@ -272,7 +274,14 @@ class PrinterController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                message = "Could not ${action.name.lowercase()} the print: ${e.message ?: e.javaClass.simpleName}"
+                message = Texts.of(
+                    when (action) {
+                        PrintAction.PAUSE -> R.string.print_not_paused
+                        PrintAction.RESUME -> R.string.print_not_resumed
+                        PrintAction.CANCEL -> R.string.print_not_canceled
+                    },
+                    e.message ?: e.javaClass.simpleName,
+                )
             }
             _state.update { it.copy(controlling = null, message = message ?: it.message) }
         }
@@ -293,7 +302,7 @@ class PrinterController(
         looking = scope.launch {
             val result = try {
                 val found = withContext(io) { link.webcams(config) }
-                if (found.isEmpty()) CameraLookup.Failed("The printer lists no camera. Enter the address yourself.") else CameraLookup.Found(found)
+                if (found.isEmpty()) CameraLookup.Failed(Texts.of(R.string.camera_none_listed)) else CameraLookup.Found(found)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -318,17 +327,17 @@ class PrinterController(
 
     private fun sentMessage(s: SendState): String? = when (s) {
         is SendState.Sent -> when {
-            !s.print -> "Sent ${s.remoteName} to the printer"
-            s.printStarted -> "Printing ${s.remoteName}"
-            s.printQueued -> "Sent ${s.remoteName}; it is in the printer's queue"
-            else -> "Sent ${s.remoteName}, but the printer did not start it. It may be busy or not ready."
+            !s.print -> Texts.of(R.string.sent_uploaded, s.remoteName)
+            s.printStarted -> Texts.of(R.string.sent_printing, s.remoteName)
+            s.printQueued -> Texts.of(R.string.sent_queued, s.remoteName)
+            else -> Texts.of(R.string.sent_not_started, s.remoteName)
         }
-        is SendState.Failed -> "Could not send ${s.gcode.name}: ${s.error}"
+        is SendState.Failed -> Texts.of(R.string.sent_failed, s.gcode.name, s.error)
         else -> null
     }
 
     companion object {
-        const val NEEDS_KEY = "OctoPrint needs an API key. Make one in OctoPrint under Settings, Application Keys."
+        val NEEDS_KEY get() = Texts.of(R.string.octoprint_needs_key)
         private const val TAG = "PrinterController"
         private const val STALE_POLLS = 5
 

@@ -1,6 +1,8 @@
 package io.github.reyvanza.pocketslicer.ui
 
+import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.engine.SettingDef
+import io.github.reyvanza.pocketslicer.text.Texts
 
 object SettingValues {
     fun first(def: SettingDef, value: String): String =
@@ -9,19 +11,19 @@ object SettingValues {
     fun check(def: SettingDef, text: String): String? {
         val t = text.trim().replace(',', '.')
         val number: Double = when (def.type) {
-            "int" -> t.toLongOrNull()?.toDouble() ?: return "Whole number"
-            "float" -> t.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return "Number"
-            "percent" -> t.removeSuffix("%").toDoubleOrNull()?.takeIf { it.isFinite() } ?: return "Percentage"
-            "float_or_percent" -> t.removeSuffix("%").toDoubleOrNull()?.takeIf { it.isFinite() } ?: return "Number or percentage"
-            else -> return if ('\n' in text || '\r' in text) "One line" else null
+            "int" -> t.toLongOrNull()?.toDouble() ?: return Texts.of(R.string.value_whole_number)
+            "float" -> t.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return Texts.of(R.string.value_number)
+            "percent" -> t.removeSuffix("%").toDoubleOrNull()?.takeIf { it.isFinite() } ?: return Texts.of(R.string.value_percentage)
+            "float_or_percent" -> t.removeSuffix("%").toDoubleOrNull()?.takeIf { it.isFinite() } ?: return Texts.of(R.string.value_number_or_percentage)
+            else -> return if ('\n' in text || '\r' in text) Texts.of(R.string.value_one_line) else null
         }
-        def.min?.let { if (number < it) return "At least ${Format.number(it)}" }
-        def.max?.let { if (number > it) return "At most ${Format.number(it)}" }
+        def.min?.let { if (number < it) return Texts.of(R.string.value_at_least, Format.number(it)) }
+        def.max?.let { if (number > it) return Texts.of(R.string.value_at_most, Format.number(it)) }
         SettingChecks.range(def.key)?.let { r ->
-            if (number < r.min) return "At least ${Format.number(r.min)}"
-            if (number > r.max) return "At most ${Format.number(r.max)}"
+            if (number < r.min) return Texts.of(R.string.value_at_least, Format.number(r.min))
+            if (number > r.max) return Texts.of(R.string.value_at_most, Format.number(r.max))
         }
-        if (kotlin.math.abs(number) > SettingChecks.ABSURD) return "Too large"
+        if (kotlin.math.abs(number) > SettingChecks.ABSURD) return Texts.of(R.string.value_too_large)
         return null
     }
 

@@ -75,6 +75,7 @@ import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.Progress
 import io.github.reyvanza.pocketslicer.printer.WebcamClient
 import io.github.reyvanza.pocketslicer.printer.WebcamSource
+import io.github.reyvanza.pocketslicer.text.EngineTexts
 import java.io.File
 
 @Composable
@@ -694,7 +695,7 @@ private fun SliceStatus(
                 progress = { phase.percent.coerceIn(0, 100) / 100f },
                 modifier = Modifier.fillMaxWidth().testTag("progress"),
             )
-            Text(if (phase.canceling) "Canceling…" else "${phase.percent}%  ${phase.stage}")
+            Text(if (phase.canceling) stringResource(R.string.slice_canceling) else "${phase.percent}%  ${EngineTexts.of(phase.stage)}")
             OutlinedButton(onClick = controller::cancel, enabled = !phase.canceling) {
                 Text(stringResource(R.string.cancel))
             }
@@ -705,9 +706,9 @@ private fun SliceStatus(
                     Text(phase.gcodeName, style = MaterialTheme.typography.titleMedium)
                     phase.settingsSummary?.let { Text(it, modifier = Modifier.testTag("resultSettings")) }
                     phase.stats?.let { s ->
-                        Text("Print time: ${Format.duration(s.printTimeS)}")
-                        Text("Filament: ${Format.filament(s.filamentMm, s.filamentG)}")
-                        Text("Layers: ${s.layerCount}")
+                        Text(stringResource(R.string.result_print_time, Format.duration(s.printTimeS)))
+                        Text(stringResource(R.string.result_filament, Format.filament(s.filamentMm, s.filamentG)))
+                        Text(stringResource(R.string.result_layers, s.layerCount))
                         if (s.cost.isFinite() && s.cost > 0) Text(stringResource(R.string.result_cost, Format.cost(s.cost)))
                     }
                 }
@@ -745,7 +746,7 @@ private fun ReadingStatus(reading: Progress, onCancel: () -> Unit, modifier: Mod
             progress = { reading.percent.coerceIn(0, 100) / 100f },
             modifier = Modifier.fillMaxWidth().testTag("readingProgress"),
         )
-        Text(stringResource(R.string.reading_progress, reading.percent.coerceIn(0, 100), reading.stage))
+        Text(stringResource(R.string.reading_progress, reading.percent.coerceIn(0, 100), EngineTexts.of(reading.stage)))
         Text(stringResource(R.string.reading_step_hint), style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = onCancel, modifier = Modifier.testTag("cancelReading")) {
             Text(stringResource(R.string.cancel))

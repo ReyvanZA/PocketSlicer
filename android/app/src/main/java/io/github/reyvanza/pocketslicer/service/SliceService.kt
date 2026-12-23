@@ -28,6 +28,8 @@ import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.engine.NativeEngine
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.Progress
+import io.github.reyvanza.pocketslicer.text.EngineTexts
+import io.github.reyvanza.pocketslicer.text.Texts
 import io.github.reyvanza.pocketslicer.ui.MainActivity
 import java.io.File
 import java.util.concurrent.ExecutorService
@@ -97,7 +99,7 @@ class SliceService : Service() {
 
     private fun start(job: SliceJob, client: Messenger?) {
         if (currentJob != null) {
-            send(result(JobResult(job.id, JobResult.Status.FAILED, "Another slice is still running")))
+            send(result(JobResult(job.id, JobResult.Status.FAILED, Texts.of(R.string.slice_other_running))))
             return
         }
         currentJob = job
@@ -269,7 +271,7 @@ class SliceService : Service() {
         Log.e(TAG, "Reply $what could not be sent")
         val error = Bundle().apply {
             putLong(SliceProtocol.KEY_REQUEST_ID, data.getLong(SliceProtocol.KEY_REQUEST_ID))
-            putString(SliceProtocol.KEY_ERROR, "The engine's reply was too large to send")
+            putString(SliceProtocol.KEY_ERROR, Texts.of(R.string.engine_reply_too_large))
         }
         trySend(reply, Message.obtain(null, what).apply { this.data = error })
     }
@@ -314,7 +316,7 @@ class SliceService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.notification_title, name))
-            .setContentText(p?.stage?.ifEmpty { null } ?: getString(R.string.notification_preparing))
+            .setContentText(p?.stage?.ifEmpty { null }?.let(EngineTexts::of) ?: getString(R.string.notification_preparing))
             .setProgress(100, p?.percent?.coerceIn(0, 100) ?: 0, p == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

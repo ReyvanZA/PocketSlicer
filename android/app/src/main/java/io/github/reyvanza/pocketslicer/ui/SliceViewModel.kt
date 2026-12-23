@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.model.CalibrationPrint
 import io.github.reyvanza.pocketslicer.model.ModelFiles
 import io.github.reyvanza.pocketslicer.model.ModelDownloader
@@ -18,6 +19,7 @@ import io.github.reyvanza.pocketslicer.profile.ProfileFiles
 import io.github.reyvanza.pocketslicer.profile.PresetKind
 import io.github.reyvanza.pocketslicer.profile.PresetStore
 import io.github.reyvanza.pocketslicer.service.EngineClient
+import io.github.reyvanza.pocketslicer.text.Texts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -109,15 +111,15 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
             if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
         } ?: uri.lastPathSegment ?: "profile"
         ProfileFiles.sizeProblem(size)?.let { throw IOException(it) }
-        val header = (resolver.openInputStream(uri) ?: throw IOException("Could not open the file")).use {
+        val header = (resolver.openInputStream(uri) ?: throw IOException(Texts.of(R.string.file_not_opened))).use {
             ProfileFiles.readHeader(it)
         }
         val kind = ProfileFiles.detect(name, header)
-            ?: throw IOException("This is not an OrcaSlicer project (.3mf) or G-code file")
+            ?: throw IOException(Texts.of(R.string.profile_wrong_file))
         val dir = File(getApplication<Application>().cacheDir, "profile-import")
         dir.deleteRecursively()
         val target = File(dir, "source." + kind.extension)
-        (resolver.openInputStream(uri) ?: throw IOException("Could not open the file")).use {
+        (resolver.openInputStream(uri) ?: throw IOException(Texts.of(R.string.file_not_opened))).use {
             ModelFiles.copyAtomically(it, target, ProfileFiles.MAX_BYTES)
         }
         PickedProfileFile(name, target)

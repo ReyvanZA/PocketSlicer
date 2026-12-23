@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.printer
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import kotlinx.coroutines.delay
 import org.json.JSONException
 import org.json.JSONObject
@@ -87,7 +89,7 @@ class OctoPrintClient(
     companion object {
         private const val NOT_OPERATIONAL = 409
         private const val START_POLLS = 6
-        private const val NOT_OCTOPRINT = "The printer gave an answer that is not OctoPrint's. Is this the address you open OctoPrint with?"
+        private val NOT_OCTOPRINT get() = Texts.of(R.string.octoprint_not_octoprint)
 
         fun command(action: PrintAction): String = when (action) {
             PrintAction.PAUSE -> """{"command":"pause","action":"pause"}"""
@@ -120,7 +122,7 @@ class OctoPrintClient(
             val server = o.text("server")
             val text = o.text("text")
             if ("moonraker" in text.lowercase()) {
-                throw OtherPrinterException("This is a Klipper printer (Moonraker). Choose Klipper as the printer type.", PrinterType.KLIPPER)
+                throw OtherPrinterException(Texts.of(R.string.octoprint_is_klipper), PrinterType.KLIPPER)
             }
             if (server.isEmpty() || !text.startsWith("OctoPrint")) throw OtherPrinterException(NOT_OCTOPRINT)
             return server
@@ -177,7 +179,7 @@ class OctoPrintClient(
                 hotendTarget = hot.num("target"),
                 bedTemp = bed.num("actual"),
                 bedTarget = bed.num("target"),
-                message = if (state == PrintState.ERROR) j.text("error").ifEmpty { "OctoPrint reports: $text" } else "",
+                message = if (state == PrintState.ERROR) j.text("error").ifEmpty { Texts.of(R.string.octoprint_reports, text) } else "",
             )
         }
 
@@ -202,7 +204,7 @@ class OctoPrintClient(
                     val w = list.optJSONObject(i) ?: continue
                     val url = w.optJSONObject("compat").text("stream").trim()
                     if (url.isEmpty()) continue
-                    out += WebcamSuggestion(w.text("displayName").ifBlank { w.text("name") }.ifBlank { "Camera ${i + 1}" }, url)
+                    out += WebcamSuggestion(w.text("displayName").ifBlank { w.text("name") }.ifBlank { Texts.of(R.string.camera_number, i + 1) }, url)
                 }
             }
             val single = cam.text("streamUrl").trim()
@@ -218,15 +220,15 @@ class OctoPrintClient(
         fun httpError(code: Int, message: String?, config: PrinterConfig, location: String? = null): String = when {
             PrinterHttp.isRedirect(code) -> PrinterHttp.redirectMessage(location, config, "OctoPrint")
             code == 401 || code == 403 -> if (config.apiKey.isBlank()) {
-                "OctoPrint asks for an API key. Add it in the printer settings."
+                Texts.of(R.string.octoprint_asks_key)
             } else {
-                "OctoPrint did not accept the API key, or the key may not do this."
+                Texts.of(R.string.octoprint_wrong_key)
             }
-            code == 404 -> "The printer has no OctoPrint API at this address. Use the address you open OctoPrint with, or choose Klipper as the printer type if it runs Mainsail."
-            code == 409 -> "OctoPrint refused" + (message?.let { ": $it" } ?: ": the printer is busy or not connected.")
-            code == 413 -> "The G-code is too large for the printer's web server."
-            code == 415 -> "OctoPrint does not take this kind of file. The file name must end in .gcode."
-            else -> "The printer answered with error $code" + (message?.let { ": $it" } ?: ".")
+            code == 404 -> Texts.of(R.string.octoprint_no_api)
+            code == 409 -> if (message == null) Texts.of(R.string.octoprint_busy) else Texts.of(R.string.octoprint_refused, message)
+            code == 413 -> Texts.of(R.string.printer_file_too_large)
+            code == 415 -> Texts.of(R.string.octoprint_wrong_file)
+            else -> PrinterHttp.errorMessage(code, message)
         }
     }
 }

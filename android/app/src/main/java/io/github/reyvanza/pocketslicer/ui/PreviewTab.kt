@@ -62,6 +62,7 @@ import io.github.reyvanza.pocketslicer.preview.PlatePreview
 import io.github.reyvanza.pocketslicer.preview.PreviewRenderer
 import io.github.reyvanza.pocketslicer.preview.ToolpathView
 import io.github.reyvanza.pocketslicer.preview.ViewEdits
+import io.github.reyvanza.pocketslicer.text.Texts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -84,7 +85,7 @@ sealed interface PreviewLoad {
         } catch (e: CancellationException) {
             throw e
         } catch (e: OutOfMemoryError) {
-            Failed("not enough memory")
+            Failed(Texts.of(R.string.preview_no_memory))
         } catch (e: Exception) {
             Failed(e.message ?: e.javaClass.simpleName)
         }
@@ -105,7 +106,7 @@ sealed interface ToolpathLoad {
         } catch (e: CancellationException) {
             throw e
         } catch (e: OutOfMemoryError) {
-            Failed("not enough memory")
+            Failed(Texts.of(R.string.preview_no_memory))
         } catch (e: Exception) {
             Failed(e.message ?: e.javaClass.simpleName)
         }

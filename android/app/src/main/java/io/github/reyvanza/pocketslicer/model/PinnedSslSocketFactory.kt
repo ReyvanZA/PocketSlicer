@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.model
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -51,6 +53,6 @@ class PinnedSslSocketFactory(
                 failure = e
             }
         }
-        throw failure ?: IOException("Could not connect")
+        throw failure ?: IOException(Texts.of(R.string.download_no_connection))
     }
 }

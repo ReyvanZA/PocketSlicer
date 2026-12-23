@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.printer
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -43,7 +45,7 @@ class PrinterStore(private val file: File, private val box: SecretBox? = null) {
             val sealed = try {
                 box.seal(config.apiKey)
             } catch (e: Exception) {
-                throw IOException("Could not protect the printer key", e)
+                throw IOException(Texts.of(R.string.printer_key_not_protected), e)
             }
             json.put(SEALED_KEY, sealed)
         }
@@ -52,7 +54,7 @@ class PrinterStore(private val file: File, private val box: SecretBox? = null) {
         tmp.writeText(json.toString())
         if (!tmp.renameTo(file)) {
             tmp.delete()
-            throw IOException("Could not save the printer settings")
+            throw IOException(Texts.of(R.string.printer_not_saved))
         }
     }
 

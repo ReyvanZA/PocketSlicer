@@ -95,4 +95,11 @@ class ObjectSettingsTest {
         assertEquals("layer height", ObjectSettings.words("layer_height"))
         assertEquals("", ObjectSettings.words(""))
     }
+
+    @Test
+    fun aHeightRangeIsSplitIntoItsEndsSoThatTheWordsBetweenThemCanBeTranslated() {
+        assertEquals("20" to "30 mm", ObjectSettings.rangeEnds("20 to 30 mm"))
+        assertEquals("0.2" to "1.4 mm", ObjectSettings.rangeEnds("0.2 to 1.4 mm"))
+        assertEquals(null, ObjectSettings.rangeEnds("a part"))
+    }
 }

@@ -1,6 +1,8 @@
 package io.github.reyvanza.pocketslicer.ui
 
 import io.github.reyvanza.pocketslicer.engine.ObjectSummary
+import io.github.reyvanza.pocketslicer.text.Texts
+import java.text.NumberFormat
 import java.util.Locale
 
 object LargeModel {
@@ -14,10 +16,6 @@ object LargeModel {
 
     fun isLarge(objects: List<ObjectSummary>, totalRamBytes: Long): Boolean = triangles(objects) > threshold(totalRamBytes)
 
-    fun count(triangles: Long): String =
-        if (triangles >= 1_000_000) {
-            String.format(Locale.ROOT, "%.1f million", triangles / 1_000_000.0)
-        } else {
-            String.format(Locale.ROOT, "%,d", triangles)
-        }
+    /** A large number, grouped as the language of the texts does it: 1,234,567 or 1.234.567. */
+    fun count(number: Long, language: Locale = Texts.language()): String = NumberFormat.getIntegerInstance(language).format(number)
 }

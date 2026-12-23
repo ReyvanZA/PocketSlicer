@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.printer
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -27,23 +29,23 @@ class WebcamClient(
             val conn = open(url, config)
             try {
                 val code = conn.responseCode
-                if (code !in 200..299) throw PrinterException("The camera answered with error $code")
+                if (code !in 200..299) throw PrinterException(Texts.of(R.string.camera_error, code))
                 val type = conn.contentType.orEmpty().lowercase()
                 if (type.startsWith("multipart/")) {
                     val reader = MjpegReader(conn.inputStream)
                     while (true) {
                         currentCoroutineContext().ensureActive()
-                        emit(reader.next() ?: throw PrinterException("The camera stream ended"))
+                        emit(reader.next() ?: throw PrinterException(Texts.of(R.string.camera_ended)))
                     }
                 } else if (type.startsWith("image/")) {
                     emit(conn.inputStream.use { readLimited(it) })
                 } else {
-                    throw PrinterException("That address is not a camera picture or stream (it gave ${type.ifEmpty { "no type" }})")
+                    throw PrinterException(if (type.isEmpty()) Texts.of(R.string.camera_wrong_answer) else Texts.of(R.string.camera_wrong_type, type))
                 }
             } catch (e: PrinterException) {
                 throw e
             } catch (e: IOException) {
-                throw PrinterException("Could not read the camera: ${e.message ?: e.javaClass.simpleName}", e)
+                throw PrinterException(Texts.of(R.string.camera_unreadable, e.message ?: e.javaClass.simpleName), e)
             } finally {
                 conn.disconnect()
             }
@@ -58,7 +60,7 @@ class WebcamClient(
             val n = input.read(buf)
             if (n < 0) break
             out.write(buf, 0, n)
-            if (out.size() > MjpegReader.MAX_FRAME_BYTES) throw PrinterException("The camera's picture is too large")
+            if (out.size() > MjpegReader.MAX_FRAME_BYTES) throw PrinterException(Texts.of(R.string.camera_image_too_large))
         }
         return out.toByteArray()
     }

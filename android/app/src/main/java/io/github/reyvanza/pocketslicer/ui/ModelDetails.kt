@@ -160,7 +160,9 @@ private fun OwnSettings(settings: List<ObjectSetting>, use: Boolean, enabled: Bo
                         val where = when (line.scope) {
                             ObjectSetting.PART -> stringResource(R.string.object_settings_part, line.name)
                             ObjectSetting.MODIFIER -> stringResource(R.string.object_settings_modifier, line.name)
-                            ObjectSetting.HEIGHT_RANGE -> stringResource(R.string.object_settings_range, line.name)
+                            ObjectSetting.HEIGHT_RANGE -> ObjectSettings.rangeEnds(line.name)
+                                ?.let { (from, to) -> stringResource(R.string.object_settings_range, from, to) }
+                                ?: line.name
                             else -> stringResource(R.string.object_settings_whole)
                         }
                         Text(

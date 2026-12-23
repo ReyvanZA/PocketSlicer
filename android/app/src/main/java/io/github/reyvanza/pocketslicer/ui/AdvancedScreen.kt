@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.profile.PresetEdits
 import io.github.reyvanza.pocketslicer.engine.SettingDef
+import io.github.reyvanza.pocketslicer.text.EngineTexts
 
 @Composable
 fun AdvancedScreen(advanced: AdvancedSettingsController, controller: SliceController, onBack: () -> Unit) {
@@ -90,7 +91,7 @@ fun AdvancedScreen(advanced: AdvancedSettingsController, controller: SliceContro
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for ((category, defs) in list.visible(changes.keys)) {
                     item(key = "category:$category") {
-                        Text(category, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                        Text(EngineTexts.of(category), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
                     }
                     items(defs, key = { "${it.part}:${it.key}" }) { def ->
                         val imported = list.values[def.key].orEmpty()
@@ -124,10 +125,10 @@ internal fun SettingRow(
     Column(Modifier.fillMaxWidth().background(tint).padding(8.dp).testTag("setting:${def.key}")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable { expanded = !expanded }) {
-                Text(def.label + if (def.unit.isNotEmpty()) " (${def.unit})" else "", style = MaterialTheme.typography.bodyMedium)
+                Text(EngineTexts.of(def.label) + if (def.unit.isNotEmpty()) " (${EngineTexts.of(def.unit)})" else "", style = MaterialTheme.typography.bodyMedium)
                 if (def.tooltip.isNotEmpty()) {
                     Text(
-                        def.tooltip,
+                        EngineTexts.of(def.tooltip),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = if (expanded) Int.MAX_VALUE else 1,
@@ -180,11 +181,11 @@ private fun SettingEditor(def: SettingDef, value: String, enabled: Boolean, onCh
             val index = def.enumValues.indexOf(shown)
             Box {
                 OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.width(160.dp)) {
-                    Text(def.enumLabels.getOrNull(index) ?: shown, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(def.enumLabels.getOrNull(index)?.let(EngineTexts::of) ?: shown, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                     def.enumValues.forEachIndexed { i, v ->
-                        DropdownMenuItem(text = { Text(def.enumLabels.getOrElse(i) { v }) }, onClick = {
+                        DropdownMenuItem(text = { Text(def.enumLabels.getOrNull(i)?.let(EngineTexts::of) ?: v) }, onClick = {
                             open = false
                             onChange(v)
                         })

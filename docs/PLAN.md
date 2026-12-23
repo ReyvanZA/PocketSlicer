@@ -219,6 +219,23 @@ decisions the code depends on.
   Not included: a detail setting, STEP export, CAD editing, and the names of a file that is not
   UTF-8.
 
+- Translations (Rey, 2026-12-22 and 23): German, French, Spanish, Dutch and Simplified Chinese next to
+  English. The language follows the phone; Android 13 and newer also offer a language for the app
+  alone (`generateLocaleConfig`). The app's own texts are Android string resources, reached from
+  code that is no screen through `text/Texts.kt`. The engine stays English and unchanged: the names,
+  groups, help texts, units and choices of its settings and its progress steps are looked up in a
+  table for each language (`assets/setting-texts`), which `tools/setting_texts.py` makes from
+  OrcaSlicer's own `.po` files at the pinned version, and CI fails when a table no longer matches the
+  engine. A text without a translation is shown in English, and the search in the settings finds both.
+  Numbers keep the decimal point everywhere, as in OrcaSlicer's settings and G-code; a typed comma
+  is accepted. How the translations were checked: Claude wrote them, and separate Claude runs that had
+  not seen the original translated each language back to English; the two were compared, and what differed or read badly was
+  corrected and checked again. No native speaker has read them.
+  Every later change that adds a text adds it in every language: a unit test, lint and a rule against
+  English sentences in the code (`tests/tools/test_app_source_rules.py`) fail otherwise.
+  Not included: the engine's errors and warnings, the log, comments and file names of G-code,
+  languages written from right to left, and a language picker inside the app.
+
 ## Fixed decisions
 
 | Decision | Value |

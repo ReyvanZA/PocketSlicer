@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.printer
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLEncoder
@@ -79,7 +81,7 @@ data class PrinterAddress private constructor(val base: String) {
             if ('@' in authority || m.groupValues[1].isEmpty()) return null
             val port = m.groups[2]?.value?.takeIf { it.isNotEmpty() } ?: return null
             val n = port.takeIf { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }?.toIntOrNull()
-            return if (n == null || n !in MIN_PORT..MAX_PORT) "The port must be a number from $MIN_PORT to $MAX_PORT" else null
+            return if (n == null || n !in MIN_PORT..MAX_PORT) Texts.of(R.string.printer_port, MIN_PORT, MAX_PORT) else null
         }
 
         fun cleartextProblem(text: String): String? {
@@ -90,7 +92,7 @@ data class PrinterAddress private constructor(val base: String) {
             } catch (_: URISyntaxException) {
                 null
             } ?: return null
-            return if (isLocalHost(host)) null else "http is only for printers on your own network (192.168.x.x, 10.x.x.x, .local, .lan). Use https:// for $host"
+            return if (isLocalHost(host)) null else Texts.of(R.string.printer_cleartext, host)
         }
 
         fun encode(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")

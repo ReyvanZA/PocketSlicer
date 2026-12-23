@@ -1,6 +1,10 @@
 package io.github.reyvanza.pocketslicer.profile
 
+import androidx.annotation.StringRes
+import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.engine.SettingDef
+import io.github.reyvanza.pocketslicer.text.EngineTexts
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.util.Locale
 
 object PresetEdits {
@@ -10,32 +14,36 @@ object PresetEdits {
 
     private const val AREA = "printable_area"
 
-    val printerFields: List<SettingDef> = listOf(
-        def(BED_WIDTH, "Bed width", "Bed", "float", "mm", min = 10.0, max = 2000.0),
-        def(BED_DEPTH, "Bed depth", "Bed", "float", "mm", min = 10.0, max = 2000.0),
-        def("printable_height", "Printable height", "Bed", "float", "mm", min = 1.0, max = 2000.0),
-        def("nozzle_diameter", "Nozzle diameter", "Extruder", "float", "mm", min = 0.1, max = 2.0),
-        def("retraction_length", "Retraction length", "Extruder", "float", "mm", mode = "advanced", min = 0.0, max = 20.0),
-        def("retraction_speed", "Retraction speed", "Extruder", "float", "mm/s", mode = "advanced", min = 1.0, max = 200.0),
-        def("z_hop", "Z hop when retracting", "Extruder", "float", "mm", mode = "advanced", min = 0.0, max = 10.0),
-        def("z_offset", "Z offset", "Machine", "float", "mm", mode = "advanced", min = -10.0, max = 10.0),
+    val printerFields: List<SettingDef> get() = listOf(
+        def(BED_WIDTH, R.string.field_bed_width, R.string.field_group_bed, "float", "mm", min = 10.0, max = 2000.0),
+        def(BED_DEPTH, R.string.field_bed_depth, R.string.field_group_bed, "float", "mm", min = 10.0, max = 2000.0),
+        def("printable_height", R.string.field_height, R.string.field_group_bed, "float", "mm", min = 1.0, max = 2000.0),
+        def("nozzle_diameter", R.string.field_nozzle, R.string.field_group_extruder, "float", "mm", min = 0.1, max = 2.0),
+        def("retraction_length", R.string.setting_retraction_length, R.string.field_group_extruder, "float", "mm", mode = "advanced", min = 0.0, max = 20.0),
+        def("retraction_speed", R.string.field_retraction_speed, R.string.field_group_extruder, "float", "mm/s", mode = "advanced", min = 1.0, max = 200.0),
+        def("z_hop", R.string.field_z_hop, R.string.field_group_extruder, "float", "mm", mode = "advanced", min = 0.0, max = 10.0),
+        def("z_offset", R.string.field_z_offset, R.string.field_group_machine, "float", "mm", mode = "advanced", min = -10.0, max = 10.0),
         SettingDef(
-            "gcode_flavor", "G-code flavour", "Machine", type = "enum", part = "printer", mode = "advanced",
+            "gcode_flavor", Texts.of(R.string.field_gcode_flavour), Texts.of(R.string.field_group_machine), type = "enum", part = "printer", mode = "advanced",
             enumValues = listOf("marlin", "marlin2", "klipper", "reprapfirmware"),
             enumLabels = listOf("Marlin (legacy)", "Marlin 2", "Klipper", "RepRapFirmware"),
+            english = english(R.string.field_gcode_flavour, R.string.field_group_machine),
         ),
-        def("machine_max_speed_x", "Maximum speed X", "Machine limits", "float", "mm/s", mode = "advanced", min = 1.0, max = 2000.0),
-        def("machine_max_speed_y", "Maximum speed Y", "Machine limits", "float", "mm/s", mode = "advanced", min = 1.0, max = 2000.0),
-        def("machine_max_acceleration_extruding", "Maximum acceleration when printing", "Machine limits", "float", "mm/s²",
+        def("machine_max_speed_x", R.string.field_max_speed_x, R.string.field_group_limits, "float", "mm/s", mode = "advanced", min = 1.0, max = 2000.0),
+        def("machine_max_speed_y", R.string.field_max_speed_y, R.string.field_group_limits, "float", "mm/s", mode = "advanced", min = 1.0, max = 2000.0),
+        def("machine_max_acceleration_extruding", R.string.field_max_acceleration, R.string.field_group_limits, "float", "mm/s²",
             mode = "advanced", min = 1.0, max = 100000.0),
-        def("machine_start_gcode", "Start G-code", "G-code", GCODE, mode = "advanced"),
-        def("machine_end_gcode", "End G-code", "G-code", GCODE, mode = "advanced"),
+        def("machine_start_gcode", R.string.field_start_gcode, R.string.field_group_gcode, GCODE, mode = "advanced"),
+        def("machine_end_gcode", R.string.field_end_gcode, R.string.field_group_gcode, GCODE, mode = "advanced"),
     )
 
     private fun def(
-        key: String, label: String, category: String, type: String, unit: String = "",
+        key: String, @StringRes label: Int, @StringRes category: Int, type: String, unit: String = "",
         mode: String = "simple", min: Double? = null, max: Double? = null,
-    ) = SettingDef(key, label, category, type = type, unit = unit, part = "printer", mode = mode, min = min, max = max)
+    ) = SettingDef(key, Texts.of(label), Texts.of(category), type = type, unit = unit, part = "printer", mode = mode, min = min, max = max,
+        english = english(label, category))
+
+    private fun english(@StringRes label: Int, @StringRes category: Int) = "${Texts.english(label)} ${Texts.english(category)}"
 
     fun fields(kind: PresetKind, engineDefs: List<SettingDef>): List<SettingDef> = when (kind) {
         PresetKind.PRINTER -> printerFields
@@ -52,7 +60,9 @@ object PresetEdits {
         return defs.asSequence()
             .filter { advanced || words.isNotEmpty() || it.mode == "simple" || it.key in changed }
             .filter { d ->
-                val text = "${d.label} ${d.key} ${d.category} ${d.tooltip}".lowercase(Locale.ROOT)
+                // English too: guides and videos name most settings in English.
+                val shown = listOf(d.label, d.category, d.tooltip)
+                val text = (shown + shown.map(EngineTexts::of) + d.english + d.key).joinToString(" ").lowercase(Locale.ROOT)
                 words.all { it in text }
             }
             .groupBy { it.category }

@@ -112,6 +112,23 @@ Everything shown or exported goes through `log/Redactor`, which hides the saved 
 API key plus anything shaped like an API key, token, password, IP address, `.local` name or URL host.
 The About screen's crash-report Share goes through it too.
 
+## Texts and languages
+
+Every text on the screen is in `app/src/main/res/values/strings.xml` and in each `values-<language>`
+folder (de, es, fr, nl, zh-rCN). Screens use `stringResource`, other code uses `Texts.of` and
+`Texts.plural`. A new text goes into every language; `TranslationsTest`, lint and
+`tests/tools/test_app_source_rules.py` check that, and that the placeholders are the same.
+A new language also needs its name in `localeFilters` (`app/build.gradle.kts`) and in
+`tools/setting_texts.py`, and its table of the engine's texts:
+
+```sh
+python3 tools/setting_texts.py --pslice build/engine/pslice            # compare, as CI does
+python3 tools/setting_texts.py --pslice build/engine/pslice --write    # make the tables again
+```
+
+The tables hold OrcaSlicer's own translations. `tools/setting_texts_extra.json` has PocketSlicer's,
+for the few texts that OrcaSlicer has not translated.
+
 ## Privacy checks
 
 The repository is public, so CI runs `tools/privacy_scan.py` on the whole git history, on every APK it
@@ -155,6 +172,7 @@ and without its objects' own settings and works the switch on the model card. `O
 printer up as OctoPrint against a fake one on the phone (the connection test finds the type), then
 prints, pauses, resumes and cancels. `CalibrationPrintsTest` has the engine make all five calibration
 prints from the models in the app, and makes a retraction tower from the menu, slices it and saves its
-result into a copy of the material. CI builds the APKs on every pull request (artifact `pocketslicer-apks`).
+result into a copy of the material. `LanguagesTest` checks that Android picks each language's texts.
+The gate sets the app to English for its run, because the tests look for English texts. CI builds the APKs on every pull request (artifact `pocketslicer-apks`).
 
 The debug build carries LeakCanary, which also shows its own launcher icon on the phone.

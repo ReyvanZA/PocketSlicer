@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.printer
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.io.File
 import java.io.IOException
 
@@ -74,7 +76,7 @@ data class UploadResult(val remoteName: String, val printStarted: Boolean, val p
 
 open class PrinterException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
-class UploadCanceledException : PrinterException("Upload canceled")
+class UploadCanceledException : PrinterException(Texts.of(R.string.upload_canceled))
 
 /**
  * The address answers, but not as the kind of printer that was asked. [actual] is the kind the answer

@@ -39,6 +39,10 @@ object ObjectSettings {
     // A setting's key in words, for a list that only shows it.
     fun words(key: String): String = key.replace('_', ' ').trim()
 
+    // The two ends of a height range, which the engine names "20 to 30 mm". Null for any other name.
+    fun rangeEnds(name: String): Pair<String, String>? =
+        name.split(" to ").takeIf { it.size == 2 }?.let { (from, to) -> from to to }
+
     // The objects that keep their own value for a quick setting, whatever the Slice screen says.
     // A height range or a modifier changes only a part of the object, and counts too.
     fun keptQuick(settings: List<ObjectSetting>): List<Pair<String, List<Quick>>> =

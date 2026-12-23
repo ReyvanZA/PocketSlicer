@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.profile
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -43,7 +45,7 @@ class PresetStore(private val root: File) {
 
     @Synchronized fun text(id: String): String {
         val f = fileOf(id)
-        if (!f.isFile) throw IOException(if (isBuiltIn(id)) "The built-in profile is not ready yet" else "The profile's settings file is missing")
+        if (!f.isFile) throw IOException(if (isBuiltIn(id)) Texts.of(R.string.profile_not_ready) else Texts.of(R.string.profile_file_missing))
         return f.readText()
     }
 
@@ -60,7 +62,7 @@ class PresetStore(private val root: File) {
     @Synchronized fun activePath(): String {
         if (PresetKind.entries.all { isBuiltIn(active.getValue(it)) }) return ""
         if (composedFile?.isFile != true) recompose()
-        return composedFile?.takeIf { it.isFile }?.path ?: throw IOException("The built-in profile is not ready yet")
+        return composedFile?.takeIf { it.isFile }?.path ?: throw IOException(Texts.of(R.string.profile_not_ready))
     }
 
     @Synchronized fun setActive(kind: PresetKind, id: String) {
@@ -88,14 +90,14 @@ class PresetStore(private val root: File) {
     }
 
     @Synchronized fun update(id: String, text: String) {
-        val p = presets.firstOrNull { it.id == id } ?: throw IllegalArgumentException("A built-in profile cannot be changed; save it under a new name")
+        val p = presets.firstOrNull { it.id == id } ?: throw IllegalArgumentException(Texts.of(R.string.profile_built_in_fixed))
         write(fileOf(id), PresetIni.withName(p.kind, PresetIni.only(p.kind, text), p.name))
         recompose()
     }
 
     @Synchronized fun rename(id: String, name: String): String {
         val wanted = capName(name)
-        require(wanted.isNotEmpty()) { "A profile needs a name" }
+        require(wanted.isNotEmpty()) { Texts.of(R.string.profile_needs_name) }
         PresetKind.entries.firstOrNull { builtInId(it) == id }?.let { kind ->
             val unique = if (wanted == builtIn(kind).name) wanted else uniqueName(kind, wanted, except = id)
             changing { if (unique == BUILT_IN.getValue(kind).name) builtInNames.remove(kind) else builtInNames[kind] = unique }
@@ -120,7 +122,7 @@ class PresetStore(private val root: File) {
     }
 
     @Synchronized fun delete(id: String) {
-        require(!isBuiltIn(id)) { "A built-in profile cannot be deleted" }
+        require(!isBuiltIn(id)) { Texts.of(R.string.profile_built_in_kept) }
         val p = presets.firstOrNull { it.id == id } ?: return
         changing {
             presets = presets.filterNot { it.id == id }
@@ -128,8 +130,6 @@ class PresetStore(private val root: File) {
         }
         fileOf(id).delete()
     }
-
-    @Synchronized fun copyName(name: String) = "${capName(name, MAX_NAME - COPY_SUFFIX.length)}$COPY_SUFFIX"
 
     private fun recompose() {
         val ids = PresetKind.entries.associateWith { active(it).id }
@@ -173,7 +173,7 @@ class PresetStore(private val root: File) {
         }
         if (!tmp.renameTo(file)) {
             tmp.delete()
-            throw IOException("Could not save the profile")
+            throw IOException(Texts.of(R.string.profile_not_saved))
         }
     }
 
@@ -306,13 +306,12 @@ class PresetStore(private val root: File) {
 
     companion object {
         const val MAX_NAME = 60
-        private const val COPY_SUFFIX = " (copy)"
         private const val INDEX = "presets.json"
         private const val COMPOSED_PREFIX = "active-"
         private const val OLD_INDEX = "profiles.json"
         private const val OLD_BUILT_IN = "builtin"
         private const val BUILT_IN_VERSION = "builtin.version"
-        const val RECOVERED = "Recovered"
+        val RECOVERED get() = Texts.of(R.string.profile_recovered)
 
         fun builtInId(kind: PresetKind) = "builtin-${kind.name.lowercase()}"
 
@@ -324,10 +323,10 @@ class PresetStore(private val root: File) {
             PresetKind.PROCESS to Preset(builtInId(PresetKind.PROCESS), PresetKind.PROCESS, "PLA 0.20mm 0.6", builtIn = true),
         )
 
-        private val DEFAULT_NAME = mapOf(
-            PresetKind.PRINTER to "Printer",
-            PresetKind.MATERIAL to "Material",
-            PresetKind.PROCESS to "Process",
+        private val DEFAULT_NAME get() = mapOf(
+            PresetKind.PRINTER to Texts.of(R.string.profile_kind_printer),
+            PresetKind.MATERIAL to Texts.of(R.string.profile_kind_material),
+            PresetKind.PROCESS to Texts.of(R.string.profile_kind_process),
         )
 
         fun capName(name: String, max: Int = MAX_NAME): String {
@@ -337,6 +336,9 @@ class PresetStore(private val root: File) {
             if (Character.isHighSurrogate(t[end - 1])) end--
             return t.take(end).trimEnd() + "…"
         }
+
+        /** "Name (copy)" in the app's language, short enough to be kept whole. */
+        fun copyName(name: String): String = Texts.of(R.string.profile_copy_suffix).let { capName(name, MAX_NAME - it.length) + it }
 
         private fun encode(p: Preset) = JSONObject()
             .put("id", p.id)

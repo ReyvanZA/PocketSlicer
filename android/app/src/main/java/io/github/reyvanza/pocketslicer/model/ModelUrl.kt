@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.model
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.net.URI
 import java.net.URISyntaxException
 
@@ -27,22 +29,22 @@ object ModelUrl {
     }
 
     fun resolve(text: String?): ModelLink {
-        val link = extract(text) ?: return ModelLink.Unsupported("There is no web link in this text")
+        val link = extract(text) ?: return ModelLink.Unsupported(Texts.of(R.string.link_none))
         val uri = try {
             URI(link)
         } catch (e: URISyntaxException) {
-            return ModelLink.Unsupported("This is not a valid web link")
+            return ModelLink.Unsupported(Texts.of(R.string.link_invalid))
         }
         if (!uri.scheme.equals("https", ignoreCase = true)) {
-            return ModelLink.Unsupported("Only https links can be opened. Open the link in the browser instead.")
+            return ModelLink.Unsupported(Texts.of(R.string.link_only_https))
         }
         val host = uri.host?.lowercase()?.removePrefix("www.")
-            ?: return ModelLink.Unsupported("This is not a valid web link")
-        if (uri.userInfo != null) return ModelLink.Unsupported("Links with a user name or password are not supported")
+            ?: return ModelLink.Unsupported(Texts.of(R.string.link_invalid))
+        if (uri.userInfo != null) return ModelLink.Unsupported(Texts.of(R.string.link_with_login))
 
         if (LOGIN_SITES.any { host == it || host.endsWith(".$it") }) {
             return ModelLink.Unsupported(
-                "$host needs you to be signed in to download. Download the file in the browser, then use Open model.",
+                Texts.of(R.string.link_needs_sign_in, host),
             )
         }
         val path = uri.rawPath.orEmpty()
@@ -62,7 +64,7 @@ object ModelUrl {
         if (parts.size >= 5 && (parts[2] == "raw" || (parts[2] == "releases" && parts[3] == "download"))) {
             return ModelLink.Download(uri.toString(), parts.last())
         }
-        return ModelLink.Unsupported("This GitHub page is not a file. Open the file on GitHub and share that link.")
+        return ModelLink.Unsupported(Texts.of(R.string.link_github_page))
     }
 
     private fun dropbox(uri: URI, path: String): ModelLink {
