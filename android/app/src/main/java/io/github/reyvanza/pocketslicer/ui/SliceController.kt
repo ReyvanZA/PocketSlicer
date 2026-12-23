@@ -474,7 +474,7 @@ class SliceController(
             if (inspection.ok) previewDir?.let { dir -> withContext(io) { deleteOlderPreviews(dir, generation) } }
             val droppedEdits = !inspection.ok && s.edits.isNotEmpty() && _state.value.edits == s.edits
             // A copy or an arrangement that does not fit takes only itself back; the rest of the work stays.
-            val noRoom = droppedEdits && s.edits.last().needsRoom
+            val noRoom = droppedEdits && s.edits.last().needsRoom && NO_ROOM_ERRORS.any { inspection.error.contains(it) }
             _state.update { st ->
                 if (st.model != model) return@update st.copy(inspecting = false, reading = null)
                 st.copy(
@@ -637,6 +637,7 @@ class SliceController(
     }
 
     companion object {
+        private val NO_ROOM_ERRORS = listOf("no room on the plate", "holds at most")
         const val MIN_SCALE = 0.001
         private const val PREVIEW_PREFIX = "plate-"
         private const val PREVIEW_SUFFIX = ".preview"

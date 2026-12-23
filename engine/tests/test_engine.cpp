@@ -2376,8 +2376,6 @@ TEST_CASE("an OBJ needs a temporary folder, as a 3MF does")
     CHECK(engine.load_model(CUBE).ok);
 }
 
-}
-
 TEST_CASE("a copy is added next to the first, on the bed, and the plate counts it")
 {
     Engine engine;

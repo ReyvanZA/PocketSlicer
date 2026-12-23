@@ -1776,7 +1776,7 @@ bool Engine::duplicate_copy(size_t object, size_t copy, std::string *error)
         return report(error, "There is no such copy");
     size_t total = 0;
     for (const ModelObject *o : d.model.objects)
-        total += o->instances.size();
+        total += d.instances_on_selected_plate(*o).size();
     if (total >= MAX_COPIES)
         return report(error, "A plate holds at most " + std::to_string(MAX_COPIES) + " copies");
     const size_t index = size_t(std::find(d.model.objects.begin(), d.model.objects.end(), found) - d.model.objects.begin());
@@ -1784,7 +1784,9 @@ bool Engine::duplicate_copy(size_t object, size_t copy, std::string *error)
     ModelInstance *added = found->add_instance(*found->instances[i]);
     if (tracked)
         d.copy_plates[index].push_back(d.selected);
-    const std::string problem = d.arrange_plate({added});
+    std::string problem = d.arrange_plate({added});
+    if (problem.empty() && !added->printable)
+        problem = "This copy is not printable and cannot be placed";
     if (!problem.empty()) {
         found->delete_last_instance();
         if (tracked)

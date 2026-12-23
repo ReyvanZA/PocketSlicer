@@ -96,6 +96,7 @@ class SliceControllerTest {
         val previewPaths = mutableListOf<String>()
         var previewError: String? = null
         var failWhenEdited = false
+        var failureText = "Could not apply edit 1"
 
         // What the engine says while it reads a model that takes long, and how often it was told to stop.
         var reading: ((Progress) -> Unit)? = null
@@ -118,7 +119,7 @@ class SliceControllerTest {
             inspections += placement.plate to placement.centerOnBed
             if (failWhenEdited && placement.edits.isNotEmpty()) {
                 placements += placement
-                return ModelInspection(false, "Could not apply edit 1")
+                return ModelInspection(false, failureText)
             }
             placements += placement
             previewPaths += previewPath
@@ -1157,12 +1158,27 @@ class SliceControllerTest {
         assertEquals(listOf<ModelEdit>(move), c.state.value.edits)
 
         client.failWhenEdited = true
+        client.failureText = "There is no room on the plate for this"
         assertTrue(c.edit(ModelEdit.Duplicate(0, 0)))
         advanceUntilIdle()
         assertEquals(listOf<ModelEdit>(move), c.state.value.edits)
         assertEquals(CopyRef(0, 0), c.state.value.selectedCopy)
         assertEquals(true, c.state.value.message?.contains("no room"))
         assertEquals(false, c.state.value.inspecting)
+    }
+
+    @Test
+    fun aDuplicateThatFailsForAnotherReasonDropsTheEditsAsBefore() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.Move(0, 0, 5.0, 0.0)))
+        advanceUntilIdle()
+        client.failWhenEdited = true
+        assertTrue(c.edit(ModelEdit.Duplicate(0, 0)))
+        advanceUntilIdle()
+        assertEquals(emptyList<ModelEdit>(), c.state.value.edits)
+        assertEquals(false, c.state.value.message?.contains("no room"))
     }
 
     @Test
