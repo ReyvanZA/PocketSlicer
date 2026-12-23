@@ -597,6 +597,10 @@ class SliceController(
         if (busy || s.model == null || s.inspecting || edits.isEmpty() || isCalibration) return false
         var next = s.edits
         for (e in edits) next = next.withEdit(e)
+        if (s.edits.size + edits.size > ModelEdit.MAX_EDITS) {
+            _state.update { it.copy(message = Texts.of(R.string.edits_too_many)) }
+            return false
+        }
         if (next == s.edits) {
             if (next.size >= ModelEdit.MAX_EDITS) _state.update { it.copy(message = Texts.of(R.string.edits_too_many)) }
             return false

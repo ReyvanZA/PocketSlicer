@@ -1889,7 +1889,10 @@ bool Engine::set_object_setting(size_t object, int setting, double value, std::s
             return report(error, "Supports are 0 (off), 1 (normal) or 2 (tree)");
         set.emplace_back("enable_support", value == 0. ? "0" : "1");
         if (value != 0.)
+        {
             set.emplace_back("support_type", value == 1. ? "normal(auto)" : "tree(auto)");
+            set.emplace_back("support_style", "default");
+        }
         break;
     default: return report(error, "Unknown setting");
     }
@@ -2407,7 +2410,7 @@ std::optional<std::string> Engine::Impl::prepare_print(Print &print, Model &mode
         messages.push_back(make_message(Severity::Warning, w.string, w.opt_key));
     if (!err.string.empty()) {
         // With settings of their own the objects differ, so say which one the engine refuses.
-        const std::string name = own_settings ? object_name_of(err.object) : std::string();
+        const std::string name = (own_settings || !d.object_edits.empty()) ? object_name_of(err.object) : std::string();
         messages.push_back(make_message(Severity::Error, name.empty() ? err.string : "\"" + name + "\": " + err.string, err.opt_key));
         return messages.back().text;
     }

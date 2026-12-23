@@ -97,20 +97,23 @@ fun ModelDetails(
         }
         val basics = (state.profile as? ProfileState.Loaded)?.basics
         var editing by rememberSaveable { mutableStateOf<Int?>(null) }
+        val editedObjects = remember(state.edits) { ObjectEdits.edited(state.edits) }
         inspection.info.objects.forEachIndexed { place, o ->
             ObjectLine(
                 o,
-                edited = place in ObjectEdits.edited(state.edits),
+                edited = place in editedObjects,
                 onEdit = if (basics != null && model.calibration == null && enabled) ({ editing = place }) else null,
             )
         }
         val target = editing?.let { place -> inspection.info.objects.getOrNull(place)?.let { place to it } }
         if (target != null && basics != null) {
             val (place, o) = target
-            val start = ObjectEdits.current(
-                basics, state.settings, if (state.useObjectSettings) state.objectSettings else emptyList(),
-                inspection.info.objects, place, state.edits,
-            )
+            val start = remember(place) {
+                ObjectEdits.current(
+                    basics, state.settings, if (state.useObjectSettings) state.objectSettings else emptyList(),
+                    inspection.info.objects, place, state.edits,
+                )
+            }
             ObjectEditDialog(
                 name = o.name,
                 basics = basics,
