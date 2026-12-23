@@ -7,6 +7,7 @@
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -160,7 +161,7 @@ TEST_CASE("load_model rejects unsupported and missing files")
     Engine engine;
     auto   r = engine.load_model(CORPUS + "/README.md");
     CHECK_FALSE(r.ok);
-    CHECK(r.error.find("STL, OBJ and 3MF") != std::string::npos);
+    CHECK(r.error.find("STL, OBJ, STEP and 3MF") != std::string::npos);
     CHECK_FALSE(engine.has_model());
 
     r = engine.load_model(CORPUS + "/generated/does_not_exist.stl");
@@ -2269,6 +2270,46 @@ TEST_CASE("an OBJ that cannot be read is refused with a reason and keeps the pre
     CHECK(engine.has_model());
     REQUIRE(engine.objects().size() == 1);
     CHECK(engine.objects()[0].name == "cube_20mm.stl");
+}
+
+namespace {
+
+// The most memory this program has held at one time, in megabytes.
+long peak_memory_mb()
+{
+    struct rusage usage {};
+    getrusage(RUSAGE_SELF, &usage);
+    return usage.ru_maxrss / 1024;
+}
+
+}
+
+TEST_CASE("an STL of nothing but flat triangles is refused and takes no memory to speak of")
+{
+    // Every triangle has two corners in one place. The mesh library drops such triangles, and for
+    // the mesh without faces that was left it then made its largest table: 13 GB, which ends the
+    // program on a phone and on most computers.
+    std::string text = "solid flat\n";
+    for (int i = 0; i < 4; ++i)
+        text += "facet normal 0 0 1\n outer loop\n  vertex 0 0 0\n  vertex 0 0 0\n  vertex " + std::to_string(i + 1) + " 0 0\n endloop\nendfacet\n";
+    text += "endsolid flat\n";
+
+    Engine engine;
+    REQUIRE(engine.load_model(CUBE).ok);
+    const long before = peak_memory_mb();
+    auto       r      = load_obj_text(engine, "flat.stl", text);
+    CHECK(peak_memory_mb() - before < 1024);
+    CHECK_FALSE(r.ok);
+    CHECK_FALSE(r.error.empty());
+    CHECK(r.error.find("memory") == std::string::npos);
+    REQUIRE(engine.objects().size() == 1);
+    CHECK(engine.objects()[0].name == "cube_20mm.stl");
+
+    // With one real triangle among them the file is read or refused as any small mesh is, and
+    // again without that table.
+    r = load_obj_text(engine, "one_real.stl", text.substr(0, text.size() - std::string("endsolid flat\n").size())
+        + "facet normal 0 0 1\n outer loop\n  vertex 0 0 0\n  vertex 10 0 0\n  vertex 0 10 0\n endloop\nendfacet\nendsolid flat\n");
+    CHECK(peak_memory_mb() - before < 1024);
 }
 
 TEST_CASE("an OBJ with corner numbers too large to be real is read or refused without reaching outside the model")

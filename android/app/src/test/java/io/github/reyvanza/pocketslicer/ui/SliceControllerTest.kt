@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -95,6 +96,24 @@ class SliceControllerTest {
         val previewPaths = mutableListOf<String>()
         var previewError: String? = null
         var failWhenEdited = false
+
+        // What the engine says while it reads a model that takes long, and how often it was told to stop.
+        var reading: ((Progress) -> Unit)? = null
+        var readingStops = 0
+        override suspend fun inspect(
+            modelPath: String,
+            profilePath: String,
+            placement: Placement,
+            previewPath: String,
+            onReading: (Progress) -> Unit,
+        ): ModelInspection {
+            reading = onReading
+            return inspect(modelPath, profilePath, placement, previewPath)
+        }
+
+        override fun cancelReading() {
+            readingStops++
+        }
         override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String): ModelInspection {
             inspections += placement.plate to placement.centerOnBed
             if (failWhenEdited && placement.edits.isNotEmpty()) {
@@ -1008,6 +1027,15 @@ class SliceControllerTest {
         val plain = object : SliceClient by client {
             override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String) =
                 ModelInspection(false, "Not supported")
+
+            // The fake that stands behind this client answers the other form itself.
+            override suspend fun inspect(
+                modelPath: String,
+                profilePath: String,
+                placement: Placement,
+                previewPath: String,
+                onReading: (Progress) -> Unit,
+            ) = inspect(modelPath, profilePath, placement, previewPath)
         }
         val c = SliceController(this, plain, File(tmp.root, "gcode"), StandardTestDispatcher(testScheduler), profilePath = { "" })
         c.import { model() }
@@ -1476,5 +1504,160 @@ class SliceControllerTest {
         assertEquals("/files/profiles/mine.ini", client.profilePathsRead.last())
         client.values = { throw IllegalStateException("Could not start the slicing engine") }
         assertNull(c.profileValues(listOf("filament_type")))
+    }
+
+    private fun stepModel(name: String = "bracket.step") =
+        ImportedModel(name, ModelType.STEP, tmp.newFile().apply { writeText("ISO-10303-21;\n") }, 14)
+
+    @Test
+    fun aModelThatTakesLongToReadShowsItsProgressAndCannotBeSlicedYet() = runTest {
+        val c = controller()
+        val mesh = CompletableDeferred<Unit>()
+        val answer = client.inspection
+        client.inspection = { plate, center -> mesh.await(); answer(plate, center) }
+        c.import { stepModel() }
+        advanceUntilIdle()
+        assertNull("nothing to show before the engine says so", c.state.value.reading)
+        client.reading!!(Progress(12, "Reading the STEP file"))
+        assertEquals(Progress(12, "Reading the STEP file"), c.state.value.reading)
+        client.reading!!(Progress(64, "Reading the STEP file"))
+        assertEquals(64, c.state.value.reading!!.percent)
+        c.slice()
+        advanceUntilIdle()
+        assertTrue("no slice waits behind the reading", client.jobs.isEmpty())
+        assertEquals(Phase.Ready, c.state.value.phase)
+
+        mesh.complete(Unit)
+        advanceUntilIdle()
+        assertNull(c.state.value.reading)
+        assertFalse(c.state.value.inspecting)
+        assertEquals(2, c.state.value.inspection!!.info.plates.size)
+        // Progress that arrives late changes nothing.
+        client.reading!!(Progress(99, "Reading the STEP file"))
+        assertNull(c.state.value.reading)
+        c.slice()
+        advanceUntilIdle()
+        assertEquals(1, client.jobs.size)
+        client.reply.complete(JobResult(client.jobs.single().id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun stoppingTheReadingClosesTheModel() = runTest {
+        val c = controller()
+        val mesh = CompletableDeferred<ModelInspection>()
+        client.inspection = { _, _ -> mesh.await() }
+        c.import { stepModel("Gear box.STP") }
+        advanceUntilIdle()
+        c.changeSettings { it.copy(layerHeight = 0.28) }
+        // Without progress there is nothing to stop: an STL is read at once.
+        c.cancelReading()
+        assertEquals(0, client.readingStops)
+        assertNotNull(c.state.value.model)
+
+        client.reading!!(Progress(30, "Reading the STEP file"))
+        c.cancelReading()
+        assertEquals(1, client.readingStops)
+        val st = c.state.value
+        assertNull(st.model)
+        assertEquals(Phase.NoModel, st.phase)
+        assertNull(st.reading)
+        assertFalse(st.inspecting)
+        assertNull("no session comes back with the app", st.session())
+        assertEquals("Stopped reading Gear box.STP", st.message)
+        assertEquals("what was chosen for the slice is kept", 0.28, st.settings.layerHeight!!, 0.0)
+
+        // The engine's late answer and late progress bring nothing back.
+        client.reading!!(Progress(80, "Reading the STEP file"))
+        mesh.complete(ModelInspection(false, "Canceled"))
+        advanceUntilIdle()
+        assertNull(c.state.value.model)
+        assertNull(c.state.value.reading)
+        assertTrue(c.state.value.notices.isEmpty())
+        c.cancelReading()
+        assertEquals(1, client.readingStops)
+
+        // Another model opens as usual.
+        client.inspection = { _, _ -> ModelInspection(true, info = ModelInfo(listOf(PlateInfo(0, "", 1)), 0, listOf(ObjectSummary("cube", 20.0, 20.0, 20.0)))) }
+        c.import { model() }
+        advanceUntilIdle()
+        assertEquals(Phase.Ready, c.state.value.phase)
+        assertNotNull(c.state.value.inspection)
+    }
+
+    @Test
+    fun openingAnotherModelStopsTheReadingOfTheOneBefore() = runTest {
+        val c = controller()
+        val mesh = CompletableDeferred<ModelInspection>()
+        var first = true
+        val answer = client.inspection
+        client.inspection = { plate, center -> if (first) { first = false; mesh.await() } else answer(plate, center) }
+        c.import { stepModel() }
+        advanceUntilIdle()
+        client.reading!!(Progress(5, "Reading the STEP file"))
+        c.import { model("Cube 20.STL") }
+        advanceUntilIdle()
+        assertEquals("the engine does one thing at a time", 1, client.readingStops)
+        assertEquals("Cube 20.STL", c.state.value.model!!.displayName)
+        assertNull(c.state.value.reading)
+        assertNotNull(c.state.value.inspection)
+        mesh.complete(ModelInspection(false, "Canceled"))
+        advanceUntilIdle()
+        assertEquals("Cube 20.STL", c.state.value.model!!.displayName)
+        assertTrue(c.state.value.notices.none { it.text.contains("Canceled") })
+    }
+
+    @Test
+    fun openingAnotherModelStopsTheOneBeforeEvenBeforeTheEngineSaidHowFarItIs() = runTest {
+        val c = controller()
+        val mesh = CompletableDeferred<ModelInspection>()
+        var first = true
+        val answer = client.inspection
+        client.inspection = { plate, center -> if (first) { first = false; mesh.await() } else answer(plate, center) }
+        c.import { stepModel() }
+        advanceUntilIdle()
+        assertNull("the engine has not said anything yet", c.state.value.reading)
+        assertTrue(c.state.value.inspecting)
+        c.import { model("Cube 20.STL") }
+        advanceUntilIdle()
+        assertEquals("the new model does not wait behind the old one", 1, client.readingStops)
+        assertEquals("Cube 20.STL", c.state.value.model!!.displayName)
+        assertNotNull(c.state.value.inspection)
+        mesh.complete(ModelInspection(false, "Canceled"))
+        advanceUntilIdle()
+        assertEquals("Cube 20.STL", c.state.value.model!!.displayName)
+        assertTrue(c.state.value.notices.none { it.text.contains("Canceled") })
+    }
+
+    @Test
+    fun openingAModelWhenNothingIsBeingCheckedStopsNothing() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        assertFalse(c.state.value.inspecting)
+        c.import { model("Cube 20.STL") }
+        advanceUntilIdle()
+        assertEquals(0, client.readingStops)
+    }
+
+    @Test
+    fun aSecondCheckOfTheModelKeepsShowingTheReading() = runTest {
+        val c = controller()
+        val mesh = CompletableDeferred<Unit>()
+        val answer = client.inspection
+        client.inspection = { plate, center -> mesh.await(); answer(plate, center) }
+        c.import { stepModel() }
+        advanceUntilIdle()
+        val firstCheck = client.reading!!
+        firstCheck(Progress(10, "Reading the STEP file"))
+        // The profile changes while the file is read: the model is checked again, behind the first check.
+        c.profileChanged()
+        advanceUntilIdle()
+        firstCheck(Progress(55, "Reading the STEP file"))
+        assertEquals("the engine reads the model once, for the first check", 55, c.state.value.reading!!.percent)
+        mesh.complete(Unit)
+        advanceUntilIdle()
+        assertNull(c.state.value.reading)
+        assertFalse(c.state.value.inspecting)
     }
 }

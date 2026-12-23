@@ -6,7 +6,7 @@
 
 **Slice 3D models into G-code on your Android phone, with your own OrcaSlicer settings.**
 
-No computer, no cloud, no account. Open an STL, OBJ or 3MF, tap Slice, and send the G-code to your printer.
+No computer, no cloud, no account. Open an STL, OBJ, STEP or 3MF, tap Slice, and send the G-code to your printer.
 
 [![Download the beta](https://img.shields.io/github/v/release/ReyvanZA/PocketSlicer?include_prereleases&label=download%20beta&color=1F6F5C)](https://github.com/ReyvanZA/PocketSlicer/releases)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-1F6F5C)
@@ -48,7 +48,7 @@ your desktop would make with the same settings.
 
 | | |
 | --- | --- |
-| 📂 **Open models** | STL, 3MF and OBJ (as a one-colour model), from the file picker, from "Open with" in your file manager, shared from another app, or from a link (direct https file links, GitHub and Dropbox; sites that need a login, like Printables, Thingiverse and MakerWorld, do not work, so download there first) |
+| 📂 **Open models** | STL, 3MF, OBJ (as a one-colour model) and STEP (.step and .stp CAD files, made into a mesh on the phone with OrcaSlicer's CAD kernel; an assembly becomes one object with its parts), from the file picker, from "Open with" in your file manager, shared from another app, or from a link (direct https file links, GitHub and Dropbox; sites that need a login, like Printables, Thingiverse and MakerWorld, do not work, so download there first) |
 | 🧩 **3MF projects** | Pick a plate (with the project's own plate pictures), keep the desktop placement or centre it on the bed |
 | 🧊 **3D view** | See the plate exactly as it will be sliced: the bed, every part, and anything that does not fit in orange. After slicing, step through the G-code layer by layer. Drag to turn, pinch to zoom |
 | 📐 **Model tools** | Lay flat, tap a face in the 3D view to lay it on the bed, move and turn objects, scale, fix models drawn in inches or centimetres, scale to fit the bed, with a fit check after every change |
@@ -122,7 +122,7 @@ adb install -r PocketSlicer-<version>.apk
    well on your printer and save it (**File → Save Project**, a `.3mf`), or keep any G-code it sliced.
    Copy that file to the phone, then in PocketSlicer tap **Change → Import from OrcaSlicer** and pick it.
    PocketSlicer comes with an Ender 3 Pro profile, so you can also try it straight away.
-2. **Open a model.** Tap **Open model**, or open an STL, OBJ or 3MF from your downloads with PocketSlicer.
+2. **Open a model.** Tap **Open model**, or open an STL, OBJ, STEP or 3MF from your downloads with PocketSlicer.
 3. **Check the plate.** Too big or drawn in inches? One tap fixes it: **Scale to fit** or **Inches → mm**.
    Open the **3D view** tab on Prepare to see it on the bed.
 4. **Slice.** Tap **Slice** at the bottom, then **Preview** to go through the G-code layer by layer, coloured by
@@ -166,7 +166,7 @@ we learn from your feedback.
 | 7 | Several saved Orca profiles, with quick switching from the main screen | Done |
 | 8 | Nightly soak test on an emulator | On hold |
 | 9 | Per-object settings from a 3MF: the settings that a project's objects, parts, modifiers and height ranges carry themselves are used in the slice and listed on the model card, with a switch to slice everything with the one profile instead (they are not edited on the phone) | Done |
-| 10 | Import STEP models | Planned |
+| 10 | Import STEP models (.step and .stp, meshed with OrcaSlicer's CAD kernel at its usual detail; an assembly opens as one object with a part for each solid; a progress line with Cancel while the file is read. No detail setting, no STEP export) | Done |
 | 11 | Travel moves in the G-code preview | On hold |
 | 12 | Pause, resume and cancel a print from the phone, with a confirmation before cancel (on the Print screen) | Done |
 | 13 | A small material and printer profile library (Add from library… in the chip sheets: a few printers and generic PLA, PETG, ABS, ASA, TPU on top of your profile) | Done |

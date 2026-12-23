@@ -6,6 +6,22 @@ four-cornered faces (and the material, normal and texture lines a modelling prog
 no desktop G-code of their own: the tests slice them and expect the STL cube's G-code, with only the
 file name changed.
 
+The STEP files are written by hand in `tools/make_corpus.py` (ISO 10303-21, schema AP214: flat and
+round faces, products, an assembly), not exported from a CAD program: `box.step` (20 x 20 x 10 mm),
+`cylinder.stp` (a round face, under the short ending), `assembly.step` (a plate with a peg, two
+parts that the assembly puts in place), `cut_short.step` (a box whose file breaks off),
+`no_solid.step` (a product with nothing to print), `names_another_file.step` (a box whose
+product says its shape is in `secret.step`; the tests put a file of that name beside it and expect
+that it is not read), `mixed_up_references.step` (the assembly with three references that name
+a line of the wrong kind, which ends the program in the CAD kernel as it comes; with PocketSlicer's
+patch the kernel leaves out what it cannot make, and both parts are read), `scrap.step` (a box and
+a part of one three-cornered face, which the engine leaves out with a warning) and
+`lines_lost.step` (the assembly without three of its lines: the peg's round face has lost its
+seam and its mesh is nothing but triangles without area, for which the mesh library asked for
+13 GB of memory before PocketSlicer's patch to it; the plate is read and the peg is left out with a
+warning). A golden slice of a real STEP part from the desktop is owed by the owner
+(`golden/manifest.tsv`).
+
 `project_object_settings.3mf` has two objects with settings of their own (an object, a part, a
 modifier and a height range), and `project_odd_object_settings.3mf` has what must be dropped or
 refused (a setting that is not per object, an empty value, a modifier that only chooses a filament,

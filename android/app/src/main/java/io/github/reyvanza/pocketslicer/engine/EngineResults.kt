@@ -37,6 +37,8 @@ data class LoadOutcome(
     val objectSettings: List<ObjectSetting> = emptyList(),
     // What is left out of a slice that does not use the objects' own settings.
     val noticesWithoutObjectSettings: List<EngineMessage> = notices,
+    // The reading of a STEP file was stopped by cancel().
+    val canceled: Boolean = false,
 ) {
     fun notices(useObjectSettings: Boolean) = if (useObjectSettings) notices else noticesWithoutObjectSettings
 }
@@ -149,6 +151,7 @@ object EngineJson {
             hasEmbeddedProfile = o.optBoolean("hasEmbeddedProfile", false),
             objectSettings = objectSettings(o.optJSONArray("objectSettings")),
             noticesWithoutObjectSettings = o.optJSONArray("noticesWithoutObjectSettings")?.let(::messages) ?: notices,
+            canceled = o.optBoolean("canceled", false),
         )
     }
 

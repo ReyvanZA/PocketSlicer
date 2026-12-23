@@ -70,6 +70,10 @@ class PhoneLayoutTest {
 
     @Test
     fun afterSlicingTheSliceButtonBecomesSendToPrinter() {
+        // A model that the engine still reads (a STEP file being made into a mesh) cannot be sliced yet; another can be opened.
+        assertFalse(PhoneLayout.pinnedAction(Destination.SLICE, Phase.Ready, hasModel = true, uploading = false, reading = true)!!.enabled)
+        assertTrue(PhoneLayout.pinnedAction(Destination.SLICE, Phase.Ready, hasModel = true, uploading = false, reading = false)!!.enabled)
+        assertTrue(PhoneLayout.pinnedAction(Destination.PREPARE, Phase.Ready, hasModel = true, uploading = false, reading = true)!!.enabled)
         val p = PhoneLayout.pinnedAction(Destination.SLICE, sliced, true, false)!!
         assertEquals(PhoneLayout.PinnedAction(PhoneLayout.Pinned.SEND_TO_PRINTER, true), p)
     }

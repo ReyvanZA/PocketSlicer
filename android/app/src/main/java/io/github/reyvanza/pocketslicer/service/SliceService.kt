@@ -42,6 +42,7 @@ class SliceService : Service() {
     private lateinit var notifications: NotificationManager
 
     private var currentJob: SliceJob? = null
+    private val tickets = InspectionTickets()
     private val owner = JobOwner<Messenger> { it.binder.pingBinder() }
     private var lastPercent = -1
 
@@ -49,6 +50,7 @@ class SliceService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        alive.incrementAndGet()
         notifications = getSystemService(NotificationManager::class.java)
         notifications.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW),
@@ -190,9 +192,10 @@ class SliceService : Service() {
                 val json = msg.data.getString(SliceProtocol.KEY_REQUEST) ?: return@let
                 val request = runCatching { JobJson.decodeInspectRequest(json) }.getOrNull() ?: return@let
                 if (worker.isShutdown) return@let
+                val ticket = tickets.take(reply.binder, request.id)
                 worker.execute {
                     val inspection = try {
-                        runner.inspect(request)
+                        runner.inspect(request, ticket) { p -> main.post { trySend(reply, inspectProgress(request.id, p)) } }
                     } catch (t: Throwable) {
                         Log.e(TAG, "Model inspection failed", t)
                         ModelInspection(false, t.message ?: t.javaClass.simpleName)
@@ -200,7 +203,27 @@ class SliceService : Service() {
                     val result = Message.obtain(null, SliceProtocol.MSG_MODEL_INFO).apply {
                         data = Bundle().apply { putString(SliceProtocol.KEY_RESULT, JobJson.encodeInspection(request.id, inspection)) }
                     }
-                    main.post { trySend(reply, result) }
+                    main.post {
+                        tickets.answered(ticket)
+                        trySend(reply, result)
+                    }
+                }
+            }
+            SliceProtocol.MSG_CANCEL_INSPECT -> {
+                val ids = msg.data.getLongArray(SliceProtocol.KEY_REQUEST_IDS)?.toList().orEmpty()
+                // Only what this client asked for and still waits for: see InspectionTickets.
+                val stopped = tickets.of(msg.replyTo?.binder, ids)
+                runner.cancelInspections(stopped)
+                // The CAD kernel looks for a cancel only between its stages, and one large solid is
+                // one stage of minutes. The engine process is made to be lost: it ends here, and
+                // the next request starts a new one. The client asks nothing new until then.
+                if (stopped.isNotEmpty()) {
+                    main.postDelayed({
+                        if (currentJob == null && runner.stillReading(stopped)) {
+                            Log.i(TAG, "The reading of a model did not stop when asked. Ending the engine process.")
+                            Process.killProcess(Process.myPid())
+                        }
+                    }, CANCEL_GRACE_MS)
                 }
             }
             SliceProtocol.MSG_GET_SETTING_DEFS -> msg.replyTo?.let { reply ->
@@ -218,6 +241,14 @@ class SliceService : Service() {
                 }
             }
             SliceProtocol.MSG_DEBUG_CRASH -> if (BuildConfig.DEBUG) Process.killProcess(Process.myPid())
+        }
+    }
+
+    private fun inspectProgress(requestId: Long, p: Progress) = Message.obtain(null, SliceProtocol.MSG_INSPECT_PROGRESS).apply {
+        data = Bundle().apply {
+            putLong(SliceProtocol.KEY_REQUEST_ID, requestId)
+            putInt(SliceProtocol.KEY_PERCENT, p.percent)
+            putString(SliceProtocol.KEY_STAGE, p.stage)
         }
     }
 
@@ -301,6 +332,21 @@ class SliceService : Service() {
 
     override fun onDestroy() {
         currentJob?.let { runner.cancel(it.id) }
+        // Nobody is left to wait for a model that is still being read. A reading that does not
+        // stop would go on for minutes in a process nobody uses: that process is ended, unless a
+        // new service has started in it meanwhile, which must not be taken down with it.
+        val reading = tickets.all()
+        runner.cancelInspections(reading)
+        val others = alive.decrementAndGet()
+        if (reading.isNotEmpty()) {
+            val stuck = runner
+            main.postDelayed({
+                if (alive.get() == 0 && others == 0 && stuck.stillReading(reading)) {
+                    Log.i(TAG, "A model was still being read after the service ended. Ending the engine process.")
+                    Process.killProcess(Process.myPid())
+                }
+            }, CANCEL_GRACE_MS)
+        }
         worker.execute { runner.close() }
         worker.shutdown()
         super.onDestroy()
@@ -320,8 +366,14 @@ class SliceService : Service() {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             }
 
+        // The services alive in this process: usually one, none once the app has let go of the engine.
+        private val alive = java.util.concurrent.atomic.AtomicInteger(0)
+
         private const val TAG = "SliceService"
         private const val CHANNEL = "slicing"
         private const val NOTIFICATION_ID = 1
+
+        /** How long the reading of a model may go on after it was told to stop. */
+        const val CANCEL_GRACE_MS = 3_000L
     }
 }

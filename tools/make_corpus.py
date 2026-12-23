@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import math
+import re
 import struct
 import json
 import sys
@@ -111,6 +112,249 @@ OBJ_MODELS = {
 
 def write_obj(path, text):
     Path(path).write_text(text, encoding="ascii", newline="\n")
+
+class StepFile:
+    """A STEP file (ISO 10303-21, schema AP214) written by hand: a few solids with flat and round
+    faces, as one part or as an assembly of parts. Enough to test the reader, not a CAD exporter."""
+
+    def __init__(self, name):
+        self.name = name
+        self.lines = []
+        self.app = self.add("APPLICATION_CONTEXT('core data for automotive mechanical design processes')")
+        self.add(f"APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,{self.app})")
+        mm = self.add("( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) )")
+        rad = self.add("( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) )")
+        sr = self.add("( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() )")
+        accuracy = self.add(f"UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-07),{mm},"
+                            "'distance_accuracy_value','confusion accuracy')")
+        self.context = self.add(
+            f"( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT(({accuracy})) "
+            f"GLOBAL_UNIT_ASSIGNED_CONTEXT(({mm},{rad},{sr})) REPRESENTATION_CONTEXT('Context','3D') )")
+
+    def add(self, text):
+        self.lines.append(text)
+        return f"#{len(self.lines)}"
+
+    @staticmethod
+    def number(value):
+        text = repr(round(float(value), 9) + 0.0)
+        return text[:-1] if text.endswith(".0") else text.replace("e", "E")
+
+    def triple(self, kind, values):
+        return self.add(f"{kind}('',({','.join(self.number(v) for v in values)}))")
+
+    def point(self, p):
+        return self.triple("CARTESIAN_POINT", p)
+
+    def placement(self, origin=(0, 0, 0), axis=(0, 0, 1), ref=(1, 0, 0)):
+        return self.add(f"AXIS2_PLACEMENT_3D('',{self.point(origin)},{self.triple('DIRECTION', axis)},"
+                        f"{self.triple('DIRECTION', ref)})")
+
+    def vertex(self, p):
+        return self.add(f"VERTEX_POINT('',{self.point(p)})")
+
+    def line_edge(self, va, vb, a, b):
+        d = [q - p for p, q in zip(a, b)]
+        length = math.sqrt(sum(k * k for k in d))
+        vector = self.add(f"VECTOR('',{self.triple('DIRECTION', [k / length for k in d])},1.)")
+        line = self.add(f"LINE('',{self.point(a)},{vector})")
+        return self.add(f"EDGE_CURVE('',{va},{vb},{line},.T.)")
+
+    def face(self, surface, edges, outward=True):
+        """`edges`: (edge, True when the loop runs along it), counter-clockwise seen from outside."""
+        oriented = [self.add(f"ORIENTED_EDGE('',*,*,{e},{'.T.' if forward else '.F.'})") for e, forward in edges]
+        loop = self.add(f"EDGE_LOOP('',({','.join(oriented)}))")
+        bound = self.add(f"FACE_OUTER_BOUND('',{loop},.T.)")
+        return self.add(f"ADVANCED_FACE('',({bound}),{surface},{'.T.' if outward else '.F.'})")
+
+    def solid(self, faces):
+        shell = self.add(f"CLOSED_SHELL('',({','.join(faces)}))")
+        return self.add(f"MANIFOLD_SOLID_BREP('',{shell})")
+
+    def box(self, sx, sy, sz, at=(0, 0, 0)):
+        corners = [tuple(c + o for c, o in zip(corner, at)) for corner in box_corners(sx, sy, sz)]
+        vertices = [self.vertex(c) for c in corners]
+        edges = {}
+        faces = []
+        for quad in BOX_QUADS:
+            p = [corners[i] for i in quad]
+            axis = normal((p[0], p[1], p[2]))
+            along = [q - o for o, q in zip(p[0], p[1])]
+            length = math.sqrt(sum(k * k for k in along))
+            ref = [k / length for k in along]
+            plane = self.add(f"PLANE('',{self.placement(p[0], axis, ref)})")
+            loop = []
+            for i in range(4):
+                a, b = quad[i], quad[(i + 1) % 4]
+                key = (min(a, b), max(a, b))
+                if key not in edges:
+                    edges[key] = self.line_edge(vertices[key[0]], vertices[key[1]], corners[key[0]], corners[key[1]])
+                loop.append((edges[key], a < b))
+            faces.append(self.face(plane, loop))
+        return self.solid(faces)
+
+    def scrap(self, a, b, c):
+        """A surface of one flat three-cornered face: what can be left of a solid in a damaged file."""
+        corners = (a, b, c)
+        vertices = [self.vertex(p) for p in corners]
+        along = [q - p for p, q in zip(a, b)]
+        length = math.sqrt(sum(k * k for k in along))
+        plane = self.add(f"PLANE('',{self.placement(a, normal(corners), [k / length for k in along])})")
+        loop = [(self.line_edge(vertices[i], vertices[(i + 1) % 3], corners[i], corners[(i + 1) % 3]), True)
+                for i in range(3)]
+        shell = self.add(f"OPEN_SHELL('',({self.face(plane, loop)}))")
+        return self.add(f"SHELL_BASED_SURFACE_MODEL('',({shell}))")
+
+    def cylinder(self, r, h, at=(0, 0, 0)):
+        x, y, z = at
+        low, high = self.vertex((x + r, y, z)), self.vertex((x + r, y, z + h))
+        low_circle = self.add(f"CIRCLE('',{self.placement((x, y, z))},{self.number(r)})")
+        high_circle = self.add(f"CIRCLE('',{self.placement((x, y, z + h))},{self.number(r)})")
+        bottom = self.add(f"EDGE_CURVE('',{low},{low},{low_circle},.T.)")
+        top = self.add(f"EDGE_CURVE('',{high},{high},{high_circle},.T.)")
+        seam = self.line_edge(low, high, (x + r, y, z), (x + r, y, z + h))
+        floor = self.add(f"PLANE('',{self.placement((x, y, z), (0, 0, -1), (1, 0, 0))})")
+        roof = self.add(f"PLANE('',{self.placement((x, y, z + h))})")
+        wall = self.add(f"CYLINDRICAL_SURFACE('',{self.placement((x, y, z))},{self.number(r)})")
+        return self.solid([
+            self.face(floor, [(bottom, False)]),
+            self.face(roof, [(top, True)]),
+            self.face(wall, [(bottom, True), (seam, True), (top, False), (seam, False)]),
+        ])
+
+    def product(self, name, representation):
+        product_context = self.add(f"PRODUCT_CONTEXT('',{self.app},'mechanical')")
+        product = self.add(f"PRODUCT('{name}','{name}','',({product_context}))")
+        self.add(f"PRODUCT_RELATED_PRODUCT_CATEGORY('part',$,({product}))")
+        formation = self.add(f"PRODUCT_DEFINITION_FORMATION('','',{product})")
+        definition_context = self.add(f"PRODUCT_DEFINITION_CONTEXT('part definition',{self.app},'design')")
+        definition = self.add(f"PRODUCT_DEFINITION('design','',{formation},{definition_context})")
+        shape = self.add(f"PRODUCT_DEFINITION_SHAPE('','',{definition})")
+        self.add(f"SHAPE_DEFINITION_REPRESENTATION({shape},{representation})")
+        return definition
+
+    def part(self, name, solids, kind="ADVANCED_BREP_SHAPE_REPRESENTATION"):
+        """A product whose shape is these solids. Returns (product definition, representation)."""
+        representation = self.add(
+            f"{kind}('',({','.join([self.placement()] + list(solids))}),{self.context})")
+        return self.product(name, representation), representation
+
+    def assembly(self, name, parts):
+        """`parts`: (name, (product definition, representation), where it is put). Each is used once."""
+        origin = self.placement()
+        places = [self.placement(at) for _, _, at in parts]
+        representation = self.add(f"SHAPE_REPRESENTATION('',({','.join([origin] + places)}),{self.context})")
+        definition = self.product(name, representation)
+        for index, ((part_name, (part_definition, part_representation), _), place) in enumerate(zip(parts, places), 1):
+            usage = self.add(f"NEXT_ASSEMBLY_USAGE_OCCURRENCE('{index}','{part_name}','',{definition},{part_definition},$)")
+            placed = self.add(f"PRODUCT_DEFINITION_SHAPE('Placement','Placement of an item',{usage})")
+            transformation = self.add(f"ITEM_DEFINED_TRANSFORMATION('','',{origin},{place})")
+            relation = self.add(
+                f"( REPRESENTATION_RELATIONSHIP('','',{part_representation},{representation}) "
+                f"REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION({transformation}) SHAPE_REPRESENTATION_RELATIONSHIP() )")
+            self.add(f"CONTEXT_DEPENDENT_SHAPE_REPRESENTATION({relation},{placed})")
+        return definition, representation
+
+    def text(self):
+        head = ["ISO-10303-21;", "HEADER;", "FILE_DESCRIPTION(('PocketSlicer test corpus'),'2;1');",
+                f"FILE_NAME('{self.name}','2026-01-01T00:00:00',(''),(''),'','PocketSlicer make_corpus.py','');",
+                "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));", "ENDSEC;", "DATA;"]
+        body = [f"#{i} = {line};" for i, line in enumerate(self.lines, 1)]
+        return "\n".join(head + body + ["ENDSEC;", "END-ISO-10303-21;"]) + "\n"
+
+def step_box(name):
+    f = StepFile(name)
+    f.part("box", [f.box(20, 20, 10)])
+    return f.text()
+
+def step_cylinder(name):
+    f = StepFile(name)
+    f.part("cylinder", [f.cylinder(10, 15)])
+    return f.text()
+
+def step_assembly(name):
+    # A plate with a peg on it: two parts of one assembly, the peg moved to its place by the assembly.
+    f = StepFile(name)
+    plate = f.part("plate", [f.box(30, 20, 4)])
+    peg = f.part("peg", [f.cylinder(4, 12)])
+    f.assembly("plate with peg", [("plate", plate, (0, 0, 0)), ("peg", peg, (15, 10, 4))])
+    return f.text()
+
+def step_cut_short(name):
+    # A box whose file ends in the middle of a line, as a download that broke off does.
+    text = step_box(name)
+    return text[:len(text) * 2 // 3]
+
+def step_no_solid(name):
+    # A well-formed file with a product and nothing to print.
+    f = StepFile(name)
+    f.product("empty", f.add(f"SHAPE_REPRESENTATION('',({f.placement()}),{f.context})"))
+    return f.text()
+
+def step_names_another_file(name):
+    # A box whose product says that its shape is in another file, "secret.step", as CAD programs
+    # write an assembly that is split over files. The reader must not open that file.
+    f = StepFile(name)
+    definition, _ = f.part("box", [f.box(20, 20, 10)])
+    kind = f.add("DOCUMENT_TYPE('')")
+    document = f.add(f"DOCUMENT_FILE('','','',{kind},'',$)")
+    f.add(f"APPLIED_DOCUMENT_REFERENCE({document},'',({definition}))")
+    role = f.add("IDENTIFICATION_ROLE('external document id and location',$)")
+    source = f.add("EXTERNAL_SOURCE(IDENTIFIER('secret.step'))")
+    f.add(f"APPLIED_EXTERNAL_IDENTIFICATION_ASSIGNMENT('secret.step',{role},{source},({document}))")
+    return f.text()
+
+def step_mixed_up_references(name):
+    # The assembly with three references that name a line of the wrong kind, as one changed digit
+    # leaves them: a line whose direction is a point, a vector whose direction is a point, and a
+    # part put at a direction instead of a place. The CAD kernel then finds nothing where it
+    # expects a direction or a place, which it must cope with: it leaves out what it cannot make
+    # and the engine gets both parts, the plate without the edge that had the line.
+    lines = step_assembly(name).split("\n")
+    def nth(kind, n):
+        return [i for i, line in enumerate(lines) if f" = {kind}(" in line][n]
+    point = lines[nth("CARTESIAN_POINT", 0)].split(" = ")[0]
+    direction = lines[nth("DIRECTION", 0)].split(" = ")[0]
+    i = nth("LINE", 0)
+    lines[i] = re.sub(r",#\d+\);$", f",{point});", lines[i])
+    i = nth("VECTOR", 1)
+    lines[i] = re.sub(r"\('',#\d+,", f"('',{point},", lines[i])
+    i = nth("ITEM_DEFINED_TRANSFORMATION", 1)
+    lines[i] = re.sub(r",#\d+\);$", f",{direction});", lines[i])
+    return "\n".join(lines)
+
+STEP_LINES_LOST = (61, 190, 245)
+
+def step_scrap(name):
+    # A box and, beside it, a part that is one three-cornered face. Its mesh is one triangle, fewer
+    # than any closed shape has, and libslic3r cannot measure such a part. The engine leaves it out.
+    f = StepFile(name)
+    box = f.part("box", [f.box(20, 20, 10)])
+    scrap = f.part("scrap", [f.scrap((0, 0, 0), (10, 0, 0), (0, 10, 0))], "MANIFOLD_SURFACE_SHAPE_REPRESENTATION")
+    f.assembly("box with a scrap", [("box", box, (0, 0, 0)), ("scrap", scrap, (30, 0, 0))])
+    return f.text()
+
+def step_lines_lost(name):
+    # The assembly without three of its lines (a direction of the plate, a line of the peg and the
+    # point where the peg is put), as a file is left by a bad copy. The peg's round face has lost
+    # its seam, and every triangle the CAD kernel makes of the peg has two corners in one place.
+    # The mesh library drops them all, and once asked for 13 GB for the mesh without faces that
+    # is left. The engine reads the plate and says that it left a part out. The plate has lost two of
+    # its faces, so slicing it is refused.
+    lost = tuple(f"#{n} = " for n in STEP_LINES_LOST)
+    return "".join(line for line in step_assembly(name).splitlines(keepends=True) if not line.startswith(lost))
+
+STEP_MODELS = {
+    "names_another_file.step": step_names_another_file,
+    "lines_lost.step": step_lines_lost,
+    "scrap.step": step_scrap,
+    "mixed_up_references.step": step_mixed_up_references,
+    "box.step": step_box,
+    "cylinder.stp": step_cylinder,
+    "assembly.step": step_assembly,
+    "cut_short.step": step_cut_short,
+    "no_solid.step": step_no_solid,
+}
 
 def translate(tris, dx, dy, dz):
     return [tuple((x + dx, y + dy, z + dz) for x, y, z in t) for t in tris]
@@ -360,6 +604,9 @@ def main():
         print(out / name)
     for name, make in OBJ_MODELS.items():
         write_obj(out / name, make())
+        print(out / name)
+    for name, make in STEP_MODELS.items():
+        (out / name).write_text(make(name), encoding="ascii", newline="\n")
         print(out / name)
     for name, make in PROJECTS.items():
         make(out / name)

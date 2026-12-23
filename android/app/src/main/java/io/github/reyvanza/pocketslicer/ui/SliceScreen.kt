@@ -72,6 +72,7 @@ import io.github.reyvanza.pocketslicer.model.CalibrationPrint
 import io.github.reyvanza.pocketslicer.model.CalibrationResult
 import io.github.reyvanza.pocketslicer.profile.PresetKind
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
+import io.github.reyvanza.pocketslicer.engine.Progress
 import io.github.reyvanza.pocketslicer.printer.WebcamClient
 import io.github.reyvanza.pocketslicer.printer.WebcamSource
 import java.io.File
@@ -170,7 +171,7 @@ fun SliceScreen(
     val phase = state.phase
     val busy = phase is Phase.Importing || phase is Phase.Slicing
     val uploading = printerState.send is SendState.Sending
-    val pinned = PhoneLayout.pinnedAction(destination, phase, state.model != null, uploading)
+    val pinned = PhoneLayout.pinnedAction(destination, phase, state.model != null, uploading, reading = state.reading != null)
     // Held here and not in the panes: a rotation rebuilds the screen and can move a part to another pane.
     val previewView = rememberPreviewViewState()
     val chipSheets = rememberChipSheets()
@@ -250,6 +251,7 @@ fun SliceScreen(
         onDestination(it)
     }
     val importStatus: @Composable () -> Unit = {
+        state.reading?.let { ReadingStatus(it, controller::cancelReading, Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.inner)) }
         when (phase) {
             Phase.Importing -> LinearProgressIndicator(Modifier.fillMaxWidth().testTag("importProgress"))
             is Phase.Failed -> Text(
@@ -684,6 +686,7 @@ private fun SliceStatus(
     onPreviewGcode: (() -> Unit)?,
 ) {
     val phase = state.phase
+    state.reading?.let { ReadingStatus(it, controller::cancelReading) }
     when (phase) {
         Phase.Importing -> LinearProgressIndicator(Modifier.fillMaxWidth())
         is Phase.Slicing -> {
@@ -728,5 +731,24 @@ private fun SliceStatus(
             modifier = Modifier.testTag("error"),
         )
         Phase.NoModel, Phase.Ready -> Unit
+    }
+}
+
+/**
+ * The line that shows while the engine reads a model that takes long: a STEP file is made into a
+ * mesh first. Cancel stops it and closes the model.
+ */
+@Composable
+private fun ReadingStatus(reading: Progress, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().testTag("readingStatus"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LinearProgressIndicator(
+            progress = { reading.percent.coerceIn(0, 100) / 100f },
+            modifier = Modifier.fillMaxWidth().testTag("readingProgress"),
+        )
+        Text(stringResource(R.string.reading_progress, reading.percent.coerceIn(0, 100), reading.stage))
+        Text(stringResource(R.string.reading_step_hint), style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onCancel, modifier = Modifier.testTag("cancelReading")) {
+            Text(stringResource(R.string.cancel))
+        }
     }
 }

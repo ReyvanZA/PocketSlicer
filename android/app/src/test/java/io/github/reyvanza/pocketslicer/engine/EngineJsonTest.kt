@@ -18,6 +18,14 @@ class EngineJsonTest {
     }
 
     @Test
+    fun aLoadThatWasStoppedSaysSo() {
+        val r = EngineJson.loadOutcome("""{"ok":false,"canceled":true,"error":"Canceled","notices":[]}""")
+        assertFalse(r.ok)
+        assertTrue(r.canceled)
+        assertFalse(EngineJson.loadOutcome("""{"ok":false,"error":"Not a 3MF"}""").canceled)
+    }
+
+    @Test
     fun loadOutcomeWithTheObjectsOwnSettings() {
         val r = EngineJson.loadOutcome(
             """{"ok":true,"error":"","hasEmbeddedProfile":false,

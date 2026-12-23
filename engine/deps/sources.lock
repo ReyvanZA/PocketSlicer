@@ -7,3 +7,4 @@ NLopt    https://github.com/stevengj/nlopt                 v2.5.0    24fc75fa160
 libnoise https://github.com/SoftFever/Orca-deps-libnoise   1.0       f25d5331570ae109f0e645cb729ecab155612714
 Qhull    https://github.com/qhull/qhull                    v8.0.2    613debeaea72ee66626dace9ba1a2eff11b5d37d
 PNG      https://github.com/glennrp/libpng                 v1.6.59   cd952f49f95bb27154ae77dbb103032d95f6e580
+OCCT     https://github.com/Open-Cascade-SAS/OCCT          V8_0_1    b8f597c677811d1f9f4d8a97f5ae2825c0353a42

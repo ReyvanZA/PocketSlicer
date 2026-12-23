@@ -389,4 +389,121 @@ class SliceJobRunnerTest {
         runner.inspect(InspectRequest(1, "/m.stl", ""))
         assertTrue(engine.previews.isEmpty())
     }
+
+    @Test
+    fun aModelThatTakesLongToReadReportsItsProgress() {
+        engine.loadSteps = listOf(5, 40, 90)
+        val seen = Collections.synchronizedList(mutableListOf<Progress>())
+        val r = runner.inspect(InspectRequest(1, "/part.step", "")) { seen += it }
+        assertTrue(r.ok)
+        assertTrue("progress was reported", seen.isNotEmpty())
+        assertTrue(seen.all { it.stage == "Reading the STEP file" })
+        assertEquals(seen.map { it.percent }.sorted(), seen.map { it.percent })
+    }
+
+    @Test
+    fun aModelThatReadsAtOnceReportsNothingOfTheSliceBefore() {
+        assertEquals(JobResult.Status.OK, runner.run(job()) {}.status)
+        val seen = Collections.synchronizedList(mutableListOf<Progress>())
+        assertTrue(runner.inspect(InspectRequest(1, "/model.stl", "")) { seen += it }.ok)
+        assertEquals("the last slice's 99% is not this model's", emptyList<Progress>(), seen.toList())
+    }
+
+    @Test
+    fun theReadingOfAModelCanBeStopped() {
+        engine.loadWaitsForCancel = true
+        var result: ModelInspection? = null
+        val t = thread { result = runner.inspect(InspectRequest(4, "/part.step", "")) }
+        assertTrue(engine.loadStarted.await(5, TimeUnit.SECONDS))
+        assertFalse("nothing was stopped yet", runner.stillReading(listOf(4L)))
+        runner.cancelInspections(listOf(4L))
+        t.join(5000)
+        assertEquals(ModelInspection(false, SliceJobRunner.CANCELED), result)
+        assertTrue(engine.cancelCalls >= 1)
+        assertFalse(runner.stillReading(listOf(4L)))
+        assertTrue("nothing was placed or shown", engine.order.isEmpty())
+    }
+
+    @Test
+    fun aStopNamesAnInspectionByItsTicketNotByItsRequestNumber() {
+        // Two clients can use one request number: the service gives each request a ticket.
+        engine.loadWaitsForCancel = true
+        var result: ModelInspection? = null
+        val t = thread { result = runner.inspect(InspectRequest(1, "/part.step", ""), ticket = 71) }
+        assertTrue(engine.loadStarted.await(5, TimeUnit.SECONDS))
+        runner.cancelInspections(listOf(1L))
+        assertEquals("request 1 of another client is not this one", 0, engine.cancelCalls)
+        assertFalse(runner.stillReading(listOf(1L)))
+        runner.cancelInspections(listOf(71L))
+        t.join(5000)
+        assertEquals(ModelInspection(false, SliceJobRunner.CANCELED), result)
+        assertTrue(engine.cancelCalls >= 1)
+    }
+
+    @Test
+    fun aStoppedInspectionThatStillWaitsNeverReachesTheEngine() {
+        runner.cancelInspections(listOf(9L))
+        assertEquals(ModelInspection(false, SliceJobRunner.CANCELED), runner.inspect(InspectRequest(9, "/part.step", "")))
+        assertTrue(engine.loads.isEmpty())
+        // Only that one: the next inspection of the same file runs.
+        assertTrue(runner.inspect(InspectRequest(10, "/part.step", "")).ok)
+    }
+
+    @Test
+    fun anEngineThatDoesNotStopIsKnownToStillRead() {
+        // The engine notices a cancel only between its stages: this one never does.
+        val deaf = object : SlicingEngine by engine {
+            val release = java.util.concurrent.CountDownLatch(1)
+            val started = java.util.concurrent.CountDownLatch(1)
+            override fun loadModel(path: String): LoadOutcome {
+                started.countDown()
+                release.await(5, TimeUnit.SECONDS)
+                return LoadOutcome(true, "")
+            }
+        }
+        val runner = SliceJobRunner({ deaf }, { "/profile.3mf" }, pollIntervalMs = 5)
+        var result: ModelInspection? = null
+        val t = thread { result = runner.inspect(InspectRequest(2, "/part.step", "")) }
+        assertTrue(deaf.started.await(5, TimeUnit.SECONDS))
+        runner.cancelInspections(listOf(2L))
+        assertTrue(runner.stillReading(listOf(2L)))
+        assertFalse("another inspection is not", runner.stillReading(listOf(3L)))
+        deaf.release.countDown()
+        t.join(5000)
+        // It was told to stop, so what it read in the end is not shown.
+        assertEquals(ModelInspection(false, SliceJobRunner.CANCELED), result)
+    }
+
+    @Test
+    fun cancelOfASliceThatWaitsDoesNotStopTheReadingOfAModel() {
+        engine.loadSteps = listOf(10, 20, 30, 40)
+        var result: ModelInspection? = null
+        val t = thread { result = runner.inspect(InspectRequest(1, "/part.step", "")) }
+        assertTrue(engine.loadStarted.await(5, TimeUnit.SECONDS))
+        runner.cancel(77)
+        t.join(5000)
+        assertTrue(result!!.ok)
+        assertEquals(0, engine.cancelCalls)
+    }
+
+    @Test
+    fun aSliceReportsTheReadingOfItsModel() {
+        engine.loadSteps = listOf(30, 60)
+        val seen = Collections.synchronizedList(mutableListOf<Progress>())
+        assertEquals(JobResult.Status.OK, runner.run(job()) { seen += it }.status)
+        assertTrue(seen.any { it.stage == "Reading the STEP file" })
+        assertTrue(seen.any { it.stage.startsWith("step ") })
+    }
+
+    @Test
+    fun aSliceCanBeStoppedWhileItsModelIsRead() {
+        engine.loadWaitsForCancel = true
+        var result: JobResult? = null
+        val t = thread { result = runner.run(job()) {} }
+        assertTrue(engine.loadStarted.await(5, TimeUnit.SECONDS))
+        runner.cancel(1)
+        t.join(5000)
+        assertEquals(JobResult.Status.CANCELED, result!!.status)
+        assertEquals("the slice itself never started", 1, engine.sliceStarted.count)
+    }
 }

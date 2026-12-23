@@ -1,0 +1,17 @@
+diff --git a/src/DataExchange/TKDESTEP/STEPCAFControl/STEPCAFControl_Reader.cxx b/src/DataExchange/TKDESTEP/STEPCAFControl/STEPCAFControl_Reader.cxx
+index 1262ea95..05453660 100644
+--- a/src/DataExchange/TKDESTEP/STEPCAFControl/STEPCAFControl_Reader.cxx
++++ b/src/DataExchange/TKDESTEP/STEPCAFControl/STEPCAFControl_Reader.cxx
+@@ -983,8 +983,10 @@ occ::handle<STEPCAFControl_ExternFile> STEPCAFControl_Reader::ReadExternFile(
+   EF->SetWS(newWS);
+   EF->SetName(new TCollection_HAsciiString(file));
+ 
+-  // read file
+-  EF->SetLoadStatus(sr.ReadFile(fullname));
++  // PocketSlicer: a STEP file is read alone. A file that it names is not opened, whatever
++  // path the name is: the reference stays as one whose file is missing.
++  (void)fullname;
++  EF->SetLoadStatus(IFSelect_RetVoid);
+ 
+   // transfer in single-result mode
+   if (EF->GetLoadStatus() == IFSelect_RetDone)

@@ -85,6 +85,8 @@ struct ObjectSetting
 struct LoadResult
 {
     bool                       ok = false;
+    // Stopped by cancel() while a STEP file was read; `error` then says "Canceled".
+    bool                       canceled = false;
     std::string                error;
     bool                       has_embedded_profile = false;
     std::vector<Message>       notices;
@@ -155,7 +157,14 @@ public:
     Engine(const Engine &) = delete;
     Engine &operator=(const Engine &) = delete;
 
-    LoadResult load_model(const std::string &path);
+    // Loads an STL, OBJ, 3MF or STEP file (or a calibration file, see load_calibration).
+    //
+    // A STEP file (.step, .stp) is read and meshed by the CAD kernel with the detail OrcaSlicer's
+    // dialog starts with, which can take from a second to minutes. `progress` reports it, and
+    // cancel() from another thread stops it at the end of the stage it is in; the model that was
+    // loaded before then stays. The mesh of the last STEP file is kept, so loading the same
+    // unchanged file again costs no second reading. Other files load without progress.
+    LoadResult load_model(const std::string &path, ProgressFn progress = nullptr);
     bool       has_model() const;
 
     // Loads a calibration print in place of a model: the test model, cut to the range, and the
@@ -207,6 +216,7 @@ public:
 
     SliceResult slice_to_file(const std::string &gcode_path, ProgressFn progress = nullptr);
 
+    // Stops a running slice, or the reading of a STEP file. Safe from any thread.
     void cancel();
 
 private:

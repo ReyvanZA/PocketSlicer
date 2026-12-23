@@ -16,6 +16,7 @@ object SliceProtocol {
     const val MSG_INSPECT_MODEL = 7
     const val MSG_GET_SETTING_DEFS = 8
     const val MSG_GET_RUNNING_JOB = 9
+    const val MSG_CANCEL_INSPECT = 11
 
     const val MSG_PROGRESS = 101
     const val MSG_RESULT = 102
@@ -25,6 +26,7 @@ object SliceProtocol {
     const val MSG_MODEL_INFO = 105
     const val MSG_SETTING_DEFS = 106
     const val MSG_RUNNING_JOB = 107
+    const val MSG_INSPECT_PROGRESS = 108
 
     const val KEY_JOB_ID = "jobId"
     const val KEY_PERCENT = "percent"
@@ -32,6 +34,7 @@ object SliceProtocol {
     const val KEY_RESULT = "result"
     const val KEY_REQUEST = "request"
     const val KEY_REQUEST_ID = "requestId"
+    const val KEY_REQUEST_IDS = "requestIds"
     const val KEY_KEYS = "keys"
     const val KEY_PROFILE_PATH = "profilePath"
     const val KEY_VALUES = "values"

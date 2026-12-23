@@ -52,7 +52,7 @@ TEST_CASE("LoadResult and ProfileResult as JSON", "[bridge]")
     load.ok                   = true;
     load.has_embedded_profile = true;
     load.notices.push_back({Severity::Warning, "Modifier ignored", "brim_width"});
-    CHECK(to_json(load) == "{\"ok\":true,\"error\":\"\",\"hasEmbeddedProfile\":true,\"notices\":"
+    CHECK(to_json(load) == "{\"ok\":true,\"canceled\":false,\"error\":\"\",\"hasEmbeddedProfile\":true,\"notices\":"
                            "[{\"severity\":\"warning\",\"text\":\"Modifier ignored\",\"optionKey\":\"brim_width\"}],"
                            "\"noticesWithoutObjectSettings\":[],\"objectSettings\":[]}");
     load.notices_without_object_settings.push_back({Severity::Info, "Own settings ignored", ""});

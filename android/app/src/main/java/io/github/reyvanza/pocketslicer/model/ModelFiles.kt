@@ -5,14 +5,20 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
-enum class ModelType(val extension: String) {
+enum class ModelType(val extension: String, private val alsoNamed: List<String> = emptyList()) {
     STL("stl"), THREE_MF("3mf"), OBJ("obj"),
+
+    /** A CAD file, which the engine makes into a mesh when it reads it. That can take minutes. */
+    STEP("step", listOf("stp")),
 
     /** A calibration print, which the app describes to the engine itself. Never a file that is opened. */
     CALIBRATION(CalibrationPrint.FILE_EXTENSION);
 
     /** A kind of file that can be opened, shared or downloaded. */
     val opened: Boolean get() = this != CALIBRATION
+
+    /** Every ending a file of this kind goes by, in lower case. */
+    val extensions: List<String> get() = listOf(extension) + alsoNamed
 }
 
 object ModelFiles {
@@ -30,10 +36,16 @@ object ModelFiles {
         "application/vnd.ms-package.3dmanufacturing-3dmodel+xml",
         "model/obj",
         "application/x-tgif",
+        "model/step",
+        "application/step",
+        "application/p21",
         "application/octet-stream",
     )
 
-    const val NOT_A_MODEL = "This is not an STL, OBJ or 3MF file"
+    const val NOT_A_MODEL = "This is not an STL, OBJ, STEP or 3MF file"
+
+    /** How every STEP file starts (ISO 10303-21), after a byte order mark and white space. */
+    const val STEP_SIGNATURE = "ISO-10303-21;"
 
     const val HEADER_BYTES = 84
 
@@ -53,6 +65,10 @@ object ModelFiles {
         val isZip = header.size >= 4 && header[0] == 'P'.code.toByte() && header[1] == 'K'.code.toByte() &&
             header[2] == 3.toByte() && header[3] == 4.toByte()
         if (isZip) return if (ext == null || ext == "3mf" || ext.isEmpty()) ModelType.THREE_MF else null
+        // A STEP file is told by its first line alone, whatever it is named: no other model starts so.
+        if (String(header, Charsets.ISO_8859_1).removePrefix(BYTE_ORDER_MARK).trimStart(' ', '\t', '\r', '\n').startsWith(STEP_SIGNATURE)) {
+            return ModelType.STEP
+        }
         if (looksLikeBinaryStl(header, fileSize)) return ModelType.STL
         if (String(header, Charsets.ISO_8859_1).trimStart().startsWith("solid", ignoreCase = true)) return ModelType.STL
         if (ext == "stl" && header.size >= HEADER_BYTES) return ModelType.STL

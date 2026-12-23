@@ -1,0 +1,252 @@
+diff --git a/src/libslic3r/CMakeLists.txt b/src/libslic3r/CMakeLists.txt
+index 73b36525..122aac25 100644
+--- a/src/libslic3r/CMakeLists.txt
++++ b/src/libslic3r/CMakeLists.txt
+@@ -25,6 +25,9 @@ option(USE_SLIC3R_CONSOLE_LOG "Enable console logging in RelWithDebInfo builds"
+ # replaced by the sources in SLIC3R_MINIMAL_ENGINE_STUBS; hollowing is compiled
+ # out with SLIC3R_NO_OPENVDB.
+ option(SLIC3R_MINIMAL_ENGINE "Build libslic3r without OCCT, OpenCV, Assimp, Draco and OpenVDB" OFF)
++# PocketSlicer: the minimal engine with STEP import again, and so with OCCT and the toolkits
++# the full build links. Everything else of the minimal engine stays as it is.
++option(SLIC3R_MINIMAL_ENGINE_STEP "Keep STEP import (needs OCCT) in the minimal engine" OFF)
+ 
+ # SolveSpace constraint solver (2D sketch solver backbone), built in deps/SLVS.
+ if (SLIC3R_CAD)
+@@ -615,8 +618,10 @@ if (APPLE)
+ endif ()
+ 
+ if (SLIC3R_MINIMAL_ENGINE)
++    if (NOT SLIC3R_MINIMAL_ENGINE_STEP)
++        list(REMOVE_ITEM lisbslic3r_sources Format/STEP.cpp)
++    endif ()
+     list(REMOVE_ITEM lisbslic3r_sources
+-        Format/STEP.cpp
+         Format/svg.cpp
+         Format/DRC.cpp
+         Format/AssimpImport.cpp
+@@ -711,15 +716,25 @@ if (WIN32)
+     target_compile_definitions(libslic3r PUBLIC XML_STATIC)
+ endif()
+ 
+-if (NOT SLIC3R_MINIMAL_ENGINE)
++if (NOT SLIC3R_MINIMAL_ENGINE OR SLIC3R_MINIMAL_ENGINE_STEP)
+ # Find the OCCT and related libraries
+-set(OpenCASCADE_DIR "${CMAKE_PREFIX_PATH}/lib/cmake/occt")
+-find_package(OpenCASCADE REQUIRED)
++if (SLIC3R_MINIMAL_ENGINE_STEP)
++    # PocketSlicer: CMAKE_PREFIX_PATH is a list in the Android build (the toolchain adds to it),
++    # so the kernel is looked for under each of its entries.
++    find_package(OpenCASCADE REQUIRED PATH_SUFFIXES lib/cmake/occt)
++else ()
++    set(OpenCASCADE_DIR "${CMAKE_PREFIX_PATH}/lib/cmake/occt")
++    find_package(OpenCASCADE REQUIRED)
++endif ()
+ target_include_directories(libslic3r SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
++endif ()
+ 
++if (NOT SLIC3R_MINIMAL_ENGINE)
+ find_package(JPEG REQUIRED)
+ find_package(Draco REQUIRED)
++endif ()
+ 
++if (NOT SLIC3R_MINIMAL_ENGINE OR SLIC3R_MINIMAL_ENGINE_STEP)
+ set(OCCT_LIBS
+     TKDESTEP
+     TKDE
+@@ -785,13 +800,18 @@ if (WIN32)
+         set(OCCT_BIN_DIR_${_build_config} "${_occt_bin}" CACHE INTERNAL "OCCT DLL directory for ${_build_config} builds")
+     endforeach ()
+ endif ()
++endif ()
++if (NOT SLIC3R_MINIMAL_ENGINE)
+     set(_slic3r_heavy_public opencv_world assimp::assimp)
+     set(_slic3r_draco draco::draco)
+ else ()
+-    set(OCCT_LIBS "" CACHE INTERNAL "OCCT toolkits linked by libslic3r")
+     set(_slic3r_heavy_public "")
+     set(_slic3r_draco "")
+-    target_compile_definitions(libslic3r PUBLIC SLIC3R_NO_OCCT SLIC3R_NO_OPENVDB)
++    target_compile_definitions(libslic3r PUBLIC SLIC3R_NO_OPENVDB)
++    if (NOT SLIC3R_MINIMAL_ENGINE_STEP)
++        set(OCCT_LIBS "" CACHE INTERNAL "OCCT toolkits linked by libslic3r")
++        target_compile_definitions(libslic3r PUBLIC SLIC3R_NO_OCCT)
++    endif ()
+ endif ()
+ 
+ target_link_libraries(libslic3r
+diff --git a/src/libslic3r/Format/STEP.cpp b/src/libslic3r/Format/STEP.cpp
+index 28dbe6aa..96cf2b05 100644
+--- a/src/libslic3r/Format/STEP.cpp
++++ b/src/libslic3r/Format/STEP.cpp
+@@ -42,6 +42,13 @@
+ #endif
+ 
+ #include "STEPCAFControl_Reader.hxx"
++#include "Message.hxx"
++#include "Message_Messenger.hxx"
++#include "Bnd_Box.hxx"
++#include "BRepBndLib.hxx"
++#include <algorithm>
++#include <cmath>
++#include <new>
+ #include "BRepMesh_IncrementalMesh.hxx"
+ #include "Interface_Static.hxx"
+ #include "XCAFDoc_DocumentTool.hxx"
+@@ -201,6 +208,26 @@ int StepPreProcessor::preNum(const unsigned char byte) {
+     return num;
+ }
+ 
++// PocketSlicer: a solid far larger than any printer (a model in the wrong unit, a building) is
++// meshed to a millionth of its size instead of the deflection that was asked for. At 0.003 mm a
++// ball of 20 m works out at some 16 million triangles, and one of a kilometre at more than any
++// memory holds. Made to fit a bed of 3 m or less, the coarser mesh is still finer than 0.003 mm.
++// A solid of up to 3 m is meshed as before.
++static const double SMALLEST_DEFLECTION_OF_SIZE = 1e-6;
++static double deflection_for(const TopoDS_Shape& shape, double linear_deflection)
++{
++    Bnd_Box box;
++    BRepBndLib::Add(shape, box, false);
++    if (box.IsVoid() || box.IsOpen())
++        return linear_deflection;
++    double x0, y0, z0, x1, y1, z1;
++    box.Get(x0, y0, z0, x1, y1, z1);
++    const double largest = std::max(x1 - x0, std::max(y1 - y0, z1 - z0));
++    if (!std::isfinite(largest))
++        return linear_deflection;
++    return std::max(linear_deflection, largest * SMALLEST_DEFLECTION_OF_SIZE);
++}
++
+ static void getNamedSolids(const TopLoc_Location& location,
+                            const std::string& prefix,
+                            unsigned int& id,
+@@ -492,16 +519,33 @@ Step::Step_Status Step::load()
+         m_utf8Fn(false);
+         return Step_Status::LOAD_ERROR;
+     }
++    // PocketSlicer: the kernel's remarks on a file go to standard output, or on Android to the
++    // system's log, unless its printers are taken away.
++    Message::DefaultMessenger()->ChangePrinters().Clear();
+     std::atomic<bool> stop_load_flag = false;
+     Handle(StepProgressIncdicator) incdicator = new StepProgressIncdicator(stop_load_flag);
+     bool task_result = false;
+     bool cb_cancel = false;
+     int progress = 0;
+     bool load_result = false;
++    bool out_of_memory = false;
+     auto task = new boost::thread(Slic3r::create_thread([&]() -> void {
++      // PocketSlicer: the CAD kernel throws on some damaged files. Nothing catches an exception
++      // that leaves a thread, so it would end the program; it is a file that cannot be read.
++      try {
+ 
+         STEPCAFControl_Reader reader;
+         reader.SetNameMode(true);
++        // PocketSlicer: only solids and their names are used. What else a STEP file can hold
++        // (colours, layers, materials, dimensions and tolerances, saved views, notes) is left
++        // unread, so a damaged file has that much less of the kernel to go wrong in.
++        reader.SetColorMode(false);
++        reader.SetLayerMode(false);
++        reader.SetPropsMode(false);
++        reader.SetMetaMode(false);
++        reader.SetGDTMode(false);
++        reader.SetMatMode(false);
++        reader.SetViewMode(false);
+         IFSelect_ReturnStatus stat = reader.ReadFile(m_path.c_str());
+         if (cb_cancel) return;
+         progress = 3;
+@@ -524,6 +568,14 @@ Step::Step_Status Step::load()
+         progress = 10;
+         load_result = true;
+         task_result = true;
++      } catch (const std::bad_alloc&) {
++        out_of_memory = true;
++        load_result = false;
++        task_result = true;
++      } catch (...) {
++        load_result = false;
++        task_result = true;
++      }
+     }));
+     while (!task_result) {
+         boost::this_thread::sleep_for(boost::chrono::milliseconds(200));
+@@ -545,6 +597,9 @@ Step::Step_Status Step::load()
+             delete task;
+         }
+     }
++    // PocketSlicer: no memory is no fault of the file. It is said on the thread that asked.
++    if (out_of_memory)
++        throw std::bad_alloc();
+     if (load_result) {
+         return Step_Status::LOAD_SUCCESS;
+     }else {
+@@ -566,12 +621,16 @@ Step::Step_Status Step::mesh(Model* model,
+     std::atomic<int> meshed_solid_num = 0;
+     std::vector<NamedSolid> namedSolids;
+     float progress_2 = .0;
++    bool task_failed = false;
++    bool out_of_memory = false;
+     ModelObject* new_object = model->add_object();
+     const char* last_slash = strrchr(m_path.c_str(), DIR_SEPARATOR);
+     new_object->name.assign((last_slash == nullptr) ? m_path.c_str() : last_slash + 1);
+     new_object->input_file = m_path.c_str();
+ 
+     auto task = new boost::thread(Slic3r::create_thread([&]() -> void {
++      // PocketSlicer: see load(). A solid that the kernel cannot mesh is a file that cannot be read.
++      try {
+         NCollection_Sequence<TDF_Label> topLevelShapes;
+         m_shape_tool->GetFreeShapes(topLevelShapes);
+         unsigned int id{ 1 };
+@@ -589,7 +648,10 @@ Step::Step_Status Step::mesh(Model* model,
+         stl.resize(namedSolids.size());
+         tbb::parallel_for(tbb::blocked_range<size_t>(0, namedSolids.size()), [&](const tbb::blocked_range<size_t>& range) {
+             for (size_t i = range.begin(); i < range.end(); i++) {
+-                BRepMesh_IncrementalMesh mesh(namedSolids[i].solid, linear_deflection, false, angle_deflection, true);
++                // PocketSlicer: a stop is seen before each solid, not only after all of them.
++                if (cb_cancel)
++                    continue;
++                BRepMesh_IncrementalMesh mesh(namedSolids[i].solid, deflection_for(namedSolids[i].solid, linear_deflection), false, angle_deflection, true);
+                 // BBS: calculate total number of the nodes and triangles
+                 int aNbNodes = 0;
+                 int aNbTriangles = 0;
+@@ -681,6 +743,14 @@ Step::Step_Status Step::mesh(Model* model,
+             }
+         }
+         task_result = true;
++      } catch (const std::bad_alloc&) {
++        out_of_memory = true;
++        task_failed = true;
++        task_result = true;
++      } catch (...) {
++        task_failed = true;
++        task_result = true;
++      }
+     }));
+ 
+     while (!task_result) {
+@@ -720,8 +790,10 @@ Step::Step_Status Step::mesh(Model* model,
+     }
+ 
+     //BBS: no valid shape from the step, delete the new object as well
+-    if (new_object->volumes.size() == 0) {
++    if (task_failed || new_object->volumes.size() == 0) {
+         model->delete_object(new_object);
++        if (out_of_memory)
++            throw std::bad_alloc();
+         return Step_Status::MESH_ERROR;
+     }
+     return Step_Status::MESH_SUCCESS;
+diff --git a/src/libslic3r/Format/STEP.hpp b/src/libslic3r/Format/STEP.hpp
+index 80041589..49fd0419 100644
+--- a/src/libslic3r/Format/STEP.hpp
++++ b/src/libslic3r/Format/STEP.hpp
+@@ -93,9 +93,8 @@ public:
+ 
+     bool UserBreak() override { return should_stop.load(); }
+ 
+-    void Show(const Message_ProgressScope&, const bool) override {
+-        std::cout << "Progress: " << std::fixed << std::setprecision(2) << 100.0 * GetPosition() << "%" << std::endl;
+-    }
++    // PocketSlicer: nothing is written to standard output, which belongs to the program's own results.
++    void Show(const Message_ProgressScope&, const bool) override {}
+ private:
+     std::atomic<bool>& should_stop;
+ };

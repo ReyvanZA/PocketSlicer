@@ -151,11 +151,53 @@ class ModelFilesTest {
 
     @Test
     fun everyModelTypeHasItsOwnFileEnding() {
-        assertEquals(listOf("stl", "3mf", "obj", "pscal"), ModelType.entries.map { it.extension })
+        assertEquals(listOf("stl", "3mf", "obj", "step", "pscal"), ModelType.entries.map { it.extension })
         // The last one is the app's own note of a calibration print, never a file that is opened.
-        assertEquals(listOf("stl", "3mf", "obj"), ModelType.entries.filter { it.opened }.map { it.extension })
-        assertTrue(ModelFiles.NOT_A_MODEL.contains("STL, OBJ or 3MF"))
-        for (type in ModelType.entries) assertEquals(type.opened, ModelDownloader.isModelName("Part.${type.extension.uppercase()}"))
+        assertEquals(listOf("stl", "3mf", "obj", "step"), ModelType.entries.filter { it.opened }.map { it.extension })
+        assertTrue(ModelFiles.NOT_A_MODEL.contains("STL, OBJ, STEP or 3MF"))
+        for (type in ModelType.entries) {
+            for (ending in type.extensions) assertEquals(type.opened, ModelDownloader.isModelName("Part.${ending.uppercase()}"))
+        }
+        // A STEP file goes by two endings; every ending belongs to one kind of model.
+        assertEquals(listOf("step", "stp"), ModelType.STEP.extensions)
+        val all = ModelType.entries.flatMap { it.extensions }
+        assertEquals(all.distinct(), all)
+    }
+
+    @Test
+    fun detectsTheCorpusStepFiles() {
+        val files = corpus.listFiles { _, n -> n.endsWith(".step") || n.endsWith(".stp") }!!
+        assertEquals(9, files.size)
+        for (f in files) {
+            val header = f.readBytes().copyOf(ModelFiles.HEADER_BYTES)
+            // By its first line alone: under its own name, another model's name, any name or none.
+            for (name in listOf(f.name, f.name.uppercase(), "part.stl", "part.obj", "part.3mf", "download", "notes.txt", null)) {
+                assertEquals("${f.name} as $name", ModelType.STEP, ModelFiles.detect(name, header, f.length()))
+                assertEquals("${f.name} as $name", ModelType.STEP, ModelFiles.detect(name, header, -1))
+            }
+        }
+    }
+
+    @Test
+    fun aStepFileIsToldByItsFirstLine() {
+        fun detect(name: String?, text: String) = header(text).let { ModelFiles.detect(name, it, it.size.toLong()) }
+        assertEquals(ModelType.STEP, detect("a.step", "ISO-10303-21;\nHEADER;\n"))
+        assertEquals(ModelType.STEP, detect("a.stp", "\uFEFFISO-10303-21;\r\nHEADER;"))
+        assertEquals(ModelType.STEP, detect(null, "\r\n \tISO-10303-21;HEADER;"))
+        assertEquals(ModelType.STEP, detect("a.step", "ISO-10303-21;"))
+        // The name alone does not make one, nor does the line anywhere else.
+        assertNull(detect("a.step", "HEADER;\nFILE_DESCRIPTION(('x'),'2;1');\n"))
+        assertNull(detect("a.stp", "/* ISO-10303-21; */\nHEADER;\n"))
+        assertNull(detect("a.step", "ISO-10303-21\nHEADER;\n"))
+        assertNull(detect("a.step", "iso-10303-21;\nHEADER;\n"))
+        assertNull(detect("a.step", ""))
+        // A zip under a STEP name stays what it is: not a model.
+        val zip = byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4) + ByteArray(80)
+        assertNull(ModelFiles.detect("part.step", zip, 5000))
+        // Other models under a STEP name are still themselves.
+        val ascii = "solid cube\n  facet normal 0 0 1\n".toByteArray()
+        assertEquals(ModelType.STL, ModelFiles.detect("cube.step", ascii, ascii.size.toLong()))
+        assertEquals(ModelType.STL, ModelFiles.detect("cube.stp", binaryStlHeader(12), 84L + 50 * 12))
     }
 
     @Test

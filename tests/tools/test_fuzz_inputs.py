@@ -60,7 +60,7 @@ class MutatorTests(unittest.TestCase):
 
     def test_the_corpus_has_seeds_of_every_kind(self):
         suffixes = {p.suffix for p in fuzz_inputs.find_seeds(CORPUS)}
-        self.assertEqual(suffixes, {".stl", ".obj", ".3mf", ".gcode", ".pscal"})
+        self.assertEqual(suffixes, {".stl", ".obj", ".step", ".stp", ".3mf", ".gcode", ".pscal"})
 
     def test_a_damaged_calibration_file_is_text_and_is_sliced_or_measured_with_a_profile(self):
         seed = CORPUS / "generated" / "calibration_retraction.pscal"
@@ -89,6 +89,32 @@ class MutatorTests(unittest.TestCase):
             self.assertIsInstance(mutated, bytes)
             changed += mutated != data
         self.assertGreater(changed, 40)
+
+    def test_a_step_file_is_damaged_as_text_under_both_endings(self):
+        for name in ("assembly.step", "cylinder.stp"):
+            data = (CORPUS / "generated" / name).read_bytes()
+            changed = 0
+            for i in range(50):
+                mutated = fuzz_inputs.mutate(random.Random(i), name, data)
+                self.assertIsInstance(mutated, bytes)
+                changed += mutated != data
+            self.assertGreater(changed, 40, name)
+
+    def test_a_damaged_step_file_is_sliced_listed_or_measured_like_an_stl(self):
+        seen = set()
+        with tempfile.TemporaryDirectory() as d:
+            for i in range(40):
+                def fake(argv, **kwargs):
+                    return subprocess.CompletedProcess(argv, 2, "", "")
+                with mock.patch.object(fuzz_inputs.subprocess, "run", fake):
+                    finding, mutated, argv, _ = fuzz_inputs.run_one(
+                        "pslice", CORPUS / "generated" / "cylinder.stp", i, "s", CORPUS / "orca" / "ender3pro_profile.3mf", 5, Path(d))
+                self.assertIsNone(finding)
+                self.assertEqual(mutated.suffix, ".stp")
+                self.assertNotIn("--profile-info", argv)
+                self.assertIn(str(mutated), argv)
+                seen.add("plates" if "--list-plates" in argv else "objects" if "--objects" in argv else "slice")
+        self.assertEqual(seen, {"slice", "plates", "objects"})
 
     def test_a_damaged_obj_is_sliced_listed_or_measured_like_an_stl(self):
         seen = set()

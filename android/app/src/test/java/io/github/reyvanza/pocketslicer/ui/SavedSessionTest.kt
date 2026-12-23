@@ -33,6 +33,10 @@ class SavedSessionTest {
         val obj = SavedSession("a.obj", ModelType.OBJ, "/c/model.obj", 10, layFlat = true)
         assertEquals(obj, SavedSession.fromJson(obj.toJson()))
         assertEquals(ModelType.OBJ, SavedSession.fromJson("""{"name":"a","type":"obj","path":"/x","size":1}""")!!.modelType)
+        // A STEP file is kept under one ending, whatever the file was named.
+        val step = SavedSession("bracket.STP", ModelType.STEP, "/c/model.step", 10)
+        assertEquals(step, SavedSession.fromJson(step.toJson()))
+        assertTrue(step.toJson().contains("\"type\":\"step\""))
     }
 
     @Test
@@ -61,7 +65,8 @@ class SavedSessionTest {
     fun damagedOrOddInputGivesNullOrSafeValues() {
         assertNull(SavedSession.fromJson(null))
         assertNull(SavedSession.fromJson("not json"))
-        assertNull(SavedSession.fromJson("""{"name":"a","type":"step","path":"/x","size":1}"""))
+        assertNull(SavedSession.fromJson("""{"name":"a","type":"stp","path":"/x","size":1}"""))
+        assertNull(SavedSession.fromJson("""{"name":"a","type":"dxf","path":"/x","size":1}"""))
         val odd = SavedSession.fromJson("""{"name":"a","type":"stl","path":"/x","size":1,"scale":1e308,"plate":-3,"walls":99,"layerHeight":-1,"support":"BOGUS"}""")!!
         assertEquals(1.0, odd.scale, 0.0)
         assertEquals(0, odd.plate)

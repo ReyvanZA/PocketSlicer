@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import resource
 import subprocess
 import tempfile
 import unittest
@@ -199,6 +200,20 @@ class PsliceCliTests(unittest.TestCase):
                 report, total, _ = gcode_diff.diff(want.replace("cube_20mm.stl", name).splitlines(), got.splitlines(), 10, 1)
                 self.assertEqual(total, 0, "".join(report))
 
+    def test_an_stl_of_only_flat_triangles_is_refused_within_little_memory(self):
+        # Every triangle has two corners in one place, and the mesh library drops them all. For the
+        # mesh without faces that is left it then made its largest table, 13 GB. With 4 GB to its
+        # name the engine still refuses the file for what it is, not for the memory.
+        flat = Path(self.tmp.name, "flat.stl")
+        facet = "facet normal 0 0 1\n outer loop\n  vertex 0 0 0\n  vertex 0 0 0\n  vertex {} 0 0\n endloop\nendfacet\n"
+        flat.write_text("solid flat\n" + "".join(facet.format(n + 1) for n in range(4)) + "endsolid flat\n")
+        limit = 4 << 30
+        proc = subprocess.run([PSLICE, "--list-plates", str(flat)], capture_output=True, text=True, timeout=300,
+                              preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (limit, limit)))
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn("pslice: model:", proc.stderr)
+        self.assertNotIn("memory", proc.stderr)
+
     def test_objects_of_an_obj(self):
         proc = self.run_pslice("--profile", PROJECT, "--objects", CORPUS / "generated" / "cube_20mm_quads.obj")
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -211,6 +226,73 @@ class PsliceCliTests(unittest.TestCase):
         proc = self.run_pslice("--profile", PROJECT, "--objects", bad)
         self.assertEqual(proc.returncode, 2)
         self.assertIn("more than four corners", proc.stderr)
+
+    def test_objects_of_a_step_assembly(self):
+        proc = self.run_pslice("--quiet", "--profile", PROJECT, "--objects", CORPUS / "generated" / "assembly.step")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertRegex(proc.stdout.splitlines()[0], r"^assembly\.step\t30 x 20 x 16 mm\t2 part\(s\)\t0 negative\t1 instance\(s\)\t\d+ triangles\tfits$")
+        # The CAD kernel says nothing of its own. (Off a phone, Android's C library says that it has no time zones.)
+        said = [line for line in proc.stderr.splitlines() if not line.startswith("__bionic_open_tzdata")]
+        self.assertEqual(said, [])
+
+    def test_a_step_box_slices_like_the_same_box_as_an_stl(self):
+        # The CAD kernel makes the box's six flat faces into the twelve triangles an STL of it has.
+        stl = Path(self.tmp.name, "box.stl")
+        make_corpus.write_stl(stl, make_corpus.box(20, 20, 10))
+        from_stl = Path(self.tmp.name, "from_stl.gcode")
+        proc = self.run_pslice("--quiet", "--profile", PROJECT, stl, "-o", from_stl)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        proc = self.run_pslice("--quiet", "--profile", PROJECT, CORPUS / "generated" / "box.step", "-o", self.out)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("50 layers", proc.stdout)
+        got = self.out.read_text(encoding="utf-8")
+        self.assertIn("box.step", got)
+        want = from_stl.read_text(encoding="utf-8").replace("box.stl", "box.step")
+        report, total, _ = gcode_diff.diff(want.splitlines(), got.splitlines(), 10, 1)
+        self.assertEqual(total, 0, "".join(report))
+
+    def test_the_reading_of_a_step_file_is_reported_unless_quiet(self):
+        proc = self.run_pslice("--profile", PROJECT, "--objects", CORPUS / "generated" / "cylinder.stp")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("[0%] Reading the STEP file", proc.stderr)
+        self.assertIn("[100%] Reading the STEP file", proc.stderr)
+        self.assertRegex(proc.stdout.splitlines()[0], r"^cylinder\.stp\t(20|19\.99\d*) x (20|19\.99\d*) x 15 mm\t1 part")
+
+    def test_damaged_step_files_are_read_as_far_as_they_go(self):
+        # References of the wrong kind: the kernel as it comes ends the program on them.
+        proc = self.run_pslice("--quiet", "--profile", PROJECT, "--objects", CORPUS / "generated" / "mixed_up_references.step")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertRegex(proc.stdout.splitlines()[0], r"^mixed_up_references\.step\t.*\t2 part\(s\)\t")
+        # Lost lines: the peg's mesh is nothing but flat triangles, for which the mesh library
+        # asked for 13 GB. With 4 GB to its name the engine reads the plate and says what it left out.
+        limit = 4 << 30
+        proc = subprocess.run([PSLICE, "--quiet", "--profile", str(PROJECT), "--objects", str(CORPUS / "generated" / "lines_lost.step")],
+                              capture_output=True, text=True, timeout=300,
+                              preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (limit, limit)))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertRegex(proc.stdout.splitlines()[0], r"^lines_lost\.step\t30 x 20 x 4 mm\t1 part\(s\)\t")
+        self.assertIn("warning: This STEP file is damaged: 1 part of it was left out", proc.stderr)
+
+    def test_step_files_that_cannot_be_read_are_refused(self):
+        notes = Path(self.tmp.name, "notes.step")
+        notes.write_text("Not a model at all.\n")
+        cases = [
+            (CORPUS / "generated" / "cut_short.step", "STEP file could not be read"),
+            (CORPUS / "generated" / "no_solid.step", "holds no solid"),
+            (notes, "not a STEP file"),
+        ]
+        for path, reason in cases:
+            with self.subTest(path=path.name):
+                proc = self.run_pslice("--quiet", "--profile", PROJECT, path, "-o", self.out)
+                self.assertEqual(proc.returncode, 2, proc.stderr)
+                self.assertIn(reason, proc.stderr)
+                self.assertFalse(self.out.exists())
+
+    def test_a_scrap_of_a_damaged_step_solid_is_left_out(self):
+        proc = self.run_pslice("--quiet", "--profile", PROJECT, "--objects", CORPUS / "generated" / "scrap.step")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertRegex(proc.stdout.splitlines()[0], r"^scrap\.step\t20 x 20 x 10 mm\t1 part\(s\)\t.*\t12 triangles")
+        self.assertIn("This STEP file is damaged: 1 part of it was left out", proc.stderr)
 
     def test_slices_cube_with_override(self):
         proc = self.run_pslice("--quiet", "--profile", PROJECT, "--set", "layer_height=0.25",

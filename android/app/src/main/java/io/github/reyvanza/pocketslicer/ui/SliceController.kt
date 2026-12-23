@@ -36,6 +36,8 @@ data class UiState(
     val settings: QuickSettings = QuickSettings(),
     val inspection: ModelInspection? = null,
     val inspecting: Boolean = false,
+    // How far the engine is with reading the model, while that takes long (a STEP file is made into a mesh).
+    val reading: Progress? = null,
     val plate: Int = 0,
     val centerOnBed: Boolean = false,
     val layFlat: Boolean = false,
@@ -119,6 +121,11 @@ class SliceController(
         scope.launch {
             val result = runCatching { withContext(io) { read() } }
             result.onSuccess { model ->
+                // The engine does one thing at a time: the new model must not wait for one that is no
+                // longer wanted. That holds from the moment the old one was asked for, before the
+                // engine has said how far it is with it.
+                val old = _state.value
+                if (previous.inspecting || old.inspecting || previous.reading != null || old.reading != null) client.cancelReading()
                 withContext(io) {
                     gcodeDir.listFiles()?.forEach { it.delete() }
                     previewDir?.listFiles()?.forEach { it.delete() }
@@ -224,7 +231,8 @@ class SliceController(
     fun slice() {
         val s = _state.value
         val model = s.model ?: return
-        if (busy || uploading()) return
+        // A model that is still being read cannot be sliced: the slice would wait for it without a word.
+        if (busy || uploading() || s.reading != null) return
         val name = ModelFiles.gcodeName(model.displayName)
         val gcode = File(gcodeDir, name)
         val path = profilePath()
@@ -446,7 +454,10 @@ class SliceController(
         scope.launch {
             val inspection = try {
                 previewDir?.let { withContext(io) { it.mkdirs() } }
-                client.inspect(model.file.path, path, s.placement, previewFile?.path ?: "")
+                client.inspect(model.file.path, path, s.placement, previewFile?.path ?: "") { p ->
+                    // Of an older check of this model too: the engine reads the model once, for the first of them.
+                    _state.update { if (it.model == model && it.inspecting) it.copy(reading = p) else it }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -455,14 +466,15 @@ class SliceController(
             val preview = inspection.previewPath.takeIf { inspection.ok && it.isNotEmpty() }?.let(::File)
             if (generation != inspectGeneration || _state.value.model != model) {
                 preview?.let { withContext(io) { it.delete() } }
-                if (generation == inspectGeneration) _state.update { it.copy(inspecting = false) }
+                if (generation == inspectGeneration) _state.update { it.copy(inspecting = false, reading = null) }
                 return@launch
             }
             if (inspection.ok) previewDir?.let { dir -> withContext(io) { deleteOlderPreviews(dir, generation) } }
             val droppedEdits = !inspection.ok && s.edits.isNotEmpty() && _state.value.edits == s.edits
             _state.update { st ->
-                if (st.model != model) return@update st.copy(inspecting = false)
+                if (st.model != model) return@update st.copy(inspecting = false, reading = null)
                 st.copy(
+                    reading = null,
                     edits = if (droppedEdits) emptyList() else st.edits,
                     selectedCopy = if (droppedEdits) null else st.selectedCopy,
                     message = if (droppedEdits) "Changes made in the 3D view could not be applied and were dropped." else st.message,
@@ -484,6 +496,23 @@ class SliceController(
                 )
             }
             if (droppedEdits && _state.value.model == model) inspect()
+        }
+    }
+
+    /**
+     * Stops the reading of a model that takes long (a STEP file) and closes the model: without its
+     * mesh there is nothing to show or to slice.
+     */
+    fun cancelReading() {
+        val s = _state.value
+        if (s.model == null || s.reading == null || busy) return
+        inspectGeneration++
+        client.cancelReading()
+        _state.update {
+            UiState(
+                phase = Phase.NoModel, profile = it.profile, settings = it.settings, advanced = it.advanced, thumbnail = it.thumbnail,
+                message = "Stopped reading ${s.model.displayName}",
+            )
         }
     }
 

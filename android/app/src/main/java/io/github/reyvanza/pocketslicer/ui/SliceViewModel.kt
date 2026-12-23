@@ -21,7 +21,6 @@ import io.github.reyvanza.pocketslicer.service.EngineClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
@@ -57,7 +56,8 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
         val restored = SavedSession.fromJson(saved.get<String>(SESSION_KEY))?.let(controller::restore) ?: false
         if (!restored) controller.stopStraySlice()
         viewModelScope.launch {
-            controller.state.map { it.session() }.filterNotNull().distinctUntilChanged().collect { saved[SESSION_KEY] = it.toJson() }
+            // No model is saved as well: a model whose reading was stopped must not come back with the app.
+            controller.state.map { it.session() }.distinctUntilChanged().collect { saved[SESSION_KEY] = it?.toJson() }
         }
         viewModelScope.launch {
             profiles.state.map { it.profileKey }.distinctUntilChanged().drop(1).collect { controller.profileChanged() }

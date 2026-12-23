@@ -76,6 +76,63 @@ class OpenWithTest {
     }
 
     @Test
+    fun openAStepAssemblyThenSlice() {
+        // A plate with a peg on it: two parts of one CAD assembly, which the engine makes into a mesh.
+        val uri = TestModels.contentUri("assembly.step")
+        launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream")).use {
+            compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("assembly.step").assertExists()
+            compose.onNodeWithTag("modelName").performClick()
+            compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
+            org.junit.Assert.assertTrue(compose.onAllNodes(hasText("30 × 20 × 16 mm", substring = true)).fetchSemanticsNodes().isNotEmpty())
+            org.junit.Assert.assertTrue(compose.onAllNodes(hasText("2 parts", substring = true)).fetchSemanticsNodes().isNotEmpty())
+            // The reading is over: its line and its Cancel are gone.
+            org.junit.Assert.assertTrue(compose.onAllNodes(hasTestTag("readingStatus")).fetchSemanticsNodes().isEmpty())
+            compose.onNodeWithTag("navSlice").performClick()
+            compose.onNodeWithTag("slice").assertIsEnabled().performClick()
+            compose.waitUntil(120_000) {
+                compose.onAllNodes(hasTestTag("result")).fetchSemanticsNodes().isNotEmpty() ||
+                    compose.onAllNodes(hasTestTag("error")).fetchSemanticsNodes().isNotEmpty()
+            }
+            val errors = compose.onAllNodes(hasTestTag("error")).fetchSemanticsNodes()
+                .map { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString().orEmpty() }
+            org.junit.Assert.assertTrue("Slice failed: $errors", errors.isEmpty())
+            compose.onNode(hasText("assembly_PLA_0.2mm_", substring = true)).assertExists()
+        }
+    }
+
+    @Test
+    fun aStepFileUnderTheShortEndingOpens() {
+        val uri = TestModels.contentUri("cylinder.stp")
+        launch(Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, uri)).use {
+            compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("cylinder.stp").assertExists()
+            compose.onNodeWithTag("modelName").performClick()
+            compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
+            org.junit.Assert.assertTrue(compose.onAllNodes(hasText("20 × 20 × 15 mm", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        }
+    }
+
+    @Test
+    fun aStepFileThatBrokeOffShowsAnErrorAndTheAppGoesOn() {
+        val broken = TestModels.contentUri("cut_short.step")
+        launch(Intent(Intent.ACTION_VIEW).setDataAndType(broken, "application/octet-stream")).use {
+            compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(120_000) {
+                compose.onAllNodes(hasText("STEP file could not be read", substring = true)).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        // The engine is still there for the next model.
+        val uri = TestModels.contentUri("box.step")
+        launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream")).use {
+            compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("modelName").performClick()
+            compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
+            org.junit.Assert.assertTrue(compose.onAllNodes(hasText("20 × 20 × 10 mm", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        }
+    }
+
+    @Test
     fun anObjSharedAsTextOpensAsAModel() {
         val uri = TestModels.contentUri("cube_20mm.obj")
         launch(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri)).use {
@@ -100,7 +157,7 @@ class OpenWithTest {
         val uri = androidx.core.content.FileProvider.getUriForFile(TestModels.target, "${TestModels.target.packageName}.files", junk)
         launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream")).use {
             compose.waitUntil(10_000) {
-                compose.onAllNodes(androidx.compose.ui.test.hasText("not an STL, OBJ or 3MF", substring = true)).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(androidx.compose.ui.test.hasText("not an STL, OBJ, STEP or 3MF", substring = true)).fetchSemanticsNodes().isNotEmpty()
             }
         }
     }
