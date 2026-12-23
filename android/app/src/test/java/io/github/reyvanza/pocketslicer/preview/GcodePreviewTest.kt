@@ -181,7 +181,7 @@ class GcodePreviewTest {
     @Test
     fun travelMovesDoNotCountAgainstTheLimitOfThePicture() {
         val moves = (1..50).joinToString("\n") { "G1 X$it Y0" }
-        val g = parse(";LAYER_CHANGE\n;Z:0.2\nG92 X0 Y0 Z0\nG1 X1 Y1 Z0.2\nG1 X5 Y1 E0.1\n$moves", maxSegments = 2)
+        val g = parse(";LAYER_CHANGE\n;Z:0.2\nG92 X0 Y0 Z0\nG1 X1 Y1 Z0.2\nG1 X5 Y1 E0.1\n$moves", max = 2)
         assertEquals(1, g.segmentCount)
         assertEquals(51, g.travelCount)
     }
