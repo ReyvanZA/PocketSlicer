@@ -214,6 +214,9 @@
     <string name="toolpaths_layer">Capa %1$d de %2$d · Z %3$s mm</string>
     <string name="toolpaths_only_this_layer">Solo esta capa</string>
     <string name="role_outer_wall">Perímetro externo</string>
+    <string name="role_travel">Desplazamiento</string>
+    <string name="toolpaths_show_travel">Mostrar los desplazamientos</string>
+    <string name="toolpaths_travel_cut">Este archivo tiene demasiados desplazamientos para mostrarlos todos; los últimos se omiten.</string>
     <string name="role_inner_wall">Perímetro interno</string>
     <string name="role_overhang_wall">Perímetro en voladizo</string>
     <string name="role_sparse_infill">Relleno</string>

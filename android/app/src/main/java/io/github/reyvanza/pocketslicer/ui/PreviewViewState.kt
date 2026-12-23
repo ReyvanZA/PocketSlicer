@@ -26,6 +26,7 @@ class PreviewViewState internal constructor(saved: List<Any?> = emptyList()) {
     private var modeChoice by mutableStateOf<Choice<PreviewMode>?>(null)
     private var layerChoice by mutableStateOf<Choice<Float>?>(null)
     private var onlyLayerChoice by mutableStateOf<Choice<Boolean>?>(null)
+    private var travelChoice by mutableStateOf<Choice<Boolean>?>(null)
     private var toolChoice by mutableStateOf<Choice<ViewTool>?>(null)
     private var modelCamera by mutableStateOf<Choice<OrbitCamera>?>(null)
     private var gcodeCamera by mutableStateOf<Choice<OrbitCamera>?>(null)
@@ -38,6 +39,7 @@ class PreviewViewState internal constructor(saved: List<Any?> = emptyList()) {
             toolChoice = choice(saved[6], ViewTool.entries.firstOrNull { it.name == saved[7] })
             modelCamera = choice(saved[8], camera(saved[9]))
             gcodeCamera = choice(saved[10], camera(saved[11]))
+            travelChoice = choice(saved[12], saved[13] as? Boolean)
         }
     }
 
@@ -62,6 +64,12 @@ class PreviewViewState internal constructor(saved: List<Any?> = emptyList()) {
         onlyLayerChoice = Choice(slice, only)
     }
 
+    fun showTravel(slice: String?): Boolean = travelChoice?.takeIf { slice != null && it.owner == slice }?.value ?: false
+
+    fun setShowTravel(slice: String?, show: Boolean) {
+        travelChoice = Choice(slice, show)
+    }
+
     fun tool(model: String?): ViewTool = toolChoice?.takeIf { it.owner == model }?.value ?: ViewTool.DEFAULT
 
     fun setTool(model: String?, tool: ViewTool) {
@@ -84,10 +92,11 @@ class PreviewViewState internal constructor(saved: List<Any?> = emptyList()) {
         toolChoice?.owner, toolChoice?.value?.name,
         modelCamera?.owner, modelCamera?.value?.let(::numbers),
         gcodeCamera?.owner, gcodeCamera?.value?.let(::numbers),
+        travelChoice?.owner, travelChoice?.value,
     )
 
     companion object {
-        private const val SAVED_SIZE = 12
+        private const val SAVED_SIZE = 14
 
         val Saver: Saver<PreviewViewState, Any> = listSaver(save = { it.save() }, restore = { PreviewViewState(it) })
 

@@ -26,6 +26,7 @@ class PreviewViewStateTest {
         assertEquals(PreviewMode.GCODE, v.mode(first))
         assertNull(v.layer(first))
         assertFalse(v.onlyThisLayer(first))
+        assertFalse(v.showTravel(first))
         assertEquals(ViewTool.DEFAULT, v.tool(cube))
         assertNull(v.camera(cube, PreviewMode.MODEL))
         assertNull(v.camera(cube, PreviewMode.GCODE))
@@ -36,7 +37,11 @@ class PreviewViewStateTest {
         v.setMode(first, PreviewMode.MODEL)
         v.setLayer(first, 12.5f)
         v.setOnlyThisLayer(first, true)
+        v.setShowTravel(first, true)
         assertEquals(PreviewMode.MODEL, v.mode(first))
+        assertTrue(v.showTravel(first))
+        assertFalse(v.showTravel(second))
+        assertFalse(v.showTravel(null))
         assertEquals(12.5f, v.layer(first))
         assertTrue(v.onlyThisLayer(first))
 
@@ -73,6 +78,7 @@ class PreviewViewStateTest {
         v.setMode(first, PreviewMode.MODEL)
         v.setLayer(first, 41f)
         v.setOnlyThisLayer(first, true)
+        v.setShowTravel(first, true)
         v.setTool(cube, ViewTool.LAY_FACE)
         v.setCamera(cube, PreviewMode.MODEL, turned)
         v.setCamera(cube, PreviewMode.GCODE, turned.copy(yaw = -1f))
@@ -81,6 +87,7 @@ class PreviewViewStateTest {
         assertEquals(PreviewMode.MODEL, back.mode(first))
         assertEquals(41f, back.layer(first))
         assertTrue(back.onlyThisLayer(first))
+        assertTrue(back.showTravel(first))
         assertEquals(ViewTool.LAY_FACE, back.tool(cube))
         assertEquals(turned, back.camera(cube, PreviewMode.MODEL))
         assertEquals(-1f, back.camera(cube, PreviewMode.GCODE)!!.yaw)
@@ -94,7 +101,7 @@ class PreviewViewStateTest {
         val back = rotated(PreviewViewState())
         assertEquals(PreviewMode.GCODE, back.mode(first))
         assertNull(back.camera(cube, PreviewMode.MODEL))
-        assertEquals(List<Any?>(12) { null }, back.save())
+        assertEquals(List<Any?>(14) { null }, back.save())
     }
 
     @Test fun savedValuesHoldOnlyWhatABundleCanHold() {
@@ -129,7 +136,7 @@ class PreviewViewStateTest {
             good.toMutableList().also { it[9] = arrayListOf(1f, 2f, 3f, 0f, 0f, 0f) },
             good.toMutableList().also { it[9] = arrayListOf<Any?>(1f, 2f, 3f, "x", 0f, 9f) },
             good.toMutableList().also { it[9] = "camera" },
-            List<Any?>(12) { Any() },
+            List<Any?>(14) { Any() },
         )
         for (saved in damaged) {
             val v = PreviewViewState(saved)

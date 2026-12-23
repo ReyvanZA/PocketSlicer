@@ -170,7 +170,7 @@ we learn from your feedback.
 | 8 | Nightly soak test on an emulator | On hold |
 | 9 | Per-object settings from a 3MF: the settings that a project's objects, parts, modifiers and height ranges carry themselves are used in the slice and listed on the model card, with a switch to slice everything with the one profile instead (they are not edited on the phone) | Done |
 | 10 | Import STEP models (.step and .stp, meshed with OrcaSlicer's CAD kernel at its usual detail; an assembly opens as one object with a part for each solid; a progress line with Cancel while the file is read. No detail setting, no STEP export) | Done |
-| 11 | Travel moves in the G-code preview | On hold |
+| 11 | Travel moves in the G-code preview: a "Show travel moves" box under the layer slider draws the moves where the nozzle does not print, as thin blue lines, for the layers that are shown | In progress |
 | 12 | Pause, resume and cancel a print from the phone, with a confirmation before cancel (on the Print screen) | Done |
 | 13 | A small material and printer profile library (Add from library… in the chip sheets: a few printers and generic PLA, PETG, ABS, ASA, TPU on top of your profile) | Done |
 | 14 | Auto-orient a model for the least support (one tap in the 3D view, Undo goes back) | Done |
@@ -192,7 +192,7 @@ we learn from your feedback.
 | 30 | Clear button in the Log screen: empties the log view, crash reports included, so only what happens from then on is shown until the app is closed (Refresh keeps it that way) | Done |
 | 31 | Tidier repository and a README in the app's six languages: the repository root holds only the README, licence and top-level folders (test corpus is now `tests/corpus`, the third-party notices are in `docs/`), and the README exists in English, German, French, Spanish, Dutch and Simplified Chinese ([docs/readme](docs/readme)) with a language switcher at the top. The translations were checked by an AI translation back to English made without the original | Done |
 | 32 | Beta 6: the release that carries the seven new features (OBJ, per-object settings, tablet layout, OctoPrint, calibration prints, STEP, translations). Published as v0.9.0-beta.6 on 2026-12-23 | Done |
-| 33 | Print order on the Slice screen: print all objects layer by layer, or one object after the other (OrcaSlicer's "print sequence"), with a note that objects need room around them when printed one by one | In progress |
+| 33 | Print order on the Slice screen: print all objects layer by layer, or one object after the other (OrcaSlicer's "print sequence"), with a note that objects need room around them when printed one by one | Done |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, sending to PrusaLink, and Play Store or F-Droid distribution.

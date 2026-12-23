@@ -208,6 +208,7 @@ fun PreviewTab(
     val toolpaths = (toolpathLoad as? ToolpathLoad.Ready)?.gcode
     val chosenLayer = view.layer(sliceKey)
     val onlyThisLayer = view.onlyThisLayer(sliceKey)
+    val showTravel = view.showTravel(sliceKey)
     val layerCount = toolpaths?.layerCount ?: 1
     val tool = if (watchOnly) ViewTool.LOOK else view.tool(modelKey)
     val editable = !watchOnly && !state.inspecting && state.phase !is Phase.Slicing && state.phase !is Phase.Importing
@@ -224,7 +225,7 @@ fun PreviewTab(
                     mode == PreviewMode.GCODE -> when (t) {
                         is ToolpathLoad.Ready -> SceneView(
                             plate = (l as? PreviewLoad.Ready)?.plate,
-                            toolpaths = ToolpathView(t.gcode, if (onlyThisLayer) shownLayer else 0, shownLayer),
+                            toolpaths = ToolpathView(t.gcode, if (onlyThisLayer) shownLayer else 0, shownLayer, showTravel),
                             resetKey = state.model,
                             camera = { view.camera(modelKey, PreviewMode.GCODE) },
                             onCamera = { view.setCamera(modelKey, PreviewMode.GCODE, it) },
@@ -277,6 +278,8 @@ fun PreviewTab(
                     onPosition = { view.setLayer(sliceKey, it) },
                     onlyThisLayer = onlyThisLayer,
                     onOnlyThisLayer = { view.setOnlyThisLayer(sliceKey, it) },
+                    showTravel = showTravel,
+                    onShowTravel = { view.setShowTravel(sliceKey, it) },
                 )
             } else if (mode == PreviewMode.MODEL) {
                 val plates = state.inspection?.info?.plates.orEmpty()
@@ -392,6 +395,8 @@ private fun LayerControls(
     onPosition: (Float) -> Unit,
     onlyThisLayer: Boolean,
     onOnlyThisLayer: (Boolean) -> Unit,
+    showTravel: Boolean,
+    onShowTravel: (Boolean) -> Unit,
 ) {
     val count = gcode.layerCount
     if (count == 0) {
@@ -415,11 +420,26 @@ private fun LayerControls(
             modifier = Modifier.fillMaxWidth().testTag("layerSlider"),
         )
     }
+    if (gcode.travelCount > 0) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = showTravel, onCheckedChange = onShowTravel, modifier = Modifier.testTag("showTravel"))
+            Text(stringResource(R.string.toolpaths_show_travel), style = MaterialTheme.typography.bodySmall)
+        }
+        if (showTravel && gcode.travelTruncated) {
+            Text(stringResource(R.string.toolpaths_travel_cut), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("travelCut"))
+        }
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.testTag("toolpathLegend")) {
         for (role in gcode.roles) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).background(Color(0xFF000000.toInt() or role.rgb)))
                 Text(roleName(role), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp))
+            }
+        }
+        if (showTravel && gcode.travelCount > 0) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).background(Color(0xFF000000.toInt() or GcodePreview.TRAVEL_RGB)))
+                Text(stringResource(R.string.role_travel), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp))
             }
         }
     }
