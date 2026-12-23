@@ -35,4 +35,19 @@ class LogViewerTest {
             compose.onNodeWithTag("menu").assertExists()
         }
     }
+
+    @Test
+    fun clearEmptiesTheLogUntilNewLinesArrive() {
+        Log.i("LogViewerTest", "before-clear-line")
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithTag("menu").performClick()
+            compose.onNodeWithTag("log").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodes(hasText("Loading…")).fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag("logText").performScrollToNode(hasText("before-clear-line", substring = true))
+            Thread.sleep(50)
+            compose.onNodeWithTag("logClear").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodes(hasText("Loading…")).fetchSemanticsNodes().isEmpty() }
+            compose.onNode(hasText("before-clear-line", substring = true)).assertDoesNotExist()
+        }
+    }
 }

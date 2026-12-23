@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
                         load = ::buildLog,
                         onShare = ::shareLog,
                         onSave = { text -> if (stageLog(text) != null) createLog.launch(logFileName()) else logFailed() },
+                        onClear = { logClearedAt = System.currentTimeMillis() },
                         onBack = goBack,
                     )
                     Route.ABOUT -> AboutScreen(
@@ -168,10 +169,13 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, null))
     }
 
+    @Volatile
+    private var logClearedAt: Long? = null
+
     private fun buildLog(): String {
         val crashes = runCatching { PocketSlicerApp.reports(application).shareText() }
             .getOrElse { "(could not read the crash reports: ${it.message ?: it.javaClass.simpleName})" }
-        return LogReport.build(PocketSlicerApp.about(), Logcat().read(), crashes, redactor())
+        return LogReport.build(PocketSlicerApp.about(), Logcat(Logcat.commandFor(logClearedAt)).read(), crashes, redactor())
     }
 
     private fun redactor(): Redactor {

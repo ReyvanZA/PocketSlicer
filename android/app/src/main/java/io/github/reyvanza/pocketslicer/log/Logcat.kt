@@ -5,7 +5,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 class Logcat(
-    private val command: List<String> = listOf("logcat", "-d", "-t", LINES.toString(), "-v", "threadtime"),
+    private val command: List<String> = commandFor(null),
     private val timeoutMs: Long = 5_000,
 ) {
 
@@ -28,5 +28,11 @@ class Logcat(
 
     companion object {
         const val LINES = 4000
+
+        fun commandFor(clearedAtMillis: Long?, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): List<String> {
+            if (clearedAtMillis == null) return listOf("logcat", "-d", "-t", LINES.toString(), "-v", "threadtime")
+            val format = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.ROOT).apply { timeZone = zone }
+            return listOf("logcat", "-d", "-t", format.format(java.util.Date(clearedAtMillis)), "-v", "threadtime")
+        }
     }
 }
