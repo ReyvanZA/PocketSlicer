@@ -2520,7 +2520,7 @@ TEST_CASE("settings given to an object by hand reach the slice, and loading the 
     CHECK(read_file(plain.str()).find(";TYPE:Sparse infill") != std::string::npos);
 
     std::string error = "left over";
-    REQUIRE(engine.set_object_setting(0, Engine::OBJECT_LAYER_HEIGHT, 0.1, &error));
+    REQUIRE(engine.set_object_setting(0, Engine::OBJECT_LAYER_HEIGHT, 0.12, &error));
     CHECK(error.empty());
     auto thin = engine.slice_to_file(fine.str());
     INFO(thin.error);
