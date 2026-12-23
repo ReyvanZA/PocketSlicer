@@ -7,6 +7,7 @@
 #include <exception>
 #include <fstream>
 #include <iostream>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +30,7 @@ void usage(std::ostream &out)
            "              [--center] --objects MODEL\n"
            "       pslice --profile FILE [--profile-info] [--save-profile OUT.ini]\n"
            "       pslice --list-settings\n"
+           "       pslice --list-setting-texts   (their names, groups, helps and choices, each text ended by a NUL)\n"
            "       pslice --version\n";
 }
 
@@ -112,6 +114,16 @@ try {
         } else if (arg == "--list-settings") {
             for (const auto &d : pocketslicer::Engine::setting_defs())
                 std::cout << d.part << "\t" << d.mode << "\t" << d.type << "\t" << d.category << "\t" << d.key << "\t" << d.label << "\n";
+            return 0;
+        } else if (arg == "--list-setting-texts") {
+            std::set<std::string> texts;
+            for (const auto &d : pocketslicer::Engine::setting_defs()) {
+                texts.insert({d.label, d.category, d.tooltip, d.unit});
+                texts.insert(d.enum_labels.begin(), d.enum_labels.end());
+            }
+            for (const std::string &text : texts)
+                if (!text.empty())
+                    std::cout << text << '\0';
             return 0;
         } else if (arg == "-h" || arg == "--help") {
             usage(std::cout);

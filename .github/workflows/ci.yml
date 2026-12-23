@@ -128,6 +128,9 @@ jobs:
         env:
           PSLICE: build/engine/pslice
         run: python3 -m unittest tests.engine.test_pslice_cli -v
+      - name: The translations of the engine's texts match the engine
+        if: matrix.variant == 'release'
+        run: python3 tools/setting_texts.py --pslice build/engine/pslice --orca engine/third_party/OrcaSlicer
       - name: Soak test (50 slices in one process)
         if: matrix.variant == 'release'
         run: |

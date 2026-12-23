@@ -78,6 +78,19 @@ class PsliceCliTests(unittest.TestCase):
         self.assertNotIn("inherits", keys)
         self.assertNotIn("machine_start_gcode", keys)
 
+    def test_list_setting_texts(self):
+        proc = subprocess.run([PSLICE, "--list-setting-texts"], capture_output=True, timeout=300)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(proc.stdout.endswith(b"\0"))
+        texts = proc.stdout.decode().split("\0")[:-1]
+        self.assertGreater(len(texts), 700)
+        self.assertEqual(len(texts), len(set(texts)))
+        self.assertTrue(all(texts))
+        # A label, a group, a unit, a choice, and a help text of more than one line.
+        for text in ("Layer height", "Quality", "mm/s", "Gyroid"):
+            self.assertIn(text, texts)
+        self.assertTrue(any("\n" in t for t in texts))
+
     def test_list_plates(self):
         proc = self.run_pslice("--list-plates", PROJECT)
         self.assertEqual(proc.returncode, 0, proc.stderr)
