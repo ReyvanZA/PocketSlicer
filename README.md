@@ -191,7 +191,7 @@ we learn from your feedback.
 | 29 | Translations: German, French, Spanish, Dutch and Simplified Chinese next to English, following the phone's language or a language chosen for the app (Android 13 and newer); setting names, help texts and choices come from OrcaSlicer's own translations. The app's own texts are AI translations, checked by an AI translation back to English made without the original; no native speaker has read them yet | Done |
 | 30 | Clear button in the Log screen: empties the log view, crash reports included, so only what happens from then on is shown until the app is closed (Refresh keeps it that way) | Done |
 | 31 | Tidier repository and a README in the app's six languages: the repository root holds only the README, licence and top-level folders (test corpus is now `tests/corpus`, the third-party notices are in `docs/`), and the README exists in English, German, French, Spanish, Dutch and Simplified Chinese ([docs/readme](docs/readme)) with a language switcher at the top. The translations were checked by an AI translation back to English made without the original | Done |
-| 32 | Beta 6: the release that carries the seven new features (OBJ, per-object settings, tablet layout, OctoPrint, calibration prints, STEP, translations). Version bumped; the tag and publishing wait for a last phone check | In progress |
+| 32 | Beta 6: the release that carries the seven new features (OBJ, per-object settings, tablet layout, OctoPrint, calibration prints, STEP, translations). Published as v0.9.0-beta.6 on 2026-12-23 | Done |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, sending to PrusaLink, and Play Store or F-Droid distribution.
