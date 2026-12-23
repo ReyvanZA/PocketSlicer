@@ -1,16 +1,24 @@
 package io.github.reyvanza.pocketslicer.model
 
+import androidx.annotation.StringRes
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.RoundingMode
 
 /** The calibration prints the engine makes. [id] is the engine's name for the test. */
-enum class CalibrationTest(val id: String, val ranged: Boolean, val modelName: String) {
-    TEMPERATURE("temperature", true, "Temperature tower"),
-    FLOW_RATE_1("flow-rate-1", false, "Flow rate test, pass 1"),
-    FLOW_RATE_2("flow-rate-2", false, "Flow rate test, pass 2"),
-    PRESSURE_ADVANCE("pressure-advance", true, "Pressure advance tower"),
-    RETRACTION("retraction", true, "Retraction tower");
+enum class CalibrationTest(val id: String, val ranged: Boolean, @StringRes private val title: Int) {
+    TEMPERATURE("temperature", true, R.string.calibration_name_temperature),
+    FLOW_RATE_1("flow-rate-1", false, R.string.calibration_name_flow_1),
+    FLOW_RATE_2("flow-rate-2", false, R.string.calibration_name_flow_2),
+    PRESSURE_ADVANCE("pressure-advance", true, R.string.calibration_name_pressure_advance),
+    RETRACTION("retraction", true, R.string.calibration_name_retraction);
+
+    val modelName: String get() = Texts.of(title)
+
+    /** The name its G-code file gets: the same in every language, as printers' screens lack many letters. */
+    val fileName: String get() = Texts.english(title)
 
     val unit: String
         get() = when (this) {
@@ -41,34 +49,34 @@ data class CalibrationPrint(
         get() {
             if (!test.ranged) return null
             val unit = if (test.unit.isEmpty()) "" else " ${test.unit}"
-            return "${number(start)} to ${number(end)}$unit in steps of ${number(step)}"
+            return Texts.of(R.string.calibration_range_text, number(start), number(end), unit, number(step))
         }
 
     /** What is wrong with the range, in the words of the form, or null. The engine checks the same. */
     fun problem(): String? {
         if (!test.ranged) return null
-        if (!start.isFinite() || !end.isFinite() || !step.isFinite()) return "Enter three numbers"
+        if (!start.isFinite() || !end.isFinite() || !step.isFinite()) return Texts.of(R.string.calibration_enter_three)
         return when (test) {
             CalibrationTest.TEMPERATURE -> when {
-                start > MAX_TEMPERATURE -> "The start can be $MAX_TEMPERATURE °C at most"
-                end < MIN_TEMPERATURE -> "The end must be $MIN_TEMPERATURE °C or more"
-                end > start - TEMPERATURE_STEP -> "The tower starts hot and ends cooler: the start must be at least $TEMPERATURE_STEP °C above the end"
-                start % TEMPERATURE_STEP != 0.0 || end % TEMPERATURE_STEP != 0.0 -> "The tower has a block for every $TEMPERATURE_STEP °C: use multiples of $TEMPERATURE_STEP"
+                start > MAX_TEMPERATURE -> Texts.of(R.string.calibration_start_at_most, MAX_TEMPERATURE)
+                end < MIN_TEMPERATURE -> Texts.of(R.string.calibration_end_at_least, MIN_TEMPERATURE)
+                end > start - TEMPERATURE_STEP -> Texts.of(R.string.calibration_starts_hot, TEMPERATURE_STEP)
+                start % TEMPERATURE_STEP != 0.0 || end % TEMPERATURE_STEP != 0.0 -> Texts.of(R.string.calibration_multiples, TEMPERATURE_STEP)
                 else -> null
             }
             CalibrationTest.PRESSURE_ADVANCE -> when {
-                start < 0 -> "The start must be 0 or more"
-                step < MIN_PRESSURE_ADVANCE_STEP -> "The step must be $MIN_PRESSURE_ADVANCE_STEP or more"
-                end < start + step -> "The end must be at least one step above the start"
-                end > MAX_PRESSURE_ADVANCE -> "The end can be ${number(MAX_PRESSURE_ADVANCE)} at most"
-                (end - start) / step > PRESSURE_ADVANCE_TOWER_STEPS + 1e-4 -> "The tower has room for $PRESSURE_ADVANCE_TOWER_STEPS steps: use a larger step or a shorter range"
+                start < 0 -> Texts.of(R.string.calibration_start_from_zero)
+                step < MIN_PRESSURE_ADVANCE_STEP -> Texts.of(R.string.calibration_step_at_least, MIN_PRESSURE_ADVANCE_STEP)
+                end < start + step -> Texts.of(R.string.calibration_one_step)
+                end > MAX_PRESSURE_ADVANCE -> Texts.of(R.string.calibration_end_at_most, number(MAX_PRESSURE_ADVANCE))
+                (end - start) / step > PRESSURE_ADVANCE_TOWER_STEPS + 1e-4 -> Texts.of(R.string.calibration_too_many_steps, PRESSURE_ADVANCE_TOWER_STEPS)
                 else -> null
             }
             CalibrationTest.RETRACTION -> when {
-                start < 0 -> "The start must be 0 mm or more"
-                step <= 0 -> "The step must be more than 0 mm"
-                end < start + step -> "The end must be at least one step above the start"
-                (end - start) / step > RETRACTION_TOWER_STEPS + 1e-4 -> "The tower has room for $RETRACTION_TOWER_STEPS steps: use a larger step or a shorter range"
+                start < 0 -> Texts.of(R.string.calibration_start_from_zero_mm)
+                step <= 0 -> Texts.of(R.string.calibration_step_above_zero)
+                end < start + step -> Texts.of(R.string.calibration_one_step)
+                (end - start) / step > RETRACTION_TOWER_STEPS + 1e-4 -> Texts.of(R.string.calibration_too_many_steps, RETRACTION_TOWER_STEPS)
                 else -> null
             }
             else -> null
@@ -157,18 +165,18 @@ object CalibrationResult {
 
     /** What is wrong with a result, or null. */
     fun problem(test: CalibrationTest, value: Double?): String? {
-        if (value == null || !value.isFinite()) return "Enter a number"
+        if (value == null || !value.isFinite()) return Texts.of(R.string.calibration_enter_number)
         return when (test) {
             CalibrationTest.TEMPERATURE ->
                 if (value < CalibrationPrint.MIN_TEMPERATURE || value > CalibrationPrint.MAX_TEMPERATURE || value != Math.rint(value)) {
-                    "Enter whole degrees from ${CalibrationPrint.MIN_TEMPERATURE} to ${CalibrationPrint.MAX_TEMPERATURE}"
+                    Texts.of(R.string.calibration_whole_degrees, CalibrationPrint.MIN_TEMPERATURE, CalibrationPrint.MAX_TEMPERATURE)
                 } else {
                     null
                 }
-            CalibrationTest.PRESSURE_ADVANCE -> if (value < 0 || value > 2) "Enter a value from 0 to 2" else null
-            CalibrationTest.RETRACTION -> if (value < 0 || value > 20) "Enter a length from 0 to 20 mm" else null
+            CalibrationTest.PRESSURE_ADVANCE -> if (value < 0 || value > 2) Texts.of(R.string.calibration_zero_to_two) else null
+            CalibrationTest.RETRACTION -> if (value < 0 || value > 20) Texts.of(R.string.calibration_zero_to_twenty) else null
             CalibrationTest.FLOW_RATE_1, CalibrationTest.FLOW_RATE_2 ->
-                if (value != Math.rint(value) || value.toInt() !in tiles(test)) "Choose the number on the best tile" else null
+                if (value != Math.rint(value) || value.toInt() !in tiles(test)) Texts.of(R.string.calibration_choose_tile) else null
         }
     }
 
@@ -188,29 +196,29 @@ object CalibrationResult {
                 // A first layer that is printed hotter or cooler stays as much hotter or cooler.
                 val first = if (old != null && oldFirst != null) value + (oldFirst - old) else value
                 listOf(
-                    Change("nozzle_temperature", "Nozzle temperature", first("nozzle_temperature"), CalibrationPrint.number(value)),
+                    Change("nozzle_temperature", Texts.of(R.string.setting_nozzle_temperature), first("nozzle_temperature"), CalibrationPrint.number(value)),
                     Change(
-                        "nozzle_temperature_initial_layer", "Nozzle temperature, first layer", first("nozzle_temperature_initial_layer"),
+                        "nozzle_temperature_initial_layer", Texts.of(R.string.setting_nozzle_temperature_first), first("nozzle_temperature_initial_layer"),
                         CalibrationPrint.number(first.coerceIn(CalibrationPrint.MIN_TEMPERATURE.toDouble(), CalibrationPrint.MAX_TEMPERATURE.toDouble())),
                     ),
                 )
             }
             CalibrationTest.PRESSURE_ADVANCE -> listOf(
-                Change("enable_pressure_advance", "Pressure advance", onOff(first("enable_pressure_advance")), "on"),
-                Change("pressure_advance", "Pressure advance value", first("pressure_advance"), CalibrationPrint.number(value)),
+                Change("enable_pressure_advance", Texts.of(R.string.setting_pressure_advance), onOff(first("enable_pressure_advance")), Texts.of(R.string.value_on)),
+                Change("pressure_advance", Texts.of(R.string.setting_pressure_advance_value), first("pressure_advance"), CalibrationPrint.number(value)),
             )
             CalibrationTest.RETRACTION -> {
                 // A material can have a retraction length of its own, which then goes before the printer's.
                 val own = number("filament_retraction_length")
                 if (own != null) {
-                    listOf(Change("filament_retraction_length", "Retraction length of the material", first("filament_retraction_length"), CalibrationPrint.number(value)))
+                    listOf(Change("filament_retraction_length", Texts.of(R.string.setting_retraction_material), first("filament_retraction_length"), CalibrationPrint.number(value)))
                 } else {
-                    listOf(Change("retraction_length", "Retraction length", first("retraction_length"), CalibrationPrint.number(value)))
+                    listOf(Change("retraction_length", Texts.of(R.string.setting_retraction_length), first("retraction_length"), CalibrationPrint.number(value)))
                 }
             }
             CalibrationTest.FLOW_RATE_1, CalibrationTest.FLOW_RATE_2 -> {
                 val old = number("filament_flow_ratio") ?: return emptyList()
-                listOf(Change("filament_flow_ratio", "Flow ratio", first("filament_flow_ratio"), CalibrationPrint.number(old * (100 + value) / 100)))
+                listOf(Change("filament_flow_ratio", Texts.of(R.string.setting_flow_ratio), first("filament_flow_ratio"), CalibrationPrint.number(old * (100 + value) / 100)))
             }
         }
     }
@@ -219,8 +227,8 @@ object CalibrationResult {
     fun values(changes: List<Change>): Map<String, String> = changes.associate { it.key to if (it.key == "enable_pressure_advance") "1" else it.new }
 
     private fun onOff(raw: String) = when (raw) {
-        "1", "true" -> "on"
-        "0", "false" -> "off"
+        "1", "true" -> Texts.of(R.string.value_on)
+        "0", "false" -> Texts.of(R.string.value_off)
         else -> raw
     }
 }

@@ -1,5 +1,6 @@
 package io.github.reyvanza.pocketslicer.ui
 
+import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.ModelEdit
 import io.github.reyvanza.pocketslicer.engine.ObjectSetting
@@ -13,6 +14,7 @@ import io.github.reyvanza.pocketslicer.service.JobResult
 import io.github.reyvanza.pocketslicer.service.ModelInspection
 import io.github.reyvanza.pocketslicer.service.SliceClient
 import io.github.reyvanza.pocketslicer.service.SliceJob
+import io.github.reyvanza.pocketslicer.text.Texts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -113,7 +115,7 @@ class SliceController(
     fun import(read: () -> ImportedModel) {
         if (busy) return
         if (uploading()) {
-            _state.update { it.copy(message = "Wait for the upload to the printer to finish") }
+            _state.update { it.copy(message = Texts.of(R.string.slice_wait_upload)) }
             return
         }
         val previous = _state.value
@@ -140,7 +142,7 @@ class SliceController(
                     it.copy(
                         model = previous.model,
                         phase = if (previous.model != null) Phase.Ready else Phase.NoModel,
-                        message = "Could not open the file: ${ErrorText.clean(e.message ?: e.javaClass.simpleName)}",
+                        message = Texts.of(R.string.file_not_opened_why, ErrorText.clean(e.message ?: e.javaClass.simpleName)),
                     )
                 }
             }
@@ -211,13 +213,13 @@ class SliceController(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            resumed?.let { JobResult(it.id, JobResult.Status.FAILED, "Lost the running slice: ${e.message ?: e.javaClass.simpleName}") }
+            resumed?.let { JobResult(it.id, JobResult.Status.FAILED, Texts.of(R.string.slice_lost_why, e.message ?: e.javaClass.simpleName)) }
         }
         val job = resumed ?: return
         running = null
         finish(
             job, model, File(job.gcodePath), restored.thumbnail, null, emptyList(),
-            result ?: JobResult(job.id, JobResult.Status.FAILED, "Lost the running slice"),
+            result ?: JobResult(job.id, JobResult.Status.FAILED, Texts.of(R.string.slice_lost)),
         )
     }
 
@@ -240,7 +242,7 @@ class SliceController(
         val loaded = known?.takeIf { it.profilePath == path }?.basics
         val chosen = if (known != null && loaded == null) QuickSettings() else s.settings
         val queued = SliceJob(
-            nextJobId++, model.file.path, gcode.path, model.displayName, s.advanced, path,
+            nextJobId++, model.file.path, gcode.path, model.title, s.advanced, path,
             plateIndex = s.plate, centerOnBed = s.centerOnBed, layFlat = s.layFlat, scale = s.scale, edits = s.edits,
             useObjectSettings = s.useObjectSettings,
         )
@@ -270,8 +272,8 @@ class SliceController(
             }
             if (basics == null && chosen != QuickSettings()) {
                 running = null
-                val reason = ErrorText.clean(unread?.message ?: "unknown error")
-                _state.update { it.copy(phase = Phase.Failed("Could not read the profile, so the chosen settings were not applied and nothing was sliced: $reason")) }
+                val reason = ErrorText.clean(unread?.message ?: Texts.of(R.string.unknown_error))
+                _state.update { it.copy(phase = Phase.Failed(Texts.of(R.string.slice_profile_not_read, reason))) }
                 return@launch
             }
             if (loaded == null && basics != null && path == profilePath()) {
@@ -286,7 +288,7 @@ class SliceController(
                 val more = issues.count { it.error } - 1
                 running = null
                 _state.update {
-                    it.copy(phase = Phase.Failed(first.text + if (more > 0) " ($more more setting${if (more == 1) "" else "s"} to fix.)" else ""))
+                    it.copy(phase = Phase.Failed(if (more > 0) "${first.text} ${Texts.plural(R.plurals.settings_more_to_fix, more, more)}" else first.text))
                 }
                 return@launch
             }
@@ -300,7 +302,7 @@ class SliceController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                "Could not prepare the output folder: ${e.message ?: e.javaClass.simpleName}"
+                Texts.of(R.string.slice_no_folder, e.message ?: e.javaClass.simpleName)
             }
             if (prepared != null) {
                 running = null
@@ -312,7 +314,7 @@ class SliceController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                JobResult(job.id, JobResult.Status.FAILED, "Could not start slicing: ${e.message ?: e.javaClass.simpleName}")
+                JobResult(job.id, JobResult.Status.FAILED, Texts.of(R.string.slice_not_started, e.message ?: e.javaClass.simpleName))
             } finally {
                 running = null
             }
@@ -360,7 +362,7 @@ class SliceController(
                     JobResult.Status.CANCELED -> Phase.Ready
                     JobResult.Status.FAILED, JobResult.Status.ENGINE_CRASHED -> Phase.Failed(ErrorText.clean(result.error))
                 },
-                message = if (result.status == JobResult.Status.CANCELED) "Slicing canceled" else null,
+                message = if (result.status == JobResult.Status.CANCELED) Texts.of(R.string.slice_canceled) else null,
             )
         }
     }
@@ -371,11 +373,11 @@ class SliceController(
     } catch (e: CancellationException) {
         throw e
     } catch (e: GcodePreview.TooLargeException) {
-        EngineMessage(EngineMessage.Severity.WARNING, "The G-code has no thumbnail: the part has too many moves to draw")
+        EngineMessage(EngineMessage.Severity.WARNING, Texts.of(R.string.thumbnail_too_many_moves))
     } catch (e: Exception) {
-        EngineMessage(EngineMessage.Severity.WARNING, "The G-code has no thumbnail: ${ErrorText.clean(e.message ?: e.javaClass.simpleName)}")
+        EngineMessage(EngineMessage.Severity.WARNING, Texts.of(R.string.thumbnail_failed, ErrorText.clean(e.message ?: e.javaClass.simpleName)))
     } catch (e: OutOfMemoryError) {
-        EngineMessage(EngineMessage.Severity.WARNING, "The G-code has no thumbnail: the phone ran out of memory drawing it")
+        EngineMessage(EngineMessage.Severity.WARNING, Texts.of(R.string.thumbnail_no_memory))
     }
 
     fun setThumbnail(on: Boolean) {
@@ -402,12 +404,12 @@ class SliceController(
         scope.launch {
             val result = runCatching {
                 withContext(io) {
-                    val out = open() ?: error("Could not open the destination")
+                    val out = open() ?: error(Texts.of(R.string.save_no_destination))
                     out.use { o -> sliced.gcode.inputStream().use { it.copyTo(o) } }
                 }
             }
             _state.update {
-                it.copy(message = result.fold({ "Saved $savedName" }, { e -> "Could not save: ${e.message ?: e.javaClass.simpleName}" }))
+                it.copy(message = result.fold({ Texts.of(R.string.save_done, savedName) }, { e -> Texts.of(R.string.save_failed, e.message ?: e.javaClass.simpleName) }))
             }
         }
     }
@@ -477,7 +479,7 @@ class SliceController(
                     reading = null,
                     edits = if (droppedEdits) emptyList() else st.edits,
                     selectedCopy = if (droppedEdits) null else st.selectedCopy,
-                    message = if (droppedEdits) "Changes made in the 3D view could not be applied and were dropped." else st.message,
+                    message = if (droppedEdits) Texts.of(R.string.edits_dropped) else st.message,
                     inspecting = false,
                     preview = if (inspection.ok) preview else st.preview,
                     previewError = when {
@@ -511,7 +513,7 @@ class SliceController(
         _state.update {
             UiState(
                 phase = Phase.NoModel, profile = it.profile, settings = it.settings, advanced = it.advanced, thumbnail = it.thumbnail,
-                message = "Stopped reading ${s.model.displayName}",
+                message = Texts.of(R.string.reading_stopped, s.model.title),
             )
         }
     }
@@ -562,13 +564,13 @@ class SliceController(
         val s = _state.value
         if (busy || s.model == null || s.inspecting) return false
         if (isCalibration && edit is ModelEdit.LayOnFace) {
-            _state.update { it.copy(message = "A calibration print must stand upright. It can be moved and turned.") }
+            _state.update { it.copy(message = Texts.of(R.string.calibration_upright)) }
             return false
         }
         val next = s.edits.withEdit(edit)
         if (next == s.edits) {
             if (ModelEdit.valid(edit) && s.edits.size >= ModelEdit.MAX_EDITS) {
-                _state.update { it.copy(message = "Too many changes to the model. Undo some first.") }
+                _state.update { it.copy(message = Texts.of(R.string.edits_too_many)) }
             }
             return false
         }

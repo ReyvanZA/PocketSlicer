@@ -1,6 +1,7 @@
 package io.github.reyvanza.pocketslicer.ui
 
 import io.github.reyvanza.pocketslicer.engine.SettingDef
+import io.github.reyvanza.pocketslicer.profile.PresetEdits
 import io.github.reyvanza.pocketslicer.service.SliceClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -19,20 +20,9 @@ data class AdvancedState(
     val query: String = "",
     val showAll: Boolean = false,
 ) {
-    fun visible(changed: Set<String> = emptySet()): List<Pair<String, List<SettingDef>>> {
-        val words = query.trim().lowercase().split(WHITESPACE).filter { it.isNotEmpty() }
-        return defs.asSequence()
-            .filter { showAll || words.isNotEmpty() || it.mode == "simple" || it.key in changed }
-            .filter { d ->
-                val text = "${d.label} ${d.key} ${d.category} ${d.tooltip}".lowercase()
-                words.all { it in text }
-            }
-            .groupBy { it.category }
-            .toList()
-    }
+    fun visible(changed: Set<String> = emptySet()): List<Pair<String, List<SettingDef>>> =
+        PresetEdits.visible(defs, showAll, query, changed)
 }
-
-private val WHITESPACE = Regex("\\s+")
 
 class AdvancedSettingsController(
     private val scope: CoroutineScope,

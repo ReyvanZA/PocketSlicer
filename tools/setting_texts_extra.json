@@ -1,0 +1,32 @@
+{
+  "de": {
+    "Reading the STEP file": "STEP-Datei wird gelesen",
+    "Support: fix holes at layer %d": "Stützen: Löcher in Schicht %d schließen",
+    "Support: generate polygons at layer %d": "Stützen: Polygone in Schicht %d erzeugen",
+    "Support: generate toolpath at layer %d": "Stützen: Werkzeugweg in Schicht %d erzeugen"
+  },
+  "es": {
+    "Reading the STEP file": "Leyendo el archivo STEP",
+    "Support: fix holes at layer %d": "Soportes: cerrando huecos en la capa %d",
+    "Support: generate polygons at layer %d": "Soportes: generando polígonos en la capa %d",
+    "Support: generate toolpath at layer %d": "Soportes: generando la trayectoria en la capa %d"
+  },
+  "fr": {
+    "Reading the STEP file": "Lecture du fichier STEP",
+    "Support: fix holes at layer %d": "Supports : correction des trous à la couche %d",
+    "Support: generate polygons at layer %d": "Supports : génération des polygones à la couche %d",
+    "Support: generate toolpath at layer %d": "Supports : génération du parcours à la couche %d"
+  },
+  "nl": {
+    "Reading the STEP file": "STEP-bestand lezen",
+    "Support: fix holes at layer %d": "Ondersteuning: gaten in laag %d dichten",
+    "Support: generate polygons at layer %d": "Ondersteuning: polygonen van laag %d maken",
+    "Support: generate toolpath at layer %d": "Ondersteuning: printpad van laag %d maken"
+  },
+  "zh-rCN": {
+    "Reading the STEP file": "正在读取 STEP 文件",
+    "Support: fix holes at layer %d": "支撑：修复第 %d 层的孔洞",
+    "Support: generate polygons at layer %d": "支撑：生成第 %d 层的多边形",
+    "Support: generate toolpath at layer %d": "支撑：生成第 %d 层的走线路径"
+  }
+}

@@ -37,7 +37,7 @@ class AboutTest {
             compose.onNode(hasText("GNU AFFERO GENERAL PUBLIC LICENSE", substring = true)).assertExists()
             compose.onNodeWithText("‹ Back").performClick()
             compose.onNodeWithTag("notices").performClick()
-            compose.onNode(hasText("OrcaSlicer 2.5.3", substring = true)).assertExists()
+            compose.onNode(hasText("OrcaSlicer 2.5.3 libslic3r", substring = true)).assertExists()
             compose.onNodeWithText("‹ Back").performClick()
 
             compose.onNodeWithTag("crashReports").performScrollTo().assertIsOff().performClick().assertIsOn()

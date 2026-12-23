@@ -44,11 +44,15 @@ instrumentation tests in android/app/src/androidTest:
   panes on every destination, and a narrow window keeps the bar.
 - RotationTest: turning the phone keeps a running slice, an open sheet, the
   viewing angle and the chosen layer.
+- LanguagesTest: Android picks the texts of the phone's language, English when the app
+  does not have it, and each language has its table of engine texts;
 - ObjectSettingsTest: a project's own object settings are listed and used by
   the engine process, shown on the model card, and left out with its switch.
 
 The screen is kept awake and unlocked for the run (the phone's stay-on setting is
-restored afterwards), because a sleeping phone fails UI tests.
+restored afterwards), because a sleeping phone fails UI tests. The app speaks English
+for the run, whatever the phone's language, because the tests look for its English texts;
+a language chosen for the app before is set again afterwards.
 
 Prints each test's result and the memory readings the cycle test logs. Both
 APKs are uninstalled afterwards unless --keep-installed (the app itself is
@@ -57,6 +61,7 @@ Exit status: 0 all tests pass, 1 a test fails, 2 usage or adb error.
 """
 import argparse
 import re
+import signal
 import sys
 from pathlib import Path
 
@@ -129,6 +134,17 @@ def keep_awake(adb):
 def restore_awake(adb, previous):
     adb.shell(f"settings put global stay_on_while_plugged_in {previous}", check=False)
 
+def speak_english(adb):
+    """The languages set for the app itself, before English is set for the tests (Android 13 and newer)."""
+    said = adb.shell(f"cmd locale get-app-locales {PACKAGE}", check=False).stdout
+    found = re.search(r"\[([A-Za-z0-9,\-]*)\]", said)
+    adb.shell(f"cmd locale set-app-locales {PACKAGE} --locales en", check=False)
+    return found.group(1) if found else ""
+
+def restore_language(adb, previous):
+    chosen = f" --locales {previous}" if previous else ""
+    adb.shell(f"cmd locale set-app-locales {PACKAGE}{chosen}", check=False)
+
 def main(argv=None, adb_factory=Adb):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--apk", required=True, type=Path)
@@ -146,12 +162,14 @@ def main(argv=None, adb_factory=Adb):
     adb = adb_factory(args.adb, args.serial)
     had_app = True
     awake = None
+    language = None
     try:
         awake = keep_awake(adb)
         listed = adb.shell(f"pm list packages {PACKAGE}").stdout.splitlines()
         had_app = f"package:{PACKAGE}" in (line.strip() for line in listed)
         adb.run("install", "-r", "-t", str(args.apk))
         adb.run("install", "-r", "-t", str(args.test_apk))
+        language = speak_english(adb)
         adb.run("logcat", "-c", check=False)
         target = ""
         if args.test_class:
@@ -165,6 +183,8 @@ def main(argv=None, adb_factory=Adb):
     finally:
         if awake is not None:
             restore_awake(adb, awake)
+        if language is not None:
+            restore_language(adb, language)
         if not args.keep_installed:
             adb.run("uninstall", TEST_PACKAGE, check=False)
             if not had_app:
@@ -182,5 +202,10 @@ def main(argv=None, adb_factory=Adb):
         print(proc.stdout.strip())
     return 0 if ok else 1
 
+def stop(signum, _frame):
+    """A run cut short (by `timeout`, for one) still puts the phone's settings back: see main's finally."""
+    sys.exit(128 + signum)
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, stop)
     sys.exit(main())

@@ -4,6 +4,7 @@ import io
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -70,9 +71,10 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(gate.memory_lines(logcat), ["cycle 1: engine pid 9 rss 100 KiB"])
 
 class FakeAdb:
-    def __init__(self, installed=False, instrument=None):
+    def __init__(self, installed=False, instrument=None, app_locales=""):
         self.calls = []
         self.installed = installed
+        self.app_locales = app_locales
         self.instrument = instrument or "\n".join(status_block(CLS, "a", 0) + FINISHED)
 
     def __call__(self, cmd, capture_output, text):
@@ -85,6 +87,8 @@ class FakeAdb:
             out = f"package:{gate.PACKAGE}\npackage:{gate.PACKAGE}.other\n" if self.installed else ""
         elif args[0] == "shell" and args[1].startswith("am instrument"):
             out = self.instrument
+        elif args[0] == "shell" and args[1].startswith("cmd locale get-app-locales"):
+            out = self.app_locales
         return subprocess.CompletedProcess(cmd, 0, out, "")
 
 class MainTests(unittest.TestCase):
@@ -132,6 +136,44 @@ class MainTests(unittest.TestCase):
         self.assertIn(["adb", "shell", "settings put global stay_on_while_plugged_in 0"], fake.calls)
         self.assertLess(fake.calls.index(["adb", "shell", "svc power stayon true"]),
                         fake.calls.index(["adb", "shell", f"am instrument -w -r {gate.RUNNER}"]))
+
+    def test_the_app_speaks_english_for_the_run_and_then_its_own_language_again(self):
+        run = ["adb", "shell", f"am instrument -w -r {gate.RUNNER}"]
+        english = ["adb", "shell", f"cmd locale set-app-locales {gate.PACKAGE} --locales en"]
+        for said, after in ((f"Locales for {gate.PACKAGE} for user 0 are [de-DE]", " --locales de-DE"),
+                            (f"Locales for {gate.PACKAGE} for user 0 are []", ""),
+                            ("cmd: Can't find service: locale", "")):
+            with self.subTest(said):
+                fake = FakeAdb(installed=True, app_locales=said)
+                self.main(fake)
+                back = ["adb", "shell", f"cmd locale set-app-locales {gate.PACKAGE}{after}"]
+                self.assertLess(fake.calls.index(english), fake.calls.index(run))
+                self.assertLess(fake.calls.index(run), fake.calls.index(back))
+
+    def test_a_run_that_is_cut_short_puts_the_phone_back(self):
+        # A stand-in for adb that answers at once, but hangs in the tests.
+        log = Path(self.apk.parent, "calls")
+        adb = Path(self.apk.parent, "adb")
+        adb.write_text(f"""#!/bin/sh
+echo "$*" >> '{log}'
+case "$*" in
+  *get-app-locales*) echo 'are [de-DE]' ;;
+  *"am instrument"*) exec sleep 60 ;;
+esac
+""")
+        adb.chmod(0o755)
+        run = subprocess.Popen([sys.executable, gate.__file__, "--apk", str(self.apk), "--test-apk", str(self.test_apk), "--adb", str(adb)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(run.kill)
+        deadline = time.monotonic() + 30
+        while not (log.is_file() and "am instrument" in log.read_text()):
+            self.assertLess(time.monotonic(), deadline, "the tests never started")
+            time.sleep(0.05)
+        run.terminate()
+        self.assertEqual(run.wait(30), 128 + 15)
+        after = log.read_text().split("am instrument", 1)[1]
+        self.assertIn(f"set-app-locales {gate.PACKAGE} --locales de-DE", after)
+        self.assertIn("stay_on_while_plugged_in", after)
 
     def test_failing_test_fails_the_gate(self):
         fake = FakeAdb(instrument="\n".join(status_block(CLS, "a", -2, "boom") + FINISHED))

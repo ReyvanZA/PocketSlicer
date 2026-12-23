@@ -13,12 +13,14 @@ import android.os.Messenger
 import android.os.RemoteException
 import android.util.Log
 import androidx.core.content.ContextCompat
+import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.EngineJson
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.SettingDef
 import io.github.reyvanza.pocketslicer.engine.Progress
 import io.github.reyvanza.pocketslicer.model.ModelType
+import io.github.reyvanza.pocketslicer.text.Texts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -131,7 +133,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     }
 
     override suspend fun slice(job: SliceJob, onProgress: (Progress) -> Unit): JobResult {
-        check(pending == null) { "A slice is already running" }
+        check(pending == null) { Texts.of(R.string.slice_already_running) }
         val p = Pending(job, onProgress)
         pending = p
         try {
@@ -155,7 +157,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 }
             } catch (e: Exception) {
                 if (!p.result.isCompleted && !p.engineDied) {
-                    p.result.complete(JobResult(job.id, JobResult.Status.FAILED, "Could not start the slicing engine: ${e.message}"))
+                    p.result.complete(JobResult(job.id, JobResult.Status.FAILED, Texts.of(R.string.engine_not_started, e.message)))
                 }
             }
             return p.result.await()
@@ -203,7 +205,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             )
             return reply(request.answer, RUNNING_TIMEOUT_MS)
         } catch (e: RemoteException) {
-            throw IllegalStateException("The engine process stopped", e)
+            throw IllegalStateException(Texts.of(R.string.engine_stopped), e)
         } finally {
             runningRequests.remove(id)
         }
@@ -229,7 +231,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return ProfileOutcome(false, "Could not start the slicing engine: ${e.message}")
+                return ProfileOutcome(false, Texts.of(R.string.engine_not_started, e.message))
             }
             try {
                 m.send(
@@ -244,7 +246,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             return try {
                 reply(answer, IMPORT_TIMEOUT_MS)
             } catch (e: EngineTimeoutException) {
-                ProfileOutcome(false, e.message ?: "The engine did not answer")
+                ProfileOutcome(false, e.message ?: Texts.of(R.string.engine_no_answer))
             }
         } finally {
             profileRequests.remove(request.id)
@@ -281,7 +283,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return ModelInspection(false, "Could not start the slicing engine: ${e.message}")
+                return ModelInspection(false, Texts.of(R.string.engine_not_started, e.message))
             }
             // Stopped while the engine was still starting: it is not asked at all.
             if (readings.isStopped(request.id)) return ModelInspection(false, SliceJobRunner.CANCELED)
@@ -298,7 +300,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             return try {
                 reply(answer, InspectTimeout.forModel(modelPath), own = request.id)
             } catch (e: EngineTimeoutException) {
-                ModelInspection(false, e.message ?: "The engine did not answer")
+                ModelInspection(false, e.message ?: Texts.of(R.string.engine_no_answer))
             }
         } finally {
             inspectRequests.remove(request.id)
@@ -324,7 +326,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             )
             return reply(request, QUERY_TIMEOUT_MS).also { defsCache = it }
         } catch (e: RemoteException) {
-            throw IllegalStateException("The engine process stopped", e)
+            throw IllegalStateException(Texts.of(R.string.engine_stopped), e)
         } finally {
             defsRequests.remove(id)
         }
@@ -356,7 +358,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             )
             return reply(request, QUERY_TIMEOUT_MS)
         } catch (e: RemoteException) {
-            throw IllegalStateException("The engine process stopped", e)
+            throw IllegalStateException(Texts.of(R.string.engine_stopped), e)
         } finally {
             valueRequests.remove(id)
         }
@@ -401,7 +403,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             if (!bound) {
                 app.unbindService(connection)
                 connected = null
-                throw IllegalStateException("Could not start the slicing engine")
+                throw IllegalStateException(Texts.of(R.string.engine_not_started_short))
             }
         }
         return try {
@@ -500,7 +502,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 if (defs != null) {
                     request.complete(defs)
                 } else {
-                    request.completeExceptionally(IllegalStateException(msg.data.getString(SliceProtocol.KEY_ERROR) ?: "The engine sent no settings list"))
+                    request.completeExceptionally(IllegalStateException(msg.data.getString(SliceProtocol.KEY_ERROR) ?: Texts.of(R.string.engine_no_settings_list)))
                 }
             }
             SliceProtocol.MSG_PROFILE_VALUES -> {
@@ -510,7 +512,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 if (values != null) {
                     request.complete(values)
                 } else {
-                    request.completeExceptionally(IllegalStateException(error ?: "The engine sent no settings"))
+                    request.completeExceptionally(IllegalStateException(error ?: Texts.of(R.string.engine_no_settings)))
                 }
             }
             SliceProtocol.MSG_PID -> {
@@ -549,15 +551,15 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         }
         val waiting = valueRequests.values.toList()
         valueRequests.clear()
-        waiting.forEach { it.completeExceptionally(IllegalStateException("The engine process stopped")) }
+        waiting.forEach { it.completeExceptionally(IllegalStateException(Texts.of(R.string.engine_stopped))) }
         val waitingDefs = defsRequests.values.toList()
         defsRequests.clear()
-        waitingDefs.forEach { it.completeExceptionally(IllegalStateException("The engine process stopped")) }
-        pidRequest?.completeExceptionally(IllegalStateException("The engine process stopped"))
+        waitingDefs.forEach { it.completeExceptionally(IllegalStateException(Texts.of(R.string.engine_stopped))) }
+        pidRequest?.completeExceptionally(IllegalStateException(Texts.of(R.string.engine_stopped)))
         pidRequest = null
         val asking = runningRequests.values.toList()
         runningRequests.clear()
-        asking.forEach { it.answer.completeExceptionally(IllegalStateException("The engine process stopped")) }
+        asking.forEach { it.answer.completeExceptionally(IllegalStateException(Texts.of(R.string.engine_stopped))) }
         stray?.ended?.complete(Unit)
         stray = null
         connected?.completeExceptionally(EngineDiedException())
@@ -592,9 +594,9 @@ internal object InspectTimeout {
     }
 }
 
-class EngineDiedException : IllegalStateException("The engine process stopped")
+class EngineDiedException : IllegalStateException(Texts.of(R.string.engine_stopped))
 
-class EngineTimeoutException : IllegalStateException("The slicing engine did not answer in time")
+class EngineTimeoutException : IllegalStateException(Texts.of(R.string.engine_too_slow))
 
 internal suspend fun <T> awaitReply(answer: CompletableDeferred<T>, timeoutMs: Long, onTimeout: () -> Unit): T {
     val value = withTimeoutOrNull(timeoutMs) { answer.await() }

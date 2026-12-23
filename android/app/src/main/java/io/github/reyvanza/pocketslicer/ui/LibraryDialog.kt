@@ -34,7 +34,7 @@ fun LibraryDialog(kind: PresetKind, baseName: String, onAdd: (itemId: String) ->
     val tag = kind.name.lowercase()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.library_title, stringResource(chipTitle(kind)).lowercase())) },
+        title = { Text(stringResource(if (kind == PresetKind.PRINTER) R.string.library_title_printer else R.string.library_title_material)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(R.string.library_hint, baseName), style = MaterialTheme.typography.bodySmall)

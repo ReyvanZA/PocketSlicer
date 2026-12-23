@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.ui
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -52,7 +54,7 @@ object Format {
 
     fun scaleProblem(text: String): String? =
         if (parsePercent(text) != null) null
-        else "Enter a scale from ${percent(SliceController.MIN_SCALE)} to ${percent(SliceController.MAX_SCALE)} %"
+        else Texts.of(R.string.scale_range, percent(SliceController.MIN_SCALE), percent(SliceController.MAX_SCALE))
 
     fun number(v: Double): String =
         if (v == Math.rint(v) && kotlin.math.abs(v) < 1e15) v.toLong().toString()

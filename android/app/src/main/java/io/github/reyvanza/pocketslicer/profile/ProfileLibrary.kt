@@ -1,5 +1,9 @@
 package io.github.reyvanza.pocketslicer.profile
 
+import androidx.annotation.StringRes
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
+
 object ProfileLibrary {
     enum class Kind(val preset: PresetKind) { PRINTER(PresetKind.PRINTER), MATERIAL(PresetKind.MATERIAL) }
 
@@ -16,23 +20,25 @@ object ProfileLibrary {
         val id: String,
         val kind: Kind,
         val name: String,
-        val summary: String,
         val settings: List<Setting>,
-    )
+        private val describe: () -> String,
+    ) {
+        val summary: String get() = describe()
+    }
 
     private fun scalar(key: String, value: String) = Setting(key, value, Shape.SCALAR)
     private fun num(key: String, value: String) = Setting(key, value, Shape.NUMBERS)
     private fun text(key: String, value: String) = Setting(key, value, Shape.STRINGS)
 
     private fun printer(id: String, name: String, x: Int, y: Int, z: Int) = Item(
-        id, Kind.PRINTER, name, "${x} × $y mm bed, ${z} mm tall",
+        id, Kind.PRINTER, name,
         listOf(
             scalar("printer_settings_id", name),
             scalar("printable_area", "0x0,${x}x0,${x}x$y,0x$y"),
             scalar("printable_height", z.toString()),
             scalar("bed_exclude_area", "0x0"),
         ),
-    )
+    ) { Texts.of(R.string.library_printer, x, y, z) }
 
     private fun material(
         id: String,
@@ -47,14 +53,14 @@ object ProfileLibrary {
         flow: String,
         maxFlow: String,
         range: Pair<Int, Int>,
-        summary: String,
+        @StringRes summary: Int = R.string.library_material,
     ): Item {
         val plates = listOf("hot_plate_temp", "textured_plate_temp", "cool_plate_temp", "eng_plate_temp", "supertack_plate_temp")
         val bedSettings = plates.flatMap { key ->
             listOf(num(key, bed.toString()), num("${key}_initial_layer", bed.toString()))
         }
         return Item(
-            id, Kind.MATERIAL, name, summary,
+            id, Kind.MATERIAL, name,
             listOf(
                 text("filament_settings_id", name),
                 text("filament_type", type),
@@ -69,7 +75,7 @@ object ProfileLibrary {
                 num("filament_flow_ratio", flow),
                 num("filament_max_volumetric_speed", maxFlow),
             ) + bedSettings,
-        )
+        ) { Texts.of(summary, nozzle, bed) }
     }
 
     val printers: List<Item> = listOf(
@@ -82,11 +88,11 @@ object ProfileLibrary {
     )
 
     val materials: List<Item> = listOf(
-        material("pla", "Generic PLA", "PLA", 215, 60, 100, 100, 1, "1.24", "0.98", "12", 190 to 240, "215 °C nozzle, 60 °C bed"),
-        material("petg", "Generic PETG", "PETG", 240, 75, 40, 70, 3, "1.27", "0.95", "9", 220 to 260, "240 °C nozzle, 75 °C bed"),
-        material("abs", "Generic ABS", "ABS", 250, 100, 0, 0, 3, "1.04", "0.95", "12", 230 to 280, "250 °C nozzle, 100 °C bed, no fan"),
-        material("asa", "Generic ASA", "ASA", 255, 100, 0, 20, 3, "1.07", "0.95", "12", 230 to 285, "255 °C nozzle, 100 °C bed, little fan"),
-        material("tpu", "Generic TPU", "TPU", 225, 50, 50, 100, 2, "1.22", "1", "3.2", 200 to 250, "225 °C nozzle, 50 °C bed, slow"),
+        material("pla", "Generic PLA", "PLA", 215, 60, 100, 100, 1, "1.24", "0.98", "12", 190 to 240),
+        material("petg", "Generic PETG", "PETG", 240, 75, 40, 70, 3, "1.27", "0.95", "9", 220 to 260),
+        material("abs", "Generic ABS", "ABS", 250, 100, 0, 0, 3, "1.04", "0.95", "12", 230 to 280, R.string.library_material_no_fan),
+        material("asa", "Generic ASA", "ASA", 255, 100, 0, 20, 3, "1.07", "0.95", "12", 230 to 285, R.string.library_material_little_fan),
+        material("tpu", "Generic TPU", "TPU", 225, 50, 50, 100, 2, "1.22", "1", "3.2", 200 to 250, R.string.library_material_slow),
     )
 
     fun find(id: String, kind: Kind): Item? = (if (kind == Kind.PRINTER) printers else materials).firstOrNull { it.id == id }

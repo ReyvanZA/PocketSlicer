@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.printer
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -109,7 +111,7 @@ internal class PrinterHttp(
             throw when (watch.stopped) {
                 UploadWatch.Stop.CANCELED -> UploadCanceledException()
                 UploadWatch.Stop.STALLED -> PrinterException(
-                    "The upload stopped: the printer at ${config.address.host} took no data for ${stallTimeoutMs / 1000} seconds. Is it still on and on the network?",
+                    Texts.of(R.string.upload_stalled, config.address.host, stallTimeoutMs / 1000),
                     e,
                 )
                 null -> explain(e, config)
@@ -200,15 +202,15 @@ internal class PrinterHttp(
 
     private fun explain(e: IOException, config: PrinterConfig): IOException = when (e) {
         is PrinterException -> e
-        is UnknownHostException -> PrinterException("Could not find the printer at ${config.address.host}. Check the address.", e)
+        is UnknownHostException -> PrinterException(Texts.of(R.string.printer_not_found, config.address.host), e)
         is ConnectException, is SocketTimeoutException ->
-            PrinterException("Could not reach the printer at ${config.address.host}. Is the phone on the same network, and the printer on?", e)
-        else -> PrinterException("Could not talk to the printer: ${e.message ?: e.javaClass.simpleName}", e)
+            PrinterException(Texts.of(R.string.printer_unreachable, config.address.host), e)
+        else -> PrinterException(Texts.of(R.string.printer_no_talk, e.message ?: e.javaClass.simpleName), e)
     }
 
     companion object {
         private const val MAX_RESPONSE_BYTES = 1 shl 20
-        private const val FILE_CHANGED = "The G-code changed while it was being sent. Slice again and send it once more."
+        private val FILE_CHANGED get() = Texts.of(R.string.upload_file_changed)
 
         private fun InputStream.readLimited(): String {
             val out = java.io.ByteArrayOutputStream()
@@ -256,11 +258,14 @@ internal class PrinterHttp(
         fun redirectMessage(location: String?, config: PrinterConfig, opensWith: String): String {
             val target = redirectTarget(location, config)
             return if (target == null) {
-                "The printer sent the app to another address. Use the address you open $opensWith with."
+                Texts.of(R.string.printer_redirect, opensWith)
             } else {
-                "The printer answered from another address, $target. Change the printer address (keep any path you use) and try again. The app does not follow it, so the API key is not sent anywhere else."
+                Texts.of(R.string.printer_redirect_to, target)
             }
         }
+
+        fun errorMessage(code: Int, message: String?): String =
+            if (message == null) Texts.of(R.string.printer_error, code) else Texts.of(R.string.printer_error_message, code, message)
 
         fun isRedirect(code: Int): Boolean = code == 301 || code == 302 || code == 303 || code == 307 || code == 308
     }

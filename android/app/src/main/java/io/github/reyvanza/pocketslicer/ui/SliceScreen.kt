@@ -75,6 +75,7 @@ import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.Progress
 import io.github.reyvanza.pocketslicer.printer.WebcamClient
 import io.github.reyvanza.pocketslicer.printer.WebcamSource
+import io.github.reyvanza.pocketslicer.text.EngineTexts
 import java.io.File
 
 @Composable
@@ -177,6 +178,11 @@ fun SliceScreen(
     val chipSheets = rememberChipSheets()
     val printConfirms = rememberPrintConfirms()
     var modelOpen by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    // The card of a model that cannot be read is open until it is closed, whatever was chosen for others.
+    val unreadable = ModelNotices.unreadable(wasRead = state.inspection != null, state.notices)
+    var unreadableOpen by rememberSaveable(state.model) { mutableStateOf(true) }
+    val cardOpen = { byDefault: Boolean -> if (unreadable) unreadableOpen else modelOpen ?: byDefault }
+    val onCardOpen = { open: Boolean -> if (unreadable) unreadableOpen = open else modelOpen = open }
     var saveOpen by rememberSaveable { mutableStateOf(false) }
     var calibrationOpen by rememberSaveable { mutableStateOf(false) }
     var calibrationResultOpen by rememberSaveable { mutableStateOf(false) }
@@ -262,7 +268,7 @@ fun SliceScreen(
             else -> Unit
         }
     }
-    val chips: @Composable () -> Unit = {
+    val chips: @Composable (Boolean) -> Unit = { wrap ->
         ProfileChipRow(
             profileState = profileState,
             enabled = PhoneLayout.chipsEnabled(phase, uploading, profileState.busy),
@@ -271,6 +277,7 @@ fun SliceScreen(
             onEdit = onEditProfile,
             onAddFromLibrary = profiles::addFromLibrary,
             sheets = chipSheets,
+            wrap = wrap,
         )
     }
     val settings: @Composable () -> Unit = {
@@ -345,22 +352,31 @@ fun SliceScreen(
         ) { padding ->
             if (!layout.wide) {
                 when (destination) {
-                    Destination.PREPARE -> Column(Modifier.fillMaxSize().padding(padding).testTag("onePane")) {
-                        PreviewTab(state, Modifier.fillMaxWidth().weight(1f), toolpathCache, editActions, previewView)
-                        importStatus()
-                        if (state.model != null) {
-                            ModelPanel(
-                                state, profileState, controller, busy, onUseProjectSettings,
-                                open = modelOpen ?: false, onOpen = { modelOpen = it }, scrollsInside = true,
-                                onCalibrationResult = { calibrationResultOpen = true },
+                    Destination.PREPARE -> PreviewTab(
+                        state, toolpathCache = toolpathCache, actions = editActions, view = previewView,
+                        arrange = { scene, controls ->
+                            PreparePane(
+                                Modifier.fillMaxSize().padding(padding).testTag("onePane"),
+                                scene = { scene(Modifier) },
+                                controls = controls,
+                                status = importStatus,
+                                card = {
+                                    if (state.model != null) {
+                                        ModelPanel(
+                                            state, profileState, controller, busy, onUseProjectSettings,
+                                            open = cardOpen(false), onOpen = onCardOpen, scrollsInside = true,
+                                            onCalibrationResult = { calibrationResultOpen = true },
+                                        )
+                                    }
+                                },
                             )
-                        }
-                    }
+                        },
+                    )
                     Destination.SLICE -> Column(
                         Modifier.fillMaxSize().padding(padding).imePadding().padding(Spacing.screen).verticalScroll(sliceScroll).testTag("onePane"),
                         verticalArrangement = Arrangement.spacedBy(Spacing.section),
                     ) {
-                        chips()
+                        chips(false)
                         SliceStatus(state, controller, onSave, onShare, onPreviewGcode = { onDestination(Destination.PREPARE) })
                         settings()
                     }
@@ -375,14 +391,21 @@ fun SliceScreen(
             } else {
                 Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     NavigationRail(header = { menu() }, windowInsets = WindowInsets(0, 0, 0, 0), modifier = Modifier.testTag("navRail")) {
-                        for (item in NAV_ITEMS) {
-                            NavigationRailItem(
-                                selected = destination == item.destination,
-                                onClick = { goTo(item.destination) },
-                                icon = { Text(item.glyph, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {}) },
-                                label = { Text(stringResource(item.label)) },
-                                modifier = Modifier.testTag(item.tag),
-                            )
+                        // A low window or large text can leave less height than the three need: they scroll.
+                        Column(
+                            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            for (item in NAV_ITEMS) {
+                                NavigationRailItem(
+                                    selected = destination == item.destination,
+                                    onClick = { goTo(item.destination) },
+                                    icon = { Text(item.glyph, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {}) },
+                                    label = { Text(stringResource(item.label)) },
+                                    modifier = Modifier.testTag(item.tag),
+                                )
+                            }
                         }
                     }
                     when (destination) {
@@ -403,7 +426,7 @@ fun SliceScreen(
                                         if (state.model != null) {
                                             ModelPanel(
                                                 state, profileState, controller, busy, onUseProjectSettings,
-                                                open = modelOpen ?: true, onOpen = { modelOpen = it }, scrollsInside = false,
+                                                open = cardOpen(true), onOpen = onCardOpen, scrollsInside = false,
                                                 onCalibrationResult = { calibrationResultOpen = true },
                                             )
                                         }
@@ -417,7 +440,7 @@ fun SliceScreen(
                                 Modifier.weight(1f).fillMaxHeight().imePadding().verticalScroll(sliceScroll).padding(Spacing.screen).testTag("leftPane"),
                                 verticalArrangement = Arrangement.spacedBy(Spacing.section),
                             ) {
-                                chips()
+                                chips(true)
                                 settings()
                             }
                             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().testTag("rightPane")) {
@@ -574,7 +597,7 @@ private fun ModelPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(model.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                    Text(model.title, style = MaterialTheme.typography.titleMedium, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     val kind = if (model.calibration != null) stringResource(R.string.calibration_model) else "${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}"
                     Text(kind + if (ModelNotices.needAttention(state.notices)) " · ⚠" else "",
@@ -694,7 +717,7 @@ private fun SliceStatus(
                 progress = { phase.percent.coerceIn(0, 100) / 100f },
                 modifier = Modifier.fillMaxWidth().testTag("progress"),
             )
-            Text(if (phase.canceling) "Canceling…" else "${phase.percent}%  ${phase.stage}")
+            Text(if (phase.canceling) stringResource(R.string.slice_canceling) else "${phase.percent}%  ${EngineTexts.of(phase.stage)}")
             OutlinedButton(onClick = controller::cancel, enabled = !phase.canceling) {
                 Text(stringResource(R.string.cancel))
             }
@@ -705,9 +728,9 @@ private fun SliceStatus(
                     Text(phase.gcodeName, style = MaterialTheme.typography.titleMedium)
                     phase.settingsSummary?.let { Text(it, modifier = Modifier.testTag("resultSettings")) }
                     phase.stats?.let { s ->
-                        Text("Print time: ${Format.duration(s.printTimeS)}")
-                        Text("Filament: ${Format.filament(s.filamentMm, s.filamentG)}")
-                        Text("Layers: ${s.layerCount}")
+                        Text(stringResource(R.string.result_print_time, Format.duration(s.printTimeS)))
+                        Text(stringResource(R.string.result_filament, Format.filament(s.filamentMm, s.filamentG)))
+                        Text(stringResource(R.string.result_layers, s.layerCount))
                         if (s.cost.isFinite() && s.cost > 0) Text(stringResource(R.string.result_cost, Format.cost(s.cost)))
                     }
                 }
@@ -745,7 +768,7 @@ private fun ReadingStatus(reading: Progress, onCancel: () -> Unit, modifier: Mod
             progress = { reading.percent.coerceIn(0, 100) / 100f },
             modifier = Modifier.fillMaxWidth().testTag("readingProgress"),
         )
-        Text(stringResource(R.string.reading_progress, reading.percent.coerceIn(0, 100), reading.stage))
+        Text(stringResource(R.string.reading_progress, reading.percent.coerceIn(0, 100), EngineTexts.of(reading.stage)))
         Text(stringResource(R.string.reading_step_hint), style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = onCancel, modifier = Modifier.testTag("cancelReading")) {
             Text(stringResource(R.string.cancel))

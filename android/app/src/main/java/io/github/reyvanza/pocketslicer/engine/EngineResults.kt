@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.engine
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -128,6 +130,8 @@ data class SettingDef(
     val enumLabels: List<String> = emptyList(),
     val min: Double? = null,
     val max: Double? = null,
+    // The English label and group, where label and category are already in the app's language.
+    val english: String = "",
 )
 
 data class SliceOutcome(
@@ -177,7 +181,7 @@ object EngineJson {
 
     fun modelInfo(json: String): ModelInfo {
         val o = JSONObject(json)
-        if (!o.optBoolean("ok", false)) throw IllegalStateException(o.optString("error", "Could not describe the model"))
+        if (!o.optBoolean("ok", false)) throw IllegalStateException(o.optString("error", Texts.of(R.string.model_not_described)))
         val plates = o.optJSONArray("plates") ?: JSONArray()
         val objects = o.optJSONArray("objects") ?: JSONArray()
         return ModelInfo(
@@ -248,7 +252,7 @@ object EngineJson {
     fun validation(json: String): List<EngineMessage> {
         val o = JSONObject(json)
         if (!o.optBoolean("ok", false)) {
-            return listOf(EngineMessage(EngineMessage.Severity.ERROR, o.optString("error", "Validation failed")))
+            return listOf(EngineMessage(EngineMessage.Severity.ERROR, o.optString("error", Texts.of(R.string.settings_check_failed))))
         }
         return messages(o.optJSONArray("messages"))
     }
@@ -275,7 +279,7 @@ object EngineJson {
 
     fun settingDefs(json: String): List<SettingDef> {
         val o = JSONObject(json)
-        if (!o.optBoolean("ok", false)) throw IllegalStateException(o.optString("error", "Could not read the settings list"))
+        if (!o.optBoolean("ok", false)) throw IllegalStateException(o.optString("error", Texts.of(R.string.settings_list_not_read)))
         val list = o.optJSONArray("settings") ?: return emptyList()
         return List(list.length()) { i ->
             val d = list.getJSONObject(i)
@@ -303,7 +307,7 @@ object EngineJson {
 
     fun optionValues(json: String): Map<String, String> {
         val o = JSONObject(json)
-        if (!o.optBoolean("ok", false)) throw IllegalStateException(o.optString("error", "Could not read the settings"))
+        if (!o.optBoolean("ok", false)) throw IllegalStateException(o.optString("error", Texts.of(R.string.settings_not_read)))
         val values = o.optJSONObject("values") ?: return emptyMap()
         return values.keys().asSequence().associateWith { values.optString(it, "") }
     }

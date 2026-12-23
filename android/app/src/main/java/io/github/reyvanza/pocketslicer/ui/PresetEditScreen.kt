@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.profile.PresetStore
+import io.github.reyvanza.pocketslicer.text.EngineTexts
+import io.github.reyvanza.pocketslicer.text.Texts
 
 @Composable
 fun PresetEditScreen(editor: PresetEditController, profiles: ProfilesController, onBack: () -> Unit) {
@@ -114,7 +116,7 @@ fun PresetEditScreen(editor: PresetEditController, profiles: ProfilesController,
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for ((category, defs) in s.visible()) {
                     item(key = "category:$category") {
-                        Text(category, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                        Text(EngineTexts.of(category), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
                     }
                     items(defs, key = { it.key }) { def ->
                         SettingRow(
@@ -177,7 +179,7 @@ fun PresetEditScreen(editor: PresetEditController, profiles: ProfilesController,
     if (saveAsOpen) {
         NameDialog(
             title = stringResource(R.string.save_as_new),
-            initial = PresetStore.capName(preset.name, PresetStore.MAX_NAME - 7) + " (copy)",
+            initial = PresetStore.copyName(preset.name),
             tag = "saveAsName",
             onDismiss = { saveAsOpen = false },
         ) { name ->

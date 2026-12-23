@@ -58,6 +58,7 @@ your desktop would make with the same settings.
 | 🖨️ **Send to Mainsail or OctoPrint** | Set up a Klipper printer by its Mainsail address (and API key, if it has one) or a printer run by OctoPrint (address and API key); **Test connection** also finds which of the two it is. Then **Send to printer** (upload, and open it in the printer's web interface) or **Print** (upload and start, after a confirmation); after a print starts, the app shows its progress, nozzle and bed temperatures and state, refreshed every 3 seconds, with pause, resume and cancel |
 | 🖼️ **G-code thumbnail** | A picture of the sliced part is written into the G-code (a switch under Settings, on by default), so Mainsail and Fluidd show it in the file list. Marlin printers ignore it |
 | ⏱️ **Results** | Print time, filament used and filament cost, then save or share the G-code with a sensible file name |
+| 🌍 **Languages** | English, German, French, Spanish, Dutch and Simplified Chinese. The app follows the phone's language; on Android 13 and newer you can also choose one for PocketSlicer alone (Settings, Apps, PocketSlicer, Language). The names and help texts of the settings are OrcaSlicer's own translations. The app's other texts were translated by an AI (Claude) and no native speaker has read them yet, so corrections are welcome. Warnings and errors from the slicing engine are in English |
 | 🛡️ **Safe slicing** | The engine runs in its own process with a Cancel button in the notification; a crash or an out-of-memory never takes the app down with it |
 
 ## Screenshots
@@ -185,7 +186,7 @@ we learn from your feedback.
 | 26 | Tablet and landscape layout: from 600 dp wide (a tablet, an unfolded foldable, a phone on its side) a rail on the left and two panes on Prepare, Slice and Print; turning the phone keeps a running slice, open sheets, the viewing angle and the chosen layer | Done |
 | 27 | Send to OctoPrint, next to Mainsail: the printer setup has a type (Klipper or OctoPrint) that "Test connection" can find by itself; send, print, progress, pause, resume, cancel and the camera lookup work through OctoPrint's API with an API key. Tested against OctoPrint 1.11.8 and 2.0.3 with their virtual printer | Done |
 | 28 | Calibration prints: temperature tower, flow rate pass 1 and 2, pressure advance tower and retraction tower from the ⋮ menu, made by the engine from OrcaSlicer's own models and rules, sliced and sent like any model; "Save result…" writes the value read off the print into the material or printer profile, after showing old and new | Done |
-| 29 | Translations | Planned |
+| 29 | Translations: German, French, Spanish, Dutch and Simplified Chinese next to English, following the phone's language or a language chosen for the app (Android 13 and newer); setting names, help texts and choices come from OrcaSlicer's own translations. The app's own texts are AI translations, checked by an AI translation back to English made without the original; no native speaker has read them yet | Done |
 | 30 | Clear button in the Log screen: empties the log view, crash reports included, so only what happens from then on is shown until the app is closed (Refresh keeps it that way) | Done |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and

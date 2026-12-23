@@ -1,7 +1,9 @@
 package io.github.reyvanza.pocketslicer.ui
 
+import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.profile.Preset
 import io.github.reyvanza.pocketslicer.profile.PresetKind
+import io.github.reyvanza.pocketslicer.text.Texts
 
 data class ProfileChip(val kind: PresetKind, val label: String)
 
@@ -16,7 +18,7 @@ object PhoneLayout {
     fun sheetOptions(presets: List<Preset>, activeId: String): List<SheetOption> =
         presets.map { p -> SheetOption(p.id, p.name, if (p.builtIn) BUILT_IN else p.origin.ifBlank { null }, selected = p.id == activeId) }
 
-    const val BUILT_IN = "Built in"
+    val BUILT_IN get() = Texts.of(R.string.profile_built_in)
 
     enum class Pinned { OPEN_MODEL, SLICE, SEND_TO_PRINTER }
 

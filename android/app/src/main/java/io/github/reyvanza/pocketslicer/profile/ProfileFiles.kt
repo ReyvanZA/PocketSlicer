@@ -1,5 +1,8 @@
 package io.github.reyvanza.pocketslicer.profile
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
+
 object ProfileFiles {
     enum class Kind(val extension: String) { PROJECT_3MF("3mf"), GCODE("gcode") }
 
@@ -32,7 +35,7 @@ object ProfileFiles {
 
     fun sizeProblem(size: Long?): String? =
         if (size != null && size > MAX_BYTES) {
-            "This file is ${(size + MB - 1) / MB} MB. An OrcaSlicer project or G-code to import settings from can be at most ${MAX_BYTES / MB} MB."
+            Texts.of(R.string.profile_file_size, (size + MB - 1) / MB, MAX_BYTES / MB)
         } else {
             null
         }

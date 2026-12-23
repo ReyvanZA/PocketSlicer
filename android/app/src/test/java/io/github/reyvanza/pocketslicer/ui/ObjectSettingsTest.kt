@@ -86,7 +86,12 @@ class ObjectSettingsTest {
         assertEquals(false, ModelNotices.needAttention(emptyList()))
         assertEquals(false, ModelNotices.needAttention(listOf(used)))
         assertEquals(true, ModelNotices.needAttention(listOf(used, EngineMessage(EngineMessage.Severity.WARNING, "Plate settings ignored"))))
-        assertEquals(true, ModelNotices.needAttention(listOf(EngineMessage(EngineMessage.Severity.ERROR, "Does not fit"))))
+        // The card opens by itself only for a model that could not be read, not when its slice is refused.
+        val error = EngineMessage(EngineMessage.Severity.ERROR, "The STEP file could not be read")
+        assertEquals(true, ModelNotices.unreadable(wasRead = false, listOf(used, error)))
+        assertEquals(false, ModelNotices.unreadable(wasRead = true, listOf(used, error)))
+        assertEquals(false, ModelNotices.unreadable(wasRead = false, listOf(used)))
+        assertEquals(false, ModelNotices.unreadable(wasRead = false, emptyList()))
     }
 
     @Test
@@ -94,5 +99,12 @@ class ObjectSettingsTest {
         assertEquals("outer wall line width", ObjectSettings.words("outer_wall_line_width"))
         assertEquals("layer height", ObjectSettings.words("layer_height"))
         assertEquals("", ObjectSettings.words(""))
+    }
+
+    @Test
+    fun aHeightRangeIsSplitIntoItsEndsSoThatTheWordsBetweenThemCanBeTranslated() {
+        assertEquals("20" to "30 mm", ObjectSettings.rangeEnds("20 to 30 mm"))
+        assertEquals("0.2" to "1.4 mm", ObjectSettings.rangeEnds("0.2 to 1.4 mm"))
+        assertEquals(null, ObjectSettings.rangeEnds("a part"))
     }
 }

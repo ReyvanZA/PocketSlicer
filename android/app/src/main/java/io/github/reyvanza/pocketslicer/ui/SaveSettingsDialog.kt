@@ -41,7 +41,7 @@ fun SaveSettingsDialog(
     val canOverwrite = kinds.none { active.getValue(it).builtIn }
     var asNew by rememberSaveable { mutableStateOf(!canOverwrite) }
     var names by rememberSaveable {
-        mutableStateOf(kinds.associate { it.name to PresetStore.capName(active.getValue(it).name, PresetStore.MAX_NAME - 7) + " (copy)" })
+        mutableStateOf(kinds.associate { it.name to PresetStore.copyName(active.getValue(it).name) })
     }
     AlertDialog(
         onDismissRequest = onDismiss,

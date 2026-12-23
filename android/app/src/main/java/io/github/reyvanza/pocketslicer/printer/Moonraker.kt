@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.printer
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -41,7 +43,7 @@ class MoonrakerClient(
     }
 
     companion object {
-        private const val NOT_MOONRAKER = "The printer gave an answer that is not Moonraker's. Is this the Mainsail address?"
+        private val NOT_MOONRAKER get() = Texts.of(R.string.klipper_not_moonraker)
 
         fun path(action: PrintAction): String = when (action) {
             PrintAction.PAUSE -> "/printer/print/pause"
@@ -113,15 +115,15 @@ class MoonrakerClient(
         fun httpError(code: Int, message: String?, config: PrinterConfig, location: String? = null): String = when {
             PrinterHttp.isRedirect(code) -> PrinterHttp.redirectMessage(location, config, "Mainsail")
             code == 401 || code == 403 -> if (code == 403 && message != null && !message.contains("unauthorized", ignoreCase = true)) {
-                "The printer refused: $message"
+                Texts.of(R.string.printer_refused, message)
             } else if (config.apiKey.isBlank()) {
-                "The printer asks for an API key. Add it in the printer settings."
+                Texts.of(R.string.printer_needs_key)
             } else {
-                "The printer did not accept the API key."
+                Texts.of(R.string.printer_wrong_key)
             }
-            code == 404 -> "The printer has no Moonraker API at this address. Use the address you open Mainsail with, or choose OctoPrint as the printer type if it runs OctoPrint."
-            code == 413 -> "The G-code is too large for the printer's web server."
-            else -> "The printer answered with error $code" + (message?.let { ": $it" } ?: ".")
+            code == 404 -> Texts.of(R.string.klipper_no_api)
+            code == 413 -> Texts.of(R.string.printer_file_too_large)
+            else -> PrinterHttp.errorMessage(code, message)
         }
     }
 }

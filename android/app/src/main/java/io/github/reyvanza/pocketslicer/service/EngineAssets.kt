@@ -1,5 +1,7 @@
 package io.github.reyvanza.pocketslicer.service
 
+import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.io.File
 import java.io.InputStream
 
@@ -20,11 +22,11 @@ class EngineAssets(
         tmp.deleteRecursively()
         copyTree(ASSET_ROOT, tmp)
         check(File(tmp, "builtin_profile.3mf").isFile && File(tmp, "resources/info").isDirectory) {
-            "The app was built without its engine files"
+            Texts.of(R.string.engine_files_missing)
         }
         File(tmp, COMPLETE).writeText(stamp)
         dir.deleteRecursively()
-        check(tmp.renameTo(dir)) { "Could not install the engine files in $dir" }
+        check(tmp.renameTo(dir)) { Texts.of(R.string.engine_files_not_installed, dir) }
         baseDir.listFiles()?.forEach { if (it.name.startsWith("engine-") && it != dir) it.deleteRecursively() }
         return dir
     }

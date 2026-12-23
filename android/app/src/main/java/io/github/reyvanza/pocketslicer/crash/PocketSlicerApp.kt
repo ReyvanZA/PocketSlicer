@@ -7,11 +7,13 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import io.github.reyvanza.pocketslicer.BuildConfig
 import io.github.reyvanza.pocketslicer.service.EngineExit
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.io.File
 
 class PocketSlicerApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        Texts.install(this)
         val reports = reports(this)
         val process = processName()
         val previous = Thread.getDefaultUncaughtExceptionHandler()

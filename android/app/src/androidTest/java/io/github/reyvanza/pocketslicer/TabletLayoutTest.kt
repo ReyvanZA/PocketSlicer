@@ -122,7 +122,11 @@ class TabletLayoutTest {
     private fun railAndTwoPanes() {
         compose.onNodeWithTag("navRail").assertIsDisplayed()
         none("onePane")
-        for (tag in listOf("menu", "navPrepare", "navSlice", "navPrint")) inPane("navRail", tag)
+        inPane("navRail", "menu")
+        for (tag in listOf("navPrepare", "navSlice", "navPrint")) {
+            compose.onNodeWithTag(tag).performScrollTo() // a phone on its side can be too low for all three
+            inPane("navRail", tag)
+        }
         val rail = bounds("navRail")
         val left = bounds("leftPane")
         val right = bounds("rightPane")
@@ -139,8 +143,14 @@ class TabletLayoutTest {
         assertTrue("the scene $scene is a strip in $pane", scene.height >= pane.height * 0.2f && scene.width >= pane.width * 0.9f)
     }
 
+    /** Taps a destination, in the rail (which scrolls in a low window) or in the bar. */
+    private fun goTo(tag: String) {
+        if (window.width >= 600.dp) compose.onNodeWithTag(tag).performScrollTo()
+        compose.onNodeWithTag(tag).performClick()
+    }
+
     private fun sliceTheCube() {
-        compose.onNodeWithTag("navSlice").performClick()
+        goTo("navSlice")
         compose.onNodeWithTag("slice").assertIsEnabled().performClick()
         waitFor("result", 120_000)
     }

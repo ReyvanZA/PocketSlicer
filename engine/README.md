@@ -197,7 +197,11 @@ pslice --profile project.3mf --profile-info --save-profile mine.ini  # what a pr
 pslice --profile p.3mf --set layer_height=0.28 model.stl -o out.gcode
 pslice --profile p.3mf --calibration temperature:230:190:5 -o tower.gcode   # a calibration print, no model
 pslice --profile p.3mf --calibration flow-rate-1 -o tiles.gcode
+pslice --list-setting-texts                                         # every setting's texts, each ended by a NUL
 ```
+
+`--list-setting-texts` prints the names, groups, help texts, units and choices that the app can show.
+`tools/setting_texts.py` looks them up in OrcaSlicer's translations and writes the app's tables.
 
 `--calibration` makes one of OrcaSlicer's calibration prints in place of a model: `temperature`,
 `pressure-advance` and `retraction` with `START:END:STEP` (the values from the bottom of the print to

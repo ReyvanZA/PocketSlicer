@@ -1,6 +1,8 @@
 package io.github.reyvanza.pocketslicer.thumbnail
 
+import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.preview.GcodePreview
+import io.github.reyvanza.pocketslicer.text.Texts
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -177,14 +179,14 @@ object GcodeThumbnail {
                         var left = HEAD.toLong()
                         while (left > 0) {
                             val n = input.skip(left)
-                            if (n <= 0) throw IOException("Could not read the G-code")
+                            if (n <= 0) throw IOException(Texts.of(R.string.gcode_not_read))
                             left -= n
                         }
                         input.copyTo(out, 1 shl 16)
                     }
                 }
             }
-            if (!temp.renameTo(gcode)) throw IOException("Could not replace the G-code")
+            if (!temp.renameTo(gcode)) throw IOException(Texts.of(R.string.gcode_not_replaced))
         } finally {
             temp.delete()
         }

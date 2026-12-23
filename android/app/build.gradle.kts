@@ -87,6 +87,12 @@ android {
         jniLibs.keepDebugSymbols += "**/libpocketslicer_jni.so"
         jniLibs.useLegacyPackaging = false
     }
+    androidResources {
+        // Android 13 and newer list the app's languages under Settings, Apps, Language.
+        generateLocaleConfig = true
+        // Only the app's own languages, so that a library's dialog never speaks another one.
+        localeFilters += listOf("en", "de", "es", "fr", "nl", "zh-rCN")
+    }
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -138,6 +144,8 @@ androidComponents {
 tasks.withType<Test>().configureEach {
     inputs.property("octoPrintUrl", providers.environmentVariable("OCTOPRINT_URL").orElse(""))
     inputs.property("octoPrintKey", providers.environmentVariable("OCTOPRINT_KEY").orElse(""))
+    // The tests read the app's sentences from strings.xml (StringsXml in src/test).
+    inputs.files(fileTree("src/main/res") { include("values*/strings.xml") }).withPropertyName("texts").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 val verifyNativeEngine by tasks.registering {
