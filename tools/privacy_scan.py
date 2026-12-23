@@ -54,7 +54,8 @@ ALLOWED = {
     "credentials in a URL": re.compile(rb"://username:password@"),
     "home-directory path": re.compile(rb"^(?:runner|user|you|name|username|me|\.\.\.|<[a-z]+>|\$\{?\w+\}?)$"),
     "private network address": re.compile(rb"^(?:192\.168\.1\.(?:50|60)|192\.168\.77\.5|10\.0\.2\.2|10\.0\.0\.\d+|192\.168\.0\.1)$"),
-    "local hostname": re.compile(rb"(?i)^(?:ender3|printer|mainsail|klipper|raspberrypi|mypi|example)\.local$"),
+    # octopi.local is the name every OctoPi image has out of the box; the printer setup shows it as an example.
+    "local hostname": re.compile(rb"(?i)^(?:ender3|printer|mainsail|klipper|raspberrypi|mypi|example|octopi)\.local$"),
 }
 # Whole files that are public on purpose.
 ALLOWED_PATHS = {"android/app/debug.keystore"}

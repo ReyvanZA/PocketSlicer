@@ -31,6 +31,22 @@ class PrinterStoreTest {
         assertNull(PrinterStore(file).load())
     }
 
+    @Test fun savesThePrinterType() {
+        val config = PrinterConfig(PrinterAddress.parse("octopi.local")!!, "abc123", type = PrinterType.OCTOPRINT)
+        PrinterStore(file).save(config)
+        assertEquals(config, PrinterStore(file).load())
+        assertEquals("octoprint", org.json.JSONObject(file.readText()).getString("type"))
+    }
+
+    @Test fun anOlderFileWithoutATypeOrWithAnUnknownOneIsAKlipperPrinter() {
+        file.parentFile.mkdirs()
+        file.writeText("""{"address":"http://192.168.1.50","apiKey":"k"}""")
+        assertEquals(PrinterType.KLIPPER, PrinterStore(file).load()?.type)
+        file.writeText("""{"address":"http://192.168.1.50","apiKey":"k","type":"prusalink"}""")
+        assertEquals(PrinterType.KLIPPER, PrinterStore(file).load()?.type)
+        assertEquals(listOf(PrinterType.KLIPPER, PrinterType.OCTOPRINT), listOf("klipper", "octoprint").map(PrinterType::fromId))
+    }
+
     @Test fun clearForgets() {
         val store = PrinterStore(file)
         store.save(PrinterConfig(PrinterAddress.parse("192.168.1.50")!!))

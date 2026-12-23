@@ -107,7 +107,7 @@ it only through the user's own Share.
 The document icon at the top right of the main screen opens the log viewer: the app's own log lines
 (both processes, read from Android's log buffer, no permission needed) and any kept crash reports.
 Share (as a text file) and Save (a file dialog) are the user's own actions; nothing is uploaded.
-Everything shown or exported goes through `log/Redactor`, which hides the saved Mainsail address and
+Everything shown or exported goes through `log/Redactor`, which hides the saved printer address and
 API key plus anything shaped like an API key, token, password, IP address, `.local` name or URL host.
 The About screen's crash-report Share goes through it too.
 
@@ -129,9 +129,20 @@ python3 tools/app_gate.py --apk app-debug.apk --test-apk app-debug-androidTest.a
 ```
 
 The JVM unit tests include `FuzzTest`, which feeds random and damaged input to the G-code and plate
-preview readers, the printer address and Moonraker reply parsers, the engine's JSON, model detection and
+preview readers, the printer address and the Moonraker and OctoPrint reply parsers, the engine's JSON, model detection and
 file naming, and 3MF thumbnails. Bad input must be refused the documented way. The seed is fixed; to
 look further: `FUZZ_SEED=5 FUZZ_ITERATIONS=20000 ./gradlew :app:testDebugUnitTest --tests '*FuzzTest*'`.
+
+`OctoPrintLiveTest` runs the app's OctoPrint client against a real OctoPrint with its virtual
+printer: connection test, upload, print, pause, resume, cancel and a print that runs to its end. It
+is skipped unless a server is named, which `tools/octoprint_test_server.py` does (from the
+repository root; CI runs it for OctoPrint 1.11.8 and 2.0.3):
+
+```
+python3 -m venv /tmp/octoprint && /tmp/octoprint/bin/pip install octoprint
+python3 tools/octoprint_test_server.py --python /tmp/octoprint/bin/python -- \
+    ./android/gradlew -p android :app:testDebugUnitTest --tests '*OctoPrintLiveTest'
+```
 
 `tools/app_gate.py` (from the repository root) installs both APKs over adb and runs the on-phone
 tests: 20 import, slice and save cycles with the engine process's memory checked for growth and
@@ -139,6 +150,8 @@ LeakCanary checking the app for leaks, an engine crash in the middle of a slice,
 and share-sheet input, and the quick settings reaching the G-code. `TabletLayoutTest` lays the front
 screen out in windows the size of a tablet and of a phone on its side, and `RotationTest` turns the phone
 during a slice, with a sheet open and with the 3D view turned. `ObjectSettingsTest` slices a project with
-and without its objects' own settings and works the switch on the model card. CI builds the APKs on every pull request (artifact `pocketslicer-apks`).
+and without its objects' own settings and works the switch on the model card. `OctoPrintTest` sets the
+printer up as OctoPrint against a fake one on the phone (the connection test finds the type), then
+prints, pauses, resumes and cancels. CI builds the APKs on every pull request (artifact `pocketslicer-apks`).
 
 The debug build carries LeakCanary, which also shows its own launcher icon on the phone.

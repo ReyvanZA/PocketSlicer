@@ -23,6 +23,7 @@ class PrinterStore(private val file: File, private val box: SecretBox? = null) {
                 address,
                 key,
                 WebcamConfig(cam?.optBoolean(ENABLED) ?: false, cam?.optString(URL).orEmpty()),
+                PrinterType.fromId(json.optString(TYPE)),
             )
             if (box != null && legacy.isNotEmpty() && sealed.isEmpty()) runCatching { save(config) }
             config
@@ -35,7 +36,7 @@ class PrinterStore(private val file: File, private val box: SecretBox? = null) {
 
     @Synchronized fun save(config: PrinterConfig) {
         file.parentFile?.mkdirs()
-        val json = JSONObject().put(ADDRESS, config.address.toString())
+        val json = JSONObject().put(ADDRESS, config.address.toString()).put(TYPE, config.type.id)
         if (box == null) {
             json.put(API_KEY, config.apiKey)
         } else if (config.apiKey.isNotEmpty()) {
@@ -61,6 +62,7 @@ class PrinterStore(private val file: File, private val box: SecretBox? = null) {
 
     private companion object {
         const val ADDRESS = "address"
+        const val TYPE = "type"
         const val API_KEY = "apiKey"
         const val SEALED_KEY = "apiKeySealed"
         const val WEBCAM = "webcam"

@@ -128,6 +128,13 @@ androidComponents {
     }
 }
 
+// OctoPrintLiveTest talks to the server that these name (tools/octoprint_test_server.py sets them).
+// As inputs they make the tests run again for another server instead of reusing an older result.
+tasks.withType<Test>().configureEach {
+    inputs.property("octoPrintUrl", providers.environmentVariable("OCTOPRINT_URL").orElse(""))
+    inputs.property("octoPrintKey", providers.environmentVariable("OCTOPRINT_KEY").orElse(""))
+}
+
 val verifyNativeEngine by tasks.registering {
     val lib = jniLibsDir.map { it.resolve("arm64-v8a/libpocketslicer_jni.so") }
     inputs.property("lib", lib.map { it.path })

@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.printer.PrintAction
+import io.github.reyvanza.pocketslicer.printer.PrintState
 import java.io.File
 
 /**
@@ -123,11 +124,11 @@ fun SendToPrinter(
                         PrintMonitor(state.monitor, onStartMonitor, onStopMonitor, state.controlling, onControl, confirms.cancel)
                     }
                     if (send.print) {
-                        OutlinedButton(onClick = { onOpenUrl(send.address.dashboardUrl) }, modifier = Modifier.testTag("openPrinter")) {
+                        OutlinedButton(onClick = { onOpenUrl(send.printer.address.dashboardUrl) }, modifier = Modifier.testTag("openPrinter")) {
                             Text(stringResource(R.string.printer_open))
                         }
                     } else {
-                        OutlinedButton(onClick = { onOpenUrl(send.address.viewerUrl(send.remoteName)) }, modifier = Modifier.testTag("viewInPrinter")) {
+                        OutlinedButton(onClick = { onOpenUrl(send.printer.viewerUrl(send.remoteName)) }, modifier = Modifier.testTag("viewInPrinter")) {
                             Text(stringResource(R.string.printer_view))
                         }
                     }
@@ -171,7 +172,7 @@ fun PrintMonitor(
     confirmCancelState: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
 ) {
     var confirmCancel by confirmCancelState
-    val runningNow = (monitor as? MonitorState.Live)?.snapshot?.state.let { it == "printing" || it == "paused" }
+    val runningNow = (monitor as? MonitorState.Live)?.snapshot?.state?.running == true
     if (!runningNow && confirmCancel && monitor is MonitorState.Live) confirmCancel = false
     DisposableEffect(Unit) {
         onStart()
@@ -214,10 +215,10 @@ fun PrintMonitor(
 }
 
 @Composable
-private fun PrintControls(state: String, controlling: PrintAction?, onControl: (PrintAction) -> Unit, onCancel: () -> Unit) {
-    if (state != "printing" && state != "paused") return
+private fun PrintControls(state: PrintState, controlling: PrintAction?, onControl: (PrintAction) -> Unit, onCancel: () -> Unit) {
+    if (!state.running) return
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state == "printing") {
+        if (state == PrintState.PRINTING) {
             OutlinedButton(onClick = { onControl(PrintAction.PAUSE) }, enabled = controlling == null, modifier = Modifier.testTag("pausePrint")) {
                 Text(stringResource(R.string.print_pause))
             }
@@ -236,12 +237,12 @@ private fun PrintControls(state: String, controlling: PrintAction?, onControl: (
 private fun MonitorBody(s: io.github.reyvanza.pocketslicer.printer.PrintSnapshot) {
     val pct = (s.progress * 100).toInt()
     val state = when (s.state) {
-        "printing" -> stringResource(R.string.monitor_printing, pct)
-        "paused" -> stringResource(R.string.monitor_paused, pct)
-        "complete" -> stringResource(R.string.monitor_complete)
-        "cancelled" -> stringResource(R.string.monitor_cancelled)
-        "error" -> stringResource(R.string.monitor_error, s.message)
-        else -> stringResource(R.string.monitor_standby)
+        PrintState.PRINTING -> stringResource(R.string.monitor_printing, pct)
+        PrintState.PAUSED -> stringResource(R.string.monitor_paused, pct)
+        PrintState.COMPLETE -> stringResource(R.string.monitor_complete)
+        PrintState.CANCELLED -> stringResource(R.string.monitor_cancelled)
+        PrintState.ERROR -> stringResource(R.string.monitor_error, s.message)
+        PrintState.IDLE -> stringResource(R.string.monitor_standby)
     }
     Text(state, style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("monitorState"))
     LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())

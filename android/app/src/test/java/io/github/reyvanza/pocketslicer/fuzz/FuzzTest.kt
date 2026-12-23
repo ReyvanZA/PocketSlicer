@@ -8,6 +8,7 @@ import io.github.reyvanza.pocketslicer.printer.PrinterAddress
 import io.github.reyvanza.pocketslicer.printer.PrinterConfig
 import io.github.reyvanza.pocketslicer.printer.PrinterException
 import io.github.reyvanza.pocketslicer.printer.MoonrakerClient
+import io.github.reyvanza.pocketslicer.printer.OctoPrintClient
 import org.json.JSONException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -187,6 +188,36 @@ class FuzzTest {
         try { MoonrakerClient.parseStatus(body) } catch (_: PrinterException) { }
         try { MoonrakerClient.parseUpload(body, "sent.gcode").also { assertTrue(it.remoteName.isNotEmpty()) } } catch (_: PrinterException) { }
         MoonrakerClient.httpError(listOf(200, 400, 401, 403, 404, 413, 500, 0, -1)[body.length % 9], MoonrakerClient.errorMessage(body), PrinterConfig(PrinterAddress.parse("printer")!!, body))
+    }
+
+    private val octoPrintSeeds = listOf(
+        """{"api":"0.1","server":"2.0.3","text":"OctoPrint 2.0.3"}""",
+        """{"current":{"baudrate":null,"port":null,"printerProfile":null,"state":"Operational"},"options":{"ports":["VIRTUAL"]}}""",
+        """{"error":null,"job":{"file":{"name":"a.gcode","path":"a.gcode"}},"progress":{"completion":42.5,"printTime":125},"state":"Printing"}""",
+        """{"state":{"text":"Printing"},"temperature":{"tool0":{"actual":214.8,"target":220.0},"bed":{"actual":50.2,"target":null}}}""",
+        """{"done":true,"effectivePrint":true,"effectiveSelect":true,"files":{"local":{"name":"a.gcode","path":"a.gcode"}}}""",
+        """{"webcam":{"webcamEnabled":true,"streamUrl":"/webcam/?action=stream","webcams":[{"name":"c","displayName":"C","compat":{"stream":"/webcam/?action=stream"}}]}}""",
+        """{"error":"Printer is not operational"}""",
+    )
+
+    @Test
+    fun octoPrintRepliesAreParsedOrRefusedWithPrinterException() = Fuzz.repeat(
+        "octoprint-replies",
+        { rnd -> if (rnd.nextInt(5) == 0) Fuzz.text(rnd, "{}[]\":,01nul tre", 60) else Fuzz.mutate(rnd, octoPrintSeeds[rnd.nextInt(octoPrintSeeds.size)]) },
+    ) { body ->
+        OctoPrintClient.errorMessage(body)
+        try { OctoPrintClient.parseVersion(body) } catch (_: PrinterException) { }
+        try { OctoPrintClient.parseConnection(body).also { assertTrue(it.isNotEmpty()) } } catch (_: PrinterException) { }
+        try {
+            OctoPrintClient.parseSnapshot(body, body).also {
+                assertTrue(it.progress in 0f..1f)
+                assertTrue(it.elapsedSeconds >= 0)
+            }
+        } catch (_: PrinterException) { }
+        try { OctoPrintClient.parseJob(body) } catch (_: PrinterException) { }
+        try { OctoPrintClient.parseUpload(body, "sent.gcode").also { assertTrue(it.remoteName.isNotEmpty()) } } catch (_: PrinterException) { }
+        OctoPrintClient.parseWebcams(body).forEach { assertTrue(it.url.isNotBlank()) }
+        OctoPrintClient.httpError(listOf(200, 301, 400, 401, 403, 404, 409, 413, 415, 500, 0, -1)[body.length % 12], OctoPrintClient.errorMessage(body), PrinterConfig(PrinterAddress.parse("printer")!!, body))
     }
 
     private val engineSeeds = listOf(
