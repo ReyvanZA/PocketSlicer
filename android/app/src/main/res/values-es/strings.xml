@@ -199,6 +199,11 @@
     <string name="tool_undo">Deshacer</string>
     <string name="tool_reset_edits">Deshacer todo</string>
     <string name="tool_auto_orient">Orientación automática</string>
+    <string name="tool_duplicate">Duplicar</string>
+    <string name="tool_remove_copy">Quitar copia</string>
+    <string name="tool_arrange">Organizar</string>
+    <string name="calibration_single">Una impresión de calibración es un solo objeto y no se puede copiar ni organizar.</string>
+    <string name="edits_no_room">No había sitio en la cama para eso. Se deshizo el cambio.</string>
     <string name="auto_orient_done">Girado para usar menos soportes: voladizo %1$d %% → %2$d %%. «Deshacer» lo revierte.</string>
     <string name="auto_orient_best">No se encontró una orientación mejor.</string>
     <string name="auto_orient_refused">Ya hay demasiados cambios; deshaga algunos primero.</string>

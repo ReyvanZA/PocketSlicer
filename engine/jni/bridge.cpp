@@ -356,10 +356,10 @@ bool parse_number(const std::string &text, double &value)
     return !in.fail() && in.peek() == std::char_traits<char>::eof() && std::isfinite(value);
 }
 
-bool apply_edit(Engine &engine, const std::string &edit)
+bool apply_edit(Engine &engine, const std::string &edit, std::string &why)
 {
     const std::vector<std::string> f = split(edit, ',');
-    if (f.size() < 4 || f[0].size() != 1)
+    if (f.size() < 3 || f[0].size() != 1)
         return false;
     double object = 0, copy = 0;
     if (!parse_number(f[1], object) || !parse_number(f[2], copy) || object < 0 || copy < 0 || object != std::floor(object) ||
@@ -377,6 +377,9 @@ bool apply_edit(Engine &engine, const std::string &edit)
     case 'f': return v.size() == 3 && engine.lay_on_face(o, c, v[0], v[1], v[2]);
     case 'r': return v.size() == 1 && engine.rotate_z(o, c, v[0]);
     case 'm': return v.size() == 2 && engine.move_copy(o, c, v[0], v[1]);
+    case 'd': return v.empty() && engine.duplicate_copy(o, c, &why);
+    case 'x': return v.empty() && engine.remove_copy(o, c, &why);
+    case 'a': return v.empty() && engine.arrange(&why);
     default: return false;
     }
 }
@@ -406,8 +409,9 @@ std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, 
         int n = 0;
         for (const std::string &edit : split(edits, ';')) {
             ++n;
-            if (!apply_edit(engine, edit))
-                return result("Could not apply edit " + std::to_string(n) + " (" + edit.substr(0, 60) + ")");
+            std::string why;
+            if (!apply_edit(engine, edit, why))
+                return result(why.empty() ? "Could not apply edit " + std::to_string(n) + " (" + edit.substr(0, 60) + ")" : why);
         }
     }
     return result("");

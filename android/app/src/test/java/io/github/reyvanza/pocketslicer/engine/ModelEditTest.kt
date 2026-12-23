@@ -21,6 +21,23 @@ class ModelEditTest {
     }
 
     @Test
+    fun copyEditsCarryNoNumbersAndRoundTrip() {
+        val all = listOf(ModelEdit.Duplicate(1, 0), ModelEdit.Remove(1, 2), ModelEdit.Arrange, move)
+        val text = ModelEdit.encode(all)
+        assertEquals("d,1,0;x,1,2;a,0,0;m,0,0,12.5,-3", text)
+        assertEquals(all, ModelEdit.decode(text))
+        for (bad in listOf("d,0,0,1", "x,0,0,5", "a,1,0", "a,0,1", "a,0,0,1", "d,-1,0")) {
+            assertEquals(bad, emptyList<ModelEdit>(), ModelEdit.decode(bad))
+        }
+        assertTrue(ModelEdit.valid(ModelEdit.Arrange))
+        assertFalse(ModelEdit.valid(ModelEdit.Duplicate(0, -1)))
+        assertTrue(ModelEdit.Duplicate(0, 0).needsRoom)
+        assertTrue(ModelEdit.Arrange.needsRoom)
+        assertFalse(ModelEdit.Remove(0, 1).needsRoom)
+        assertFalse(move.needsRoom)
+    }
+
+    @Test
     fun numbersAreNeverWrittenWithAnExponent() {
         val tiny = ModelEdit.Move(0, 0, 1e-7, 12345678.0)
         val text = ModelEdit.encode(listOf(tiny))

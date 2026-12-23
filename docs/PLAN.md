@@ -19,7 +19,7 @@ decisions the code depends on.
 - Edit in the 3D view (Rey, 2026-12-19): tap a face to lay it on the bed, drag a model to move it on
   the bed, turn it in 15 degree steps, undo. Edits apply after the other model tools, per copy, and
   are dropped when plate, lay flat, scale or centring change. The fit check reruns after each edit.
-  No automatic arrange of several objects.
+  Copies and automatic arrange were added on 2026-12-23, see below.
 - One profile for all objects. Per-plate settings and support enforcers/blockers are ignored,
   with a notice. Model parts and negative volumes are kept. Until 2026-12-22 this also held for
   per-object settings and modifiers; see "Per-object settings from a 3MF" below.
@@ -63,6 +63,15 @@ decisions the code depends on.
   (more are left out and the preview says so). They do not count towards the limit of the toolpath
   picture. A box under the layer slider, off by default and remembered per slice, draws them for the
   layers that are shown.
+
+- Duplicates and auto-arrange (Rey, 2026-12-23): three more edits in the 3D view tools, replayed like
+  the others (`engine/jni/bridge.cpp`: `d` duplicate, `x` remove, `a` arrange). The engine adds a
+  copy as another instance of the object and finds its place with OrcaSlicer's own nester
+  (`arrangement::arrange`, with the same gaps from the profile as the desktop's Arrange: skirt, brim, and
+  the print head's clearance when printing object by object; no turning). Duplicate arranges only the
+  new copy among the others, Arrange moves them all. Up to 64 copies on a plate. A copy or an arrangement
+  that does not fit fails the preview, and the app takes back only that edit with a notice. The
+  project's own object settings follow the copies. Calibration prints cannot be copied.
 
 - Tablet and landscape layout (Rey, 2026-12-22): a narrow window (a phone held upright, a narrow
   split screen) keeps the layout above. From 600 dp wide (a tablet, an unfolded foldable, a phone on

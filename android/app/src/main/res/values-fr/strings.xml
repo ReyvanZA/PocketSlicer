@@ -199,6 +199,11 @@
     <string name="tool_undo">Annuler</string>
     <string name="tool_reset_edits">Tout annuler</string>
     <string name="tool_auto_orient">Orientation automatique</string>
+    <string name="tool_duplicate">Dupliquer</string>
+    <string name="tool_remove_copy">Retirer la copie</string>
+    <string name="tool_arrange">Disposer</string>
+    <string name="calibration_single">Une impression d’étalonnage est un seul objet et ne peut être ni copiée ni disposée.</string>
+    <string name="edits_no_room">Il n’y avait pas assez de place sur le plateau. La modification a été annulée.</string>
     <string name="auto_orient_done">Tourné pour réduire les supports : surplomb %1$d %% → %2$d %%. « Annuler » revient en arrière.</string>
     <string name="auto_orient_best">Aucune meilleure orientation n’a été trouvée.</string>
     <string name="auto_orient_refused">Il y a déjà trop de modifications ; annulez-en d’abord quelques-unes.</string>

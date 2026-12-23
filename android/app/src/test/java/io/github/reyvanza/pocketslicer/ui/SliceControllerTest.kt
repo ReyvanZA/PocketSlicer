@@ -96,6 +96,8 @@ class SliceControllerTest {
         val previewPaths = mutableListOf<String>()
         var previewError: String? = null
         var failWhenEdited = false
+        var failureText = "Could not apply edit 1"
+        var failOnlyWithCopies = false
 
         // What the engine says while it reads a model that takes long, and how often it was told to stop.
         var reading: ((Progress) -> Unit)? = null
@@ -116,9 +118,9 @@ class SliceControllerTest {
         }
         override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String): ModelInspection {
             inspections += placement.plate to placement.centerOnBed
-            if (failWhenEdited && placement.edits.isNotEmpty()) {
+            if (failWhenEdited && placement.edits.any { !failOnlyWithCopies || it.needsRoom }) {
                 placements += placement
-                return ModelInspection(false, "Could not apply edit 1")
+                return ModelInspection(false, failureText)
             }
             placements += placement
             previewPaths += previewPath
@@ -1133,6 +1135,75 @@ class SliceControllerTest {
         assertEquals(true, c.state.value.message?.contains("dropped"))
         assertEquals(false, c.state.value.inspecting)
         assertTrue(c.state.value.inspection != null)
+    }
+
+    @Test
+    fun aDuplicateSelectsTheNewCopy() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.Duplicate(0, 0)))
+        advanceUntilIdle()
+        assertEquals(CopyRef(0, 1), c.state.value.selectedCopy)
+        assertEquals("d,0,0", ModelEdit.encode(client.placements.last().edits))
+    }
+
+    @Test
+    fun removingACopySelectsTheOneBefore() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.Duplicate(0, 0)))
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.Remove(0, 1)))
+        advanceUntilIdle()
+        assertEquals(CopyRef(0, 0), c.state.value.selectedCopy)
+        assertEquals(2, c.state.value.edits.size)
+    }
+
+    @Test
+    fun aDuplicateWithoutRoomTakesOnlyItselfBack() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        val move = ModelEdit.Move(0, 0, 5.0, 0.0)
+        assertTrue(c.edit(move))
+        advanceUntilIdle()
+        client.failWhenEdited = true
+        client.failureText = "There is no room on the plate for this"
+        client.failOnlyWithCopies = true
+        assertTrue(c.edit(ModelEdit.Duplicate(0, 0)))
+        advanceUntilIdle()
+        assertEquals(listOf<ModelEdit>(move), c.state.value.edits)
+        assertEquals(CopyRef(0, 0), c.state.value.selectedCopy)
+        assertEquals(true, c.state.value.message?.contains("no room"))
+        assertEquals(false, c.state.value.inspecting)
+    }
+
+    @Test
+    fun aDuplicateThatFailsForAnotherReasonDropsTheEditsAsBefore() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.Move(0, 0, 5.0, 0.0)))
+        advanceUntilIdle()
+        client.failWhenEdited = true
+        assertTrue(c.edit(ModelEdit.Duplicate(0, 0)))
+        advanceUntilIdle()
+        assertEquals(emptyList<ModelEdit>(), c.state.value.edits)
+        assertEquals(false, c.state.value.message?.contains("no room"))
+    }
+
+    @Test
+    fun arrangingTwiceInARowIsOneEdit() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.Arrange))
+        advanceUntilIdle()
+        assertEquals(false, c.edit(ModelEdit.Arrange))
+        assertEquals(listOf<ModelEdit>(ModelEdit.Arrange), c.state.value.edits)
+        assertEquals("a,0,0", ModelEdit.encode(c.state.value.edits))
     }
 
     @Test

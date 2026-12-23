@@ -183,6 +183,11 @@
     <string name="tool_undo">撤销</string>
     <string name="tool_reset_edits">全部撤销</string>
     <string name="tool_auto_orient">自动朝向</string>
+    <string name="tool_duplicate">复制</string>
+    <string name="tool_remove_copy">删除副本</string>
+    <string name="tool_arrange">自动排列</string>
+    <string name="calibration_single">校准打印只有一个对象，不能复制或排列。</string>
+    <string name="edits_no_room">热床上没有足够的空间，该更改已撤销。</string>
     <string name="auto_orient_done">已旋转以减少支撑：悬垂 %1$d%% → %2$d%%。点按“撤销”可恢复。</string>
     <string name="auto_orient_best">没有找到更好的朝向。</string>
     <string name="auto_orient_refused">更改已经太多，请先撤销一些。</string>

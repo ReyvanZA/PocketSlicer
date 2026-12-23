@@ -354,6 +354,25 @@ private fun EditControls(tool: ViewTool, onTool: (ViewTool) -> Unit, state: UiSt
         TextButton(onClick = onAutoOrient, enabled = editable && !orienting, modifier = Modifier.testTag("autoOrient")) {
             Text(stringResource(R.string.tool_auto_orient))
         }
+        val here = state.inspection?.info?.objects.orEmpty()
+        val total = here.sumOf { it.instances }
+        val copiesOfTarget = here.getOrNull(target.objectIndex)?.instances ?: 0
+        val single = state.model?.calibration != null
+        TextButton(
+            onClick = { actions.onEdit(ModelEdit.Duplicate(target.objectIndex, target.copy)); Unit },
+            enabled = editable && !single && copiesOfTarget > 0 && total < ModelEdit.MAX_COPIES,
+            modifier = Modifier.testTag("duplicateCopy"),
+        ) { Text(stringResource(R.string.tool_duplicate)) }
+        TextButton(
+            onClick = { actions.onEdit(ModelEdit.Remove(target.objectIndex, target.copy)); Unit },
+            enabled = editable && !single && copiesOfTarget > 1,
+            modifier = Modifier.testTag("removeCopy"),
+        ) { Text(stringResource(R.string.tool_remove_copy)) }
+        TextButton(
+            onClick = { actions.onEdit(ModelEdit.Arrange); Unit },
+            enabled = editable && !single && total > 1,
+            modifier = Modifier.testTag("arrangeCopies"),
+        ) { Text(stringResource(R.string.tool_arrange)) }
         TextButton(onClick = actions.onUndo, enabled = editable && state.edits.isNotEmpty(), modifier = Modifier.testTag("undoEdit")) {
             Text(stringResource(R.string.tool_undo))
         }

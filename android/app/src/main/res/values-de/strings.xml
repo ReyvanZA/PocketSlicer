@@ -191,6 +191,11 @@
     <string name="tool_undo">Rückgängig</string>
     <string name="tool_reset_edits">Alles rückgängig</string>
     <string name="tool_auto_orient">Automatisch ausrichten</string>
+    <string name="tool_duplicate">Duplizieren</string>
+    <string name="tool_remove_copy">Kopie entfernen</string>
+    <string name="tool_arrange">Anordnen</string>
+    <string name="calibration_single">Ein Kalibrierdruck ist ein einzelnes Objekt und kann nicht kopiert oder angeordnet werden.</string>
+    <string name="edits_no_room">Dafür war auf dem Druckbett kein Platz. Die Änderung wurde zurückgenommen.</string>
     <string name="auto_orient_done">Für weniger Stützen gedreht: Überhang %1$d %% → %2$d %%. „Rückgängig“ stellt die vorherige Lage wieder her.</string>
     <string name="auto_orient_best">Eine bessere Ausrichtung wurde nicht gefunden.</string>
     <string name="auto_orient_refused">Schon zu viele Änderungen; machen Sie zuerst einige rückgängig.</string>

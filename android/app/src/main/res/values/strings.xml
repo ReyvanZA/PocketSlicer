@@ -198,6 +198,11 @@
     <string name="tool_undo">Undo</string>
     <string name="tool_reset_edits">Undo all</string>
     <string name="tool_auto_orient">Auto-orient</string>
+    <string name="tool_duplicate">Duplicate</string>
+    <string name="tool_remove_copy">Remove copy</string>
+    <string name="tool_arrange">Arrange</string>
+    <string name="calibration_single">A calibration print is one object and cannot be copied or arranged.</string>
+    <string name="edits_no_room">There was no room for that on the plate. It was taken back.</string>
     <string name="auto_orient_done">Turned for less support: overhang %1$d%% → %2$d%%. Undo goes back.</string>
     <string name="auto_orient_best">This is already the best way up I can find.</string>
     <string name="auto_orient_refused">Too many changes already; undo some first.</string>

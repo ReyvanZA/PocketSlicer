@@ -8,7 +8,9 @@
 #include "libslic3r/Config.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/GCode/GCodeProcessor.hpp"
+#include "libslic3r/Arrange.hpp"
 #include "libslic3r/Layer.hpp"
+#include "libslic3r/ModelArrange.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -1079,6 +1081,12 @@ struct Engine::Impl
         for (size_t o = 0; o < out.objects.size(); ++o) {
             ModelObject       &to   = *out.objects[o];
             const ModelObject &from = *model.objects[o];
+            // Copies added or removed since the project was read: the project's own settings belong to the
+            // object, so its instances only follow the number of the model's.
+            while (to.instances.size() > from.instances.size() && to.instances.size() > 1)
+                to.delete_last_instance();
+            while (to.instances.size() < from.instances.size() && !to.instances.empty())
+                to.add_instance(*to.instances.front());
             if (to.instances.size() != from.instances.size())
                 return model;
             for (size_t i = 0; i < to.instances.size(); ++i) {
@@ -1093,6 +1101,8 @@ struct Engine::Impl
         }
         return out;
     }
+
+    std::string arrange_plate(const std::vector<const ModelInstance *> &movable);
 
     void check_object_settings(const Model &model, const DynamicPrintConfig &config, std::vector<Message> &messages) const;
 
@@ -1676,6 +1686,146 @@ bool Engine::move_copy(size_t object, size_t copy, double dx, double dy)
         return false;
     const Vec2d middle = found->instance_bounding_box(i).center().head<2>() + Vec2d(dx, dy);
     transform_copy(*found, i, Transform3d::Identity(), middle);
+    return true;
+}
+
+std::string Engine::Impl::arrange_plate(const std::vector<const ModelInstance *> &movable)
+{
+    const DynamicPrintConfig config = full_config();
+    const Vec3d              origin = plate_origin(config, selected);
+
+    arrangement::ArrangePolygons chosen, fixed;
+    for (size_t o = 0; o < model.objects.size(); ++o) {
+        ModelObject *object = model.objects[o];
+        for (size_t i : instances_on_selected_plate(o, object->instances.size())) {
+            ModelInstance *instance = object->instances[i];
+            if (!instance->printable)
+                continue;
+            arrangement::ArrangePolygon ap = get_instance_arrange_poly(instance, config);
+            const bool move = movable.empty() || std::find(movable.begin(), movable.end(), instance) != movable.end();
+            if (move) {
+                ap.itemid = int(chosen.size());
+                chosen.push_back(std::move(ap));
+            } else {
+                fixed.push_back(std::move(ap));
+            }
+        }
+    }
+    if (chosen.empty())
+        return "";
+
+    arrangement::ArrangeParams params;
+    params.clearance_height_to_rod = float(config.opt_float("extruder_clearance_height_to_rod"));
+    params.clearance_height_to_lid = float(config.opt_float("extruder_clearance_height_to_lid"));
+    params.clearance_dist_to_rod   = float(config.opt_float("extruder_clearance_dist_to_rod"));
+    params.clearance_radius        = float(config.opt_float("extruder_clearance_radius"));
+    params.printable_height        = float(config.opt_float("printable_height"));
+    if (const auto *nozzle_height = config.option<ConfigOptionFloat>("nozzle_height"))
+        params.nozzle_height = float(nozzle_height->value);
+    if (const auto *best = config.option<ConfigOptionPoint>("best_object_pos"))
+        params.align_center = best->value;
+    params.is_seq_print     = config.opt_enum<PrintSequence>("print_sequence") == PrintSequence::ByObject;
+    params.min_obj_distance = 0;
+    params.parallel         = false;
+    params.allow_rotations  = false;
+    params.do_final_align   = movable.empty();
+    params.progressind      = [](unsigned, std::string) {};
+    params.stopcondition    = []() { return false; };
+    if (params.is_seq_print) {
+        params.bed_shrink_x = BED_SHRINK_SEQ_PRINT;
+        params.bed_shrink_y = BED_SHRINK_SEQ_PRINT;
+    }
+    arrangement::update_arrange_items(chosen, fixed, &config, params);
+
+    Points bed = arrangement::get_shrink_bedpts(&config, params);
+    const Point shift(scaled(origin.x()), scaled(origin.y()));
+    for (Point &point : bed)
+        point += shift;
+    arrangement::arrange(chosen, fixed, bed, params);
+    for (const arrangement::ArrangePolygon &ap : chosen)
+        if (ap.bed_idx != 0)
+            return "There is no room on the plate for this";
+    for (arrangement::ArrangePolygon &ap : chosen)
+        ap.apply();
+    for (ModelObject *object : model.objects)
+        object->invalidate_bounding_box();
+    return "";
+}
+
+namespace {
+
+bool report(std::string *error, const std::string &text)
+{
+    if (error)
+        *error = text;
+    return false;
+}
+
+}
+
+bool Engine::duplicate_copy(size_t object, size_t copy, std::string *error)
+{
+    Impl &d = *m_impl;
+    if (error)
+        error->clear();
+    if (!d.model_loaded || !d.base_profile() || d.calibration)
+        return report(error, "There is no model to copy");
+    ModelObject *found = nullptr;
+    size_t       i     = 0;
+    if (!find_plate_copy(d, object, copy, found, i))
+        return report(error, "There is no such copy");
+    size_t total = 0;
+    for (const ModelObject *o : d.model.objects)
+        total += d.instances_on_selected_plate(*o).size();
+    if (total >= MAX_COPIES)
+        return report(error, "A plate holds at most " + std::to_string(MAX_COPIES) + " copies");
+    const size_t index = size_t(std::find(d.model.objects.begin(), d.model.objects.end(), found) - d.model.objects.begin());
+    const bool   tracked = d.copy_plates.size() == d.model.objects.size() && d.copy_plates[index].size() == found->instances.size();
+    ModelInstance *added = found->add_instance(*found->instances[i]);
+    if (tracked)
+        d.copy_plates[index].push_back(d.selected);
+    std::string problem = d.arrange_plate({added});
+    if (problem.empty() && !added->printable)
+        problem = "This copy is not printable and cannot be placed";
+    if (!problem.empty()) {
+        found->delete_last_instance();
+        if (tracked)
+            d.copy_plates[index].pop_back();
+        return report(error, problem);
+    }
+    return true;
+}
+
+bool Engine::remove_copy(size_t object, size_t copy, std::string *error)
+{
+    Impl &d = *m_impl;
+    if (error)
+        error->clear();
+    if (!d.model_loaded || d.calibration)
+        return report(error, "There is no model to change");
+    ModelObject *found = nullptr;
+    size_t       i     = 0;
+    if (!find_plate_copy(d, object, copy, found, i))
+        return report(error, "There is no such copy");
+    if (found->instances.size() < 2)
+        return report(error, "The last copy of an object cannot be removed");
+    const size_t index = size_t(std::find(d.model.objects.begin(), d.model.objects.end(), found) - d.model.objects.begin());
+    if (d.copy_plates.size() == d.model.objects.size() && d.copy_plates[index].size() == found->instances.size())
+        d.copy_plates[index].erase(d.copy_plates[index].begin() + std::ptrdiff_t(i));
+    found->delete_instance(i);
+    return true;
+}
+
+bool Engine::arrange(std::string *error)
+{
+    Impl &d = *m_impl;
+    if (error)
+        error->clear();
+    if (!d.model_loaded || !d.base_profile() || d.calibration)
+        return report(error, "There is nothing to arrange");
+    const std::string problem = d.arrange_plate({});
+    if (!problem.empty())
+        return report(error, problem);
     return true;
 }
 

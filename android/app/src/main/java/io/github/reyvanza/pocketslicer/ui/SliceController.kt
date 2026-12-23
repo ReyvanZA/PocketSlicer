@@ -473,13 +473,15 @@ class SliceController(
             }
             if (inspection.ok) previewDir?.let { dir -> withContext(io) { deleteOlderPreviews(dir, generation) } }
             val droppedEdits = !inspection.ok && s.edits.isNotEmpty() && _state.value.edits == s.edits
+            // A copy or an arrangement that does not fit takes only itself back; the rest of the work stays.
+            val noRoom = droppedEdits && s.edits.last().needsRoom && NO_ROOM_ERRORS.any { inspection.error.contains(it) }
             _state.update { st ->
                 if (st.model != model) return@update st.copy(inspecting = false, reading = null)
                 st.copy(
                     reading = null,
-                    edits = if (droppedEdits) emptyList() else st.edits,
-                    selectedCopy = if (droppedEdits) null else st.selectedCopy,
-                    message = if (droppedEdits) Texts.of(R.string.edits_dropped) else st.message,
+                    edits = if (noRoom) st.edits.dropLast(1) else if (droppedEdits) emptyList() else st.edits,
+                    selectedCopy = if (noRoom) s.edits.last().let { e -> if (e is ModelEdit.Duplicate) CopyRef(e.objectIndex, e.copy) else st.selectedCopy } else if (droppedEdits) null else st.selectedCopy,
+                    message = if (noRoom) Texts.of(R.string.edits_no_room) else if (droppedEdits) Texts.of(R.string.edits_dropped) else st.message,
                     inspecting = false,
                     preview = if (inspection.ok) preview else st.preview,
                     previewError = when {
@@ -567,6 +569,10 @@ class SliceController(
             _state.update { it.copy(message = Texts.of(R.string.calibration_upright)) }
             return false
         }
+        if (isCalibration && (edit is ModelEdit.Duplicate || edit is ModelEdit.Remove || edit == ModelEdit.Arrange)) {
+            _state.update { it.copy(message = Texts.of(R.string.calibration_single)) }
+            return false
+        }
         val next = s.edits.withEdit(edit)
         if (next == s.edits) {
             if (ModelEdit.valid(edit) && s.edits.size >= ModelEdit.MAX_EDITS) {
@@ -574,7 +580,13 @@ class SliceController(
             }
             return false
         }
-        _state.update { it.copy(edits = next, selectedCopy = CopyRef(edit.objectIndex, edit.copy), phase = staleResult(it.phase)) }
+        val selected = when (edit) {
+            is ModelEdit.Duplicate -> CopyRef(edit.objectIndex, s.inspection?.info?.objects?.getOrNull(edit.objectIndex)?.instances ?: (edit.copy + 1))
+            is ModelEdit.Remove -> CopyRef(edit.objectIndex, maxOf(0, edit.copy - 1))
+            ModelEdit.Arrange -> s.selectedCopy
+            else -> CopyRef(edit.objectIndex, edit.copy)
+        }
+        _state.update { it.copy(edits = next, selectedCopy = selected, phase = staleResult(it.phase)) }
         inspect()
         return true
     }
@@ -625,6 +637,7 @@ class SliceController(
     }
 
     companion object {
+        private val NO_ROOM_ERRORS = listOf("no room on the plate", "holds at most")
         const val MIN_SCALE = 0.001
         private const val PREVIEW_PREFIX = "plate-"
         private const val PREVIEW_SUFFIX = ".preview"
