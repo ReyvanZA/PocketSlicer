@@ -41,6 +41,8 @@ class AppSourceRules(unittest.TestCase):
         "(could not build the log: ${it.message ?: it.javaClass.simpleName})",
         "(could not read the crash reports: ${it.message ?: it.javaClass.simpleName})",
         "by object",                    # the value of OrcaSlicer's print_sequence
+        "no room on the plate",         # the engine's own error, matched to tell a full plate from other failures
+        "holds at most",                # likewise, the engine's limit on copies
         "by layer",
         "Bad setting name: $key",       # require() on the line
     }
