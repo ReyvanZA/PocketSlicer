@@ -48,12 +48,9 @@ jobs:
           - variant: release
             cc: gcc
             cxx: g++
-          # Frame pointers in the dependencies too: a leak inside the CAD kernel is known by the
-          # names in its stack (engine/lsan.supp), which otherwise ends at the kernel's allocator.
           - variant: asan
             cc: clang-18
             cxx: clang++-18
-            cxxflags: -fno-omit-frame-pointer
           - variant: libcxx
             cc: clang-18
             cxx: clang++-18
@@ -66,7 +63,10 @@ jobs:
       CCACHE_MAXSIZE: 2G
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
-      CXXFLAGS: ${{ matrix.cxxflags }}
+      # ASan: frame pointers in the dependencies too. A leak inside the CAD kernel is known by the
+      # names in its stack (engine/lsan.supp), which otherwise ends at the kernel's allocator.
+      # Not in the matrix, because its values are in the job's name, which the rules of main require.
+      CXXFLAGS: ${{ matrix.variant == 'asan' && '-fno-omit-frame-pointer' || matrix.cxxflags }}
       LDFLAGS: ${{ matrix.cxxflags }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
