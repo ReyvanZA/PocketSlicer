@@ -61,6 +61,7 @@ Exit status: 0 all tests pass, 1 a test fails, 2 usage or adb error.
 """
 import argparse
 import re
+import signal
 import sys
 from pathlib import Path
 
@@ -201,5 +202,10 @@ def main(argv=None, adb_factory=Adb):
         print(proc.stdout.strip())
     return 0 if ok else 1
 
+def stop(signum, _frame):
+    """A run cut short (by `timeout`, for one) still puts the phone's settings back: see main's finally."""
+    sys.exit(128 + signum)
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, stop)
     sys.exit(main())
