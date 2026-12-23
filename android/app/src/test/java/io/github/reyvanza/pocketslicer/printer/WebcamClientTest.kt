@@ -13,6 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class WebcamClientTest {
     private val keys = mutableListOf<String?>()
@@ -33,6 +35,7 @@ class WebcamClientTest {
 
     private val jpeg1 = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 0xFF.toByte(), 0xD9.toByte())
     private val jpeg2 = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 2, 0xFF.toByte(), 0xD9.toByte())
+    private val jpeg3 = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 3, 0xFF.toByte(), 0xD9.toByte())
 
     private fun send(ex: HttpExchange, type: String, body: ByteArray, code: Int = 200) {
         ex.responseHeaders.add("Content-Type", type)
@@ -41,19 +44,26 @@ class WebcamClientTest {
     }
 
     @Test fun readsAnMjpegStream() = runBlocking {
+        val lastFrameSeen = CountDownLatch(1)
         handler = { ex ->
-            val body = java.io.ByteArrayOutputStream()
-            for (j in listOf(jpeg1, jpeg2, jpeg1)) {
-                body.write("--f\r\nContent-Type: image/jpeg\r\nContent-Length: ${j.size}\r\n\r\n".toByteArray())
-                body.write(j)
-                body.write("\r\n".toByteArray())
+            ex.responseHeaders.add("Content-Type", "multipart/x-mixed-replace;boundary=f")
+            ex.sendResponseHeaders(200, 0)
+            for (j in listOf(jpeg1, jpeg2, jpeg3)) {
+                ex.responseBody.write("--f\r\nContent-Type: image/jpeg\r\nContent-Length: ${j.size}\r\n\r\n".toByteArray())
+                ex.responseBody.write(j)
+                ex.responseBody.write("\r\n".toByteArray())
             }
-            send(ex, "multipart/x-mixed-replace;boundary=f", body.toByteArray())
+            ex.responseBody.flush()
+            lastFrameSeen.await(10, TimeUnit.SECONDS)
         }
-        val frames = client.frames("$base/webcam/?action=stream", config).catch { }.toList()
-        assertTrue(frames.isNotEmpty())
-        assertEquals(jpeg1.toList(), frames.last().toList())
-        assertTrue(frames.all { it.toList() == jpeg1.toList() || it.toList() == jpeg2.toList() })
+        val frames = mutableListOf<ByteArray>()
+        client.frames("$base/webcam/?action=stream", config).catch { }.collect {
+            frames += it
+            if (it.contentEquals(jpeg3)) lastFrameSeen.countDown()
+        }
+        assertEquals(jpeg3.toList(), frames.last().toList())
+        val sent = listOf(jpeg1, jpeg2, jpeg3).map { it.toList() }
+        assertTrue(frames.all { it.toList() in sent })
         assertEquals("k", keys.first())
     }
 
