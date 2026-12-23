@@ -1,0 +1,594 @@
+diff --git a/src/DataExchange/TKDESTEP/STEPControl/STEPControl_ActorRead.cxx b/src/DataExchange/TKDESTEP/STEPControl/STEPControl_ActorRead.cxx
+index c6cde319..b5d946d4 100644
+--- a/src/DataExchange/TKDESTEP/STEPControl/STEPControl_ActorRead.cxx
++++ b/src/DataExchange/TKDESTEP/STEPControl/STEPControl_ActorRead.cxx
+@@ -2415,7 +2415,8 @@ bool STEPControl_ActorRead::ComputeTransformation(
+   const StepData_Factors&                       theLocalFactors)
+ {
+   Trsf = gp_Trsf(); // reinit
+-  if (Origin.IsNull() || Target.IsNull())
++  // PocketSlicer: a damaged file can leave the representations empty as well.
++  if (Origin.IsNull() || Target.IsNull() || OrigContext.IsNull() || TargContext.IsNull())
+   {
+     return false;
+   }
+@@ -2481,6 +2482,11 @@ bool STEPControl_ActorRead::ComputeTransformation(
+     PrepareUnits(oldSRContext, TP, aLocalFactors);
+   }
+ 
++  // PocketSlicer: nothing was made from a damaged reference.
++  if (theOrig.IsNull() || theTarg.IsNull())
++  {
++    return false;
++  }
+   gp_Ax3 ax3Orig(theOrig->Ax2());
+   gp_Ax3 ax3Targ(theTarg->Ax2());
+ 
+diff --git a/src/DataExchange/TKDESTEP/StepToGeom/StepToGeom.cxx b/src/DataExchange/TKDESTEP/StepToGeom/StepToGeom.cxx
+index 9941fa90..db2e6d2f 100644
+--- a/src/DataExchange/TKDESTEP/StepToGeom/StepToGeom.cxx
++++ b/src/DataExchange/TKDESTEP/StepToGeom/StepToGeom.cxx
+@@ -143,6 +143,11 @@ occ::handle<Geom_Axis1Placement> StepToGeom::MakeAxis1Placement(
+   const occ::handle<StepGeom_Axis1Placement>& SA,
+   const StepData_Factors&                     theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SA.IsNull())
++  {
++    return nullptr;
++  }
+   occ::handle<Geom_CartesianPoint> P = MakeCartesianPoint(SA->Location(), theLocalFactors);
+   if (!P.IsNull())
+   {
+@@ -170,6 +175,11 @@ occ::handle<Geom_Axis2Placement> StepToGeom::MakeAxis2Placement(
+   const occ::handle<StepGeom_Axis2Placement3d>& SA,
+   const StepData_Factors&                       theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SA.IsNull())
++  {
++    return nullptr;
++  }
+   occ::handle<Geom_CartesianPoint> P = MakeCartesianPoint(SA->Location(), theLocalFactors);
+   if (!P.IsNull())
+   {
+@@ -219,6 +229,11 @@ occ::handle<Geom_Axis2Placement> StepToGeom::MakeAxis2Placement(
+ occ::handle<Geom_Axis2Placement> StepToGeom::MakeAxis2Placement(
+   const occ::handle<StepGeom_SuParameters>& theSP)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (theSP.IsNull())
++  {
++    return nullptr;
++  }
+   double aLocX =
+     theSP->A() * cos(theSP->Gamma()) + theSP->B() * sin(theSP->Gamma()) * sin(theSP->Alpha());
+   double aLocY =
+@@ -247,6 +262,11 @@ occ::handle<Geom2d_AxisPlacement> StepToGeom::MakeAxisPlacement(
+   const occ::handle<StepGeom_Axis2Placement2d>& SA,
+   const StepData_Factors&                       theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SA.IsNull())
++  {
++    return nullptr;
++  }
+   occ::handle<Geom2d_CartesianPoint> P = MakeCartesianPoint2d(SA->Location(), theLocalFactors);
+   if (!P.IsNull())
+   {
+@@ -275,6 +295,11 @@ occ::handle<Geom_BoundedCurve> StepToGeom::MakeBoundedCurve(
+   const occ::handle<StepGeom_BoundedCurve>& SC,
+   const StepData_Factors&                   theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   if (SC->IsKind(STANDARD_TYPE(StepGeom_BSplineCurveWithKnotsAndRationalBSplineCurve)))
+   {
+     return MakeBSplineCurve(
+@@ -473,6 +498,11 @@ occ::handle<Geom2d_BoundedCurve> StepToGeom::MakeBoundedCurve2d(
+   const occ::handle<StepGeom_BoundedCurve>& SC,
+   const StepData_Factors&                   theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   if (SC->IsKind(STANDARD_TYPE(StepGeom_BSplineCurveWithKnotsAndRationalBSplineCurve)))
+   {
+     return MakeBSplineCurve2d(
+@@ -502,6 +532,11 @@ occ::handle<Geom_BoundedSurface> StepToGeom::MakeBoundedSurface(
+   const occ::handle<StepGeom_BoundedSurface>& SS,
+   const StepData_Factors&                     theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SS.IsNull())
++  {
++    return nullptr;
++  }
+   if (SS->IsKind(STANDARD_TYPE(StepGeom_BSplineSurfaceWithKnotsAndRationalBSplineSurface)))
+   {
+     return MakeBSplineSurface(
+@@ -935,6 +970,11 @@ occ::handle<Geom_BSplineCurve> StepToGeom::MakeBSplineCurve(
+   const occ::handle<StepGeom_BSplineCurve>& theStepGeom_BSplineCurve,
+   const StepData_Factors&                   theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (theStepGeom_BSplineCurve.IsNull())
++  {
++    return nullptr;
++  }
+   return MakeBSplineCurveCommon<NCollection_Array1<gp_Pnt>,
+                                 Geom_CartesianPoint,
+                                 gp_Pnt,
+@@ -953,6 +993,11 @@ occ::handle<Geom2d_BSplineCurve> StepToGeom::MakeBSplineCurve2d(
+   const occ::handle<StepGeom_BSplineCurve>& theStepGeom_BSplineCurve,
+   const StepData_Factors&                   theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (theStepGeom_BSplineCurve.IsNull())
++  {
++    return nullptr;
++  }
+   return MakeBSplineCurveCommon<NCollection_Array1<gp_Pnt2d>,
+                                 Geom2d_CartesianPoint,
+                                 gp_Pnt2d,
+@@ -971,6 +1016,11 @@ occ::handle<Geom_BSplineSurface> StepToGeom::MakeBSplineSurface(
+   const occ::handle<StepGeom_BSplineSurface>& SS,
+   const StepData_Factors&                     theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SS.IsNull())
++  {
++    return nullptr;
++  }
+   int                                                                    i, j;
+   occ::handle<StepGeom_BSplineSurfaceWithKnots>                          BS;
+   occ::handle<StepGeom_BSplineSurfaceWithKnotsAndRationalBSplineSurface> BSR;
+@@ -1194,6 +1244,11 @@ occ::handle<Geom2d_CartesianPoint> StepToGeom::MakeCartesianPoint2d(
+   const occ::handle<StepGeom_CartesianPoint>& SP,
+   const StepData_Factors&                     theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SP.IsNull())
++  {
++    return nullptr;
++  }
+   (void)theLocalFactors;
+   if (SP->NbCoordinates() == 2)
+   {
+@@ -1211,6 +1266,11 @@ occ::handle<Geom2d_CartesianPoint> StepToGeom::MakeCartesianPoint2d(
+ occ::handle<Geom_Circle> StepToGeom::MakeCircle(const occ::handle<StepGeom_Circle>& SC,
+                                                 const StepData_Factors&             theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   const StepGeom_Axis2Placement AxisSelect = SC->Position();
+   if (AxisSelect.CaseNum(AxisSelect.Value()) == 2)
+   {
+@@ -1232,6 +1292,11 @@ occ::handle<Geom_Circle> StepToGeom::MakeCircle(const occ::handle<StepGeom_Circl
+ occ::handle<Geom2d_Circle> StepToGeom::MakeCircle2d(const occ::handle<StepGeom_Circle>& SC,
+                                                     const StepData_Factors& theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   const StepGeom_Axis2Placement AxisSelect = SC->Position();
+   if (AxisSelect.CaseNum(AxisSelect.Value()) == 1)
+   {
+@@ -1253,6 +1318,11 @@ occ::handle<Geom2d_Circle> StepToGeom::MakeCircle2d(const occ::handle<StepGeom_C
+ occ::handle<Geom_Conic> StepToGeom::MakeConic(const occ::handle<StepGeom_Conic>& SC,
+                                               const StepData_Factors&            theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   if (SC->IsKind(STANDARD_TYPE(StepGeom_Circle)))
+   {
+     return MakeCircle(occ::down_cast<StepGeom_Circle>(SC), theLocalFactors);
+@@ -1280,6 +1350,11 @@ occ::handle<Geom_Conic> StepToGeom::MakeConic(const occ::handle<StepGeom_Conic>&
+ occ::handle<Geom2d_Conic> StepToGeom::MakeConic2d(const occ::handle<StepGeom_Conic>& SC,
+                                                   const StepData_Factors& theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   if (SC->IsKind(STANDARD_TYPE(StepGeom_Circle)))
+   {
+     return MakeCircle2d(occ::down_cast<StepGeom_Circle>(SC), theLocalFactors);
+@@ -1309,6 +1384,11 @@ occ::handle<Geom_ConicalSurface> StepToGeom::MakeConicalSurface(
+   const occ::handle<StepGeom_ConicalSurface>& SS,
+   const StepData_Factors&                     theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SS.IsNull())
++  {
++    return nullptr;
++  }
+   occ::handle<Geom_Axis2Placement> A = MakeAxis2Placement(SS->Position(), theLocalFactors);
+   if (!A.IsNull())
+   {
+@@ -1401,6 +1481,11 @@ occ::handle<Geom_Curve> StepToGeom::MakeCurve(const occ::handle<StepGeom_Curve>&
+ occ::handle<Geom2d_Curve> StepToGeom::MakeCurve2d(const occ::handle<StepGeom_Curve>& SC,
+                                                   const StepData_Factors& theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   if (SC->IsKind(STANDARD_TYPE(StepGeom_Line)))
+   {
+     return MakeLine2d(occ::down_cast<StepGeom_Line>(SC), theLocalFactors);
+@@ -1446,6 +1531,11 @@ occ::handle<Geom_CylindricalSurface> StepToGeom::MakeCylindricalSurface(
+   const occ::handle<StepGeom_CylindricalSurface>& SS,
+   const StepData_Factors&                         theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SS.IsNull())
++  {
++    return nullptr;
++  }
+   occ::handle<Geom_Axis2Placement> A = MakeAxis2Placement(SS->Position(), theLocalFactors);
+   if (!A.IsNull())
+   {
+@@ -1460,6 +1550,11 @@ occ::handle<Geom_CylindricalSurface> StepToGeom::MakeCylindricalSurface(
+ 
+ occ::handle<Geom_Direction> StepToGeom::MakeDirection(const occ::handle<StepGeom_Direction>& SD)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SD.IsNull())
++  {
++    return nullptr;
++  }
+   if (SD->NbDirectionRatios() >= 3)
+   {
+     const double X = SD->DirectionRatiosValue(1);
+@@ -1485,6 +1580,11 @@ occ::handle<Geom_Direction> StepToGeom::MakeDirection(const occ::handle<StepGeom
+ 
+ occ::handle<Geom2d_Direction> StepToGeom::MakeDirection2d(const occ::handle<StepGeom_Direction>& SD)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SD.IsNull())
++  {
++    return nullptr;
++  }
+   if (SD->NbDirectionRatios() >= 2)
+   {
+     const double X = SD->DirectionRatiosValue(1);
+@@ -1507,6 +1607,11 @@ occ::handle<Geom_ElementarySurface> StepToGeom::MakeElementarySurface(
+   const occ::handle<StepGeom_ElementarySurface>& SS,
+   const StepData_Factors&                        theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SS.IsNull())
++  {
++    return nullptr;
++  }
+   if (SS->IsKind(STANDARD_TYPE(StepGeom_Plane)))
+   {
+     return MakePlane(occ::down_cast<StepGeom_Plane>(SS), theLocalFactors);
+@@ -1537,6 +1642,11 @@ occ::handle<Geom_ElementarySurface> StepToGeom::MakeElementarySurface(
+ occ::handle<Geom_Ellipse> StepToGeom::MakeEllipse(const occ::handle<StepGeom_Ellipse>& SC,
+                                                   const StepData_Factors& theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   const StepGeom_Axis2Placement AxisSelect = SC->Position();
+   if (AxisSelect.CaseNum(AxisSelect.Value()) == 2)
+   {
+@@ -1571,6 +1681,11 @@ occ::handle<Geom_Ellipse> StepToGeom::MakeEllipse(const occ::handle<StepGeom_Ell
+ occ::handle<Geom2d_Ellipse> StepToGeom::MakeEllipse2d(const occ::handle<StepGeom_Ellipse>& SC,
+                                                       const StepData_Factors& theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   const StepGeom_Axis2Placement AxisSelect = SC->Position();
+   if (AxisSelect.CaseNum(AxisSelect.Value()) == 1)
+   {
+@@ -1604,6 +1719,11 @@ occ::handle<Geom2d_Ellipse> StepToGeom::MakeEllipse2d(const occ::handle<StepGeom
+ occ::handle<Geom_Hyperbola> StepToGeom::MakeHyperbola(const occ::handle<StepGeom_Hyperbola>& SC,
+                                                       const StepData_Factors& theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   const StepGeom_Axis2Placement AxisSelect = SC->Position();
+   if (AxisSelect.CaseNum(AxisSelect.Value()) == 2)
+   {
+@@ -1627,6 +1747,11 @@ occ::handle<Geom_Hyperbola> StepToGeom::MakeHyperbola(const occ::handle<StepGeom
+ occ::handle<Geom2d_Hyperbola> StepToGeom::MakeHyperbola2d(const occ::handle<StepGeom_Hyperbola>& SC,
+                                                           const StepData_Factors& theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   const StepGeom_Axis2Placement AxisSelect = SC->Position();
+   if (AxisSelect.CaseNum(AxisSelect.Value()) == 1)
+   {
+@@ -1649,6 +1774,11 @@ occ::handle<Geom2d_Hyperbola> StepToGeom::MakeHyperbola2d(const occ::handle<Step
+ occ::handle<Geom_Line> StepToGeom::MakeLine(const occ::handle<StepGeom_Line>& SC,
+                                             const StepData_Factors&           theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   occ::handle<Geom_CartesianPoint> P = MakeCartesianPoint(SC->Pnt(), theLocalFactors);
+   if (!P.IsNull())
+   {
+@@ -1674,6 +1804,11 @@ occ::handle<Geom_Line> StepToGeom::MakeLine(const occ::handle<StepGeom_Line>& SC
+ occ::handle<Geom2d_Line> StepToGeom::MakeLine2d(const occ::handle<StepGeom_Line>& SC,
+                                                 const StepData_Factors&           theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   occ::handle<Geom2d_CartesianPoint> P = MakeCartesianPoint2d(SC->Pnt(), theLocalFactors);
+   if (!P.IsNull())
+   {
+@@ -1695,6 +1830,11 @@ occ::handle<Geom2d_Line> StepToGeom::MakeLine2d(const occ::handle<StepGeom_Line>
+ occ::handle<Geom_Parabola> StepToGeom::MakeParabola(const occ::handle<StepGeom_Parabola>& SC,
+                                                     const StepData_Factors& theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   const StepGeom_Axis2Placement AxisSelect = SC->Position();
+   if (AxisSelect.CaseNum(AxisSelect.Value()) == 2)
+   {
+@@ -1716,6 +1856,11 @@ occ::handle<Geom_Parabola> StepToGeom::MakeParabola(const occ::handle<StepGeom_P
+ occ::handle<Geom2d_Parabola> StepToGeom::MakeParabola2d(const occ::handle<StepGeom_Parabola>& SC,
+                                                         const StepData_Factors& theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   const StepGeom_Axis2Placement AxisSelect = SC->Position();
+   if (AxisSelect.CaseNum(AxisSelect.Value()) == 1)
+   {
+@@ -1738,6 +1883,11 @@ occ::handle<Geom2d_Parabola> StepToGeom::MakeParabola2d(const occ::handle<StepGe
+ occ::handle<Geom_Plane> StepToGeom::MakePlane(const occ::handle<StepGeom_Plane>& SP,
+                                               const StepData_Factors&            theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SP.IsNull())
++  {
++    return nullptr;
++  }
+   occ::handle<Geom_Axis2Placement> A = MakeAxis2Placement(SP->Position(), theLocalFactors);
+   if (!A.IsNull())
+   {
+@@ -1835,6 +1985,11 @@ occ::handle<Geom_RectangularTrimmedSurface> StepToGeom::MakeRectangularTrimmedSu
+   const occ::handle<StepGeom_RectangularTrimmedSurface>& SS,
+   const StepData_Factors&                                theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SS.IsNull())
++  {
++    return nullptr;
++  }
+   occ::handle<Geom_Surface> theBasis = MakeSurface(SS->BasisSurface(), theLocalFactors);
+   if (!theBasis.IsNull())
+   {
+@@ -1893,6 +2048,11 @@ occ::handle<Geom_SphericalSurface> StepToGeom::MakeSphericalSurface(
+   const occ::handle<StepGeom_SphericalSurface>& SS,
+   const StepData_Factors&                       theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SS.IsNull())
++  {
++    return nullptr;
++  }
+   occ::handle<Geom_Axis2Placement> A = MakeAxis2Placement(SS->Position(), theLocalFactors);
+   if (!A.IsNull())
+   {
+@@ -2008,6 +2168,11 @@ occ::handle<Geom_SurfaceOfLinearExtrusion> StepToGeom::MakeSurfaceOfLinearExtrus
+   const occ::handle<StepGeom_SurfaceOfLinearExtrusion>& SS,
+   const StepData_Factors&                               theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SS.IsNull())
++  {
++    return nullptr;
++  }
+   occ::handle<Geom_Curve> C = MakeCurve(SS->SweptCurve(), theLocalFactors);
+   if (!C.IsNull())
+   {
+@@ -2038,6 +2203,11 @@ occ::handle<Geom_SurfaceOfRevolution> StepToGeom::MakeSurfaceOfRevolution(
+   const occ::handle<StepGeom_SurfaceOfRevolution>& SS,
+   const StepData_Factors&                          theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SS.IsNull())
++  {
++    return nullptr;
++  }
+   occ::handle<Geom_Curve> C = MakeCurve(SS->SweptCurve(), theLocalFactors);
+   if (!C.IsNull())
+   {
+@@ -2083,6 +2253,11 @@ occ::handle<Geom_SweptSurface> StepToGeom::MakeSweptSurface(
+   const occ::handle<StepGeom_SweptSurface>& SS,
+   const StepData_Factors&                   theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SS.IsNull())
++  {
++    return nullptr;
++  }
+   if (SS->IsKind(STANDARD_TYPE(StepGeom_SurfaceOfLinearExtrusion)))
+   {
+     return MakeSurfaceOfLinearExtrusion(occ::down_cast<StepGeom_SurfaceOfLinearExtrusion>(SS),
+@@ -2105,6 +2280,11 @@ occ::handle<Geom_ToroidalSurface> StepToGeom::MakeToroidalSurface(
+   const occ::handle<StepGeom_ToroidalSurface>& SS,
+   const StepData_Factors&                      theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SS.IsNull())
++  {
++    return nullptr;
++  }
+   occ::handle<Geom_Axis2Placement> A = MakeAxis2Placement(SS->Position(), theLocalFactors);
+   if (!A.IsNull())
+   {
+@@ -2123,6 +2303,11 @@ bool StepToGeom::MakeTransformation2d(
+   gp_Trsf2d&                                                     CT,
+   const StepData_Factors&                                        theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SCTO.IsNull())
++  {
++    return false;
++  }
+   //  NB : on ne s interesse ici qu au deplacement rigide
+   occ::handle<Geom2d_CartesianPoint> CP =
+     MakeCartesianPoint2d(SCTO->LocalOrigin(), theLocalFactors);
+@@ -2155,6 +2340,11 @@ bool StepToGeom::MakeTransformation3d(
+   gp_Trsf&                                                       CT,
+   const StepData_Factors&                                        theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SCTO.IsNull())
++  {
++    return false;
++  }
+   occ::handle<Geom_CartesianPoint> CP = MakeCartesianPoint(SCTO->LocalOrigin(), theLocalFactors);
+   if (!CP.IsNull())
+   {
+@@ -2324,6 +2514,11 @@ occ::handle<Geom_TrimmedCurve> StepToGeom::MakeTrimmedCurve(
+   const occ::handle<StepGeom_TrimmedCurve>& SC,
+   const StepData_Factors&                   theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   const occ::handle<StepGeom_Curve> theSTEPCurve = SC->BasisCurve();
+   occ::handle<Geom_Curve>           theCurve     = MakeCurve(theSTEPCurve, theLocalFactors);
+   if (theCurve.IsNull())
+@@ -2504,6 +2699,11 @@ occ::handle<Geom2d_BSplineCurve> StepToGeom::MakeTrimmedCurve2d(
+   const occ::handle<StepGeom_TrimmedCurve>& SC,
+   const StepData_Factors&                   theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SC.IsNull())
++  {
++    return nullptr;
++  }
+   const occ::handle<StepGeom_Curve> BasisCurve   = SC->BasisCurve();
+   occ::handle<Geom2d_Curve>         theGeomBasis = MakeCurve2d(BasisCurve, theLocalFactors);
+   if (theGeomBasis.IsNull())
+@@ -2570,6 +2770,11 @@ occ::handle<Geom_VectorWithMagnitude> StepToGeom::MakeVectorWithMagnitude(
+   const occ::handle<StepGeom_Vector>& SV,
+   const StepData_Factors&             theLocalFactors)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SV.IsNull())
++  {
++    return nullptr;
++  }
+   // sln 22.10.2001. CTS23496: Vector is not created if direction have not been successfully created
+   occ::handle<Geom_Direction> D = MakeDirection(SV->Orientation());
+   if (!D.IsNull())
+@@ -2587,6 +2792,11 @@ occ::handle<Geom_VectorWithMagnitude> StepToGeom::MakeVectorWithMagnitude(
+ occ::handle<Geom2d_VectorWithMagnitude> StepToGeom::MakeVectorWithMagnitude2d(
+   const occ::handle<StepGeom_Vector>& SV)
+ {
++  // PocketSlicer: a damaged file can leave any reference empty.
++  if (SV.IsNull())
++  {
++    return nullptr;
++  }
+   // sln 23.10.2001. CTS23496: Vector is not created if direction have not been successfully created
+   // (MakeVectorWithMagnitude2d(...) function)
+   occ::handle<Geom2d_Direction> D = MakeDirection2d(SV->Orientation());
+diff --git a/src/DataExchange/TKDESTEP/StepToTopoDS/StepToTopoDS_TranslateEdge.cxx b/src/DataExchange/TKDESTEP/StepToTopoDS/StepToTopoDS_TranslateEdge.cxx
+index 7fdc396f..1f03cb72 100644
+--- a/src/DataExchange/TKDESTEP/StepToTopoDS/StepToTopoDS_TranslateEdge.cxx
++++ b/src/DataExchange/TKDESTEP/StepToTopoDS/StepToTopoDS_TranslateEdge.cxx
+@@ -397,6 +397,11 @@ static void GetCartesianPoints(const occ::handle<StepShape_EdgeCurve>& EC,
+     const occ::handle<StepGeom_CartesianPoint> P =
+       occ::down_cast<StepGeom_CartesianPoint>(VP->VertexGeometry());
+     occ::handle<Geom_CartesianPoint> CP = StepToGeom::MakeCartesianPoint(P, theLocalFactors);
++    // PocketSlicer: nothing was made from a damaged reference.
++    if (CP.IsNull())
++    {
++      continue;
++    }
+     (i == 1 ? P1 : P2)                  = CP->Pnt();
+   }
+ }
+diff --git a/src/DataExchange/TKDESTEP/StepToTopoDS/StepToTopoDS_TranslatePolyLoop.cxx b/src/DataExchange/TKDESTEP/StepToTopoDS/StepToTopoDS_TranslatePolyLoop.cxx
+index 22978e82..7c560bc2 100644
+--- a/src/DataExchange/TKDESTEP/StepToTopoDS/StepToTopoDS_TranslatePolyLoop.cxx
++++ b/src/DataExchange/TKDESTEP/StepToTopoDS/StepToTopoDS_TranslatePolyLoop.cxx
+@@ -101,6 +101,21 @@ void StepToTopoDS_TranslatePolyLoop::Init(const occ::handle<StepShape_PolyLoop>&
+       Poly->SetValue(i, PL->PolygonValue(i));
+     }
+ 
++    // PocketSlicer: a damaged reference makes no point, and without its points or a surface
++    // there is no loop.
++    bool allPoints = !GeomSurf.IsNull();
++    for (i = 1; allPoints && i <= Nb; i++)
++    {
++      allPoints = !StepToGeom::MakeCartesianPoint(Poly->Value(i), theLocalFactors).IsNull();
++    }
++    if (!allPoints || Nb < 1)
++    {
++      TP->AddFail(PL, "Polygon with a damaged point or without a surface");
++      myError = StepToTopoDS_TranslatePolyLoopOther;
++      done    = false;
++      return;
++    }
++
+     Nb++;
+     Poly->SetValue(Nb, PL->PolygonValue(1));
+     P1  = Poly->Value(1);
+diff --git a/src/DataExchange/TKDESTEP/StepToTopoDS/StepToTopoDS_TranslateVertex.cxx b/src/DataExchange/TKDESTEP/StepToTopoDS/StepToTopoDS_TranslateVertex.cxx
+index 3f28c01c..03e9de50 100644
+--- a/src/DataExchange/TKDESTEP/StepToTopoDS/StepToTopoDS_TranslateVertex.cxx
++++ b/src/DataExchange/TKDESTEP/StepToTopoDS/StepToTopoDS_TranslateVertex.cxx
+@@ -103,6 +103,13 @@ void StepToTopoDS_TranslateVertex::Init(const occ::handle<StepShape_Vertex>& aVe
+     }
+     const occ::handle<StepGeom_CartesianPoint> P1 = occ::down_cast<StepGeom_CartesianPoint>(P);
+     occ::handle<Geom_CartesianPoint> P2 = StepToGeom::MakeCartesianPoint(P1, theLocalFactors);
++    // PocketSlicer: nothing was made from a damaged reference.
++    if (P2.IsNull())
++    {
++      myError = StepToTopoDS_TranslateVertexOther;
++      done    = false;
++      return;
++    }
+     BRep_Builder                     B;
+     TopoDS_Vertex                    V;
+     B.MakeVertex(V, P2->Pnt(), Precision::Confusion()); //: S4136: preci

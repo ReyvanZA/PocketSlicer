@@ -92,3 +92,7 @@ export PS_DEPS_EXTRA_TARGETS="dep_JPEG"
 export PS_DEPS_EXTRA_LOCK="$HERE/sources.lock"
 export PS_DEPS_SYSTEM="GMP MPFR OpenSSL"
 "$HERE/../deps/build_deps.sh" "$ORCA_SRC" "$BUILD" "$JOBS"
+
+# The NDK compiles everything with debug data, and the CAD kernel's comes to 1.4 GB of the 1.6 GB
+# its libraries then are. It is taken out: function names stay, line numbers inside the kernel go.
+"$TOOLBIN/llvm-strip" --strip-debug "$PREFIX"/lib/occt/*.a

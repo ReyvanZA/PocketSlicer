@@ -16,6 +16,8 @@ bool unsupported(const char *what)
 }
 }
 
+// With SLIC3R_MINIMAL_ENGINE_STEP the real reader (Format/STEP.cpp) is built instead.
+#ifdef SLIC3R_NO_OCCT
 bool StepPreProcessor::preprocess(const char *, std::string &) { return unsupported("STEP import"); }
 bool StepPreProcessor::isUtf8File(const char *) { return false; }
 bool StepPreProcessor::isUtf8(const std::string) { return false; }
@@ -39,6 +41,7 @@ unsigned int Step::get_triangle_num_tbb(double, double) { return 0; }
 void         Step::clean_mesh_data() {}
 Step::Step_Status Step::mesh(Model *, bool &, bool, double, double) { return Step_Status::MESH_ERROR; }
 void         Step::update_process(int, int, int, bool &) {}
+#endif
 
 bool load_svg(const char *, Model *, std::string &message)
 {

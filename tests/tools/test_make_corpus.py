@@ -136,7 +136,7 @@ class StlWriterTests(unittest.TestCase):
             finally:
                 sys.argv = argv
             self.assertEqual(sorted(p.name for p in Path(d).iterdir()),
-                             sorted([*mc.MODELS, *mc.OBJ_MODELS, *mc.PROJECTS, *mc.CALIBRATIONS]))
+                             sorted([*mc.MODELS, *mc.OBJ_MODELS, *mc.STEP_MODELS, *mc.PROJECTS, *mc.CALIBRATIONS]))
             # The calibration files are one line of JSON, as the app writes them.
             for name, calibration in mc.CALIBRATIONS.items():
                 text = Path(d, name).read_text(encoding="ascii")
@@ -216,6 +216,106 @@ class ObjWriterTests(unittest.TestCase):
                 committed = ROOT / "test-corpus" / "generated" / name
                 self.assertTrue(committed.exists(), f"{name} missing; run tools/make_corpus.py")
                 self.assertEqual(committed.read_bytes(), make().encode("ascii"))
+
+class StepWriterTests(unittest.TestCase):
+    def test_committed_step_files_match_generator(self):
+        for name, make in mc.STEP_MODELS.items():
+            with self.subTest(name=name):
+                committed = ROOT / "test-corpus" / "generated" / name
+                self.assertTrue(committed.exists(), f"{name} missing; run tools/make_corpus.py")
+                self.assertEqual(committed.read_bytes(), make(name).encode("ascii"))
+
+    def test_step_files_start_with_the_signature_and_have_unix_line_ends(self):
+        for name, make in mc.STEP_MODELS.items():
+            with self.subTest(name=name):
+                text = make(name)
+                self.assertTrue(text.startswith("ISO-10303-21;\nHEADER;\n"))
+                self.assertNotIn("\r", text)
+                self.assertIn(f"FILE_NAME('{name}'", text)
+
+    def test_whole_files_end_properly_and_name_only_lines_they_hold(self):
+        import re
+        for name, make in mc.STEP_MODELS.items():
+            if name in ("cut_short.step", "lines_lost.step"):
+                continue
+            with self.subTest(name=name):
+                text = make(name)
+                self.assertTrue(text.endswith("ENDSEC;\nEND-ISO-10303-21;\n"))
+                data = text.split("DATA;\n", 1)[1]
+                defined = [int(n) for n in re.findall(r"^#(\d+) = ", data, re.M)]
+                self.assertEqual(defined, list(range(1, len(defined) + 1)))
+                named = {int(n) for n in re.findall(r"(?<!^)#(\d+)", data, re.M)}
+                self.assertLessEqual(named, set(defined))
+
+    def test_the_box_is_one_solid_of_six_flat_faces_and_twelve_edges(self):
+        text = mc.step_box("box.step")
+        self.assertEqual(text.count("MANIFOLD_SOLID_BREP("), 1)
+        self.assertEqual(text.count("ADVANCED_FACE("), 6)
+        self.assertEqual(text.count(" = PLANE("), 6)
+        self.assertEqual(text.count("EDGE_CURVE("), 12)
+        self.assertEqual(text.count("VERTEX_POINT("), 8)
+        self.assertIn("PRODUCT('box','box'", text)
+        self.assertIn("SI_UNIT(.MILLI.,.METRE.)", text)
+
+    def test_the_cylinder_has_a_round_wall_between_two_circles(self):
+        text = mc.step_cylinder("cylinder.stp")
+        self.assertEqual(text.count("CYLINDRICAL_SURFACE("), 1)
+        self.assertEqual(text.count(" = CIRCLE("), 2)
+        self.assertEqual(text.count("ADVANCED_FACE("), 3)
+
+    def test_the_assembly_puts_two_parts_under_one_product(self):
+        text = mc.step_assembly("assembly.step")
+        self.assertEqual(text.count("MANIFOLD_SOLID_BREP("), 2)
+        self.assertEqual(text.count("NEXT_ASSEMBLY_USAGE_OCCURRENCE("), 2)
+        self.assertEqual(text.count("ITEM_DEFINED_TRANSFORMATION("), 2)
+        for product in ("plate", "peg", "plate with peg"):
+            self.assertIn(f"PRODUCT('{product}','{product}'", text)
+        self.assertIn("CARTESIAN_POINT('',(15.,10.,4.))", text)
+
+    def test_the_odd_files_are_odd_in_the_way_their_names_say(self):
+        whole = mc.step_box("cut_short.step")
+        cut = mc.step_cut_short("cut_short.step")
+        self.assertTrue(whole.startswith(cut))
+        self.assertLess(len(cut), len(whole))
+        self.assertFalse(cut.endswith("\n"))
+        self.assertNotIn("END-ISO-10303-21", cut)
+
+        empty = mc.step_no_solid("no_solid.step")
+        self.assertIn("PRODUCT('empty'", empty)
+        self.assertNotIn("MANIFOLD_SOLID_BREP", empty)
+        self.assertNotIn("ADVANCED_FACE", empty)
+
+        whole = mc.step_assembly("mixed_up_references.step").split("\n")
+        mixed = mc.step_mixed_up_references("mixed_up_references.step").split("\n")
+        changed = [(a, b) for a, b in zip(whole, mixed, strict=True) if a != b]
+        self.assertEqual([a.split("(")[0].split(" = ")[1] for a, _ in changed],
+                         ["LINE", "VECTOR", "ITEM_DEFINED_TRANSFORMATION"])
+        kind_of = {line.split(" = ")[0]: line.split(" = ")[1].split("(")[0] for line in whole if line.startswith("#")}
+        import re
+        new_references = [(set(re.findall(r"#\d+", b)) - set(re.findall(r"#\d+", a))).pop() for a, b in changed]
+        self.assertEqual([kind_of[r] for r in new_references], ["CARTESIAN_POINT", "CARTESIAN_POINT", "DIRECTION"])
+
+        whole = mc.step_assembly("lines_lost.step").splitlines()
+        left = mc.step_lines_lost("lines_lost.step").splitlines()
+        gone = [line.split("(")[0] for line in whole if line not in left]
+        self.assertEqual(gone, ["#61 = DIRECTION", "#190 = LINE", "#245 = CARTESIAN_POINT"])
+        self.assertEqual(len(left), len(whole) - 3)
+
+        scrap = mc.step_scrap("scrap.step")
+        self.assertEqual(scrap.count("MANIFOLD_SOLID_BREP("), 1)
+        self.assertEqual(scrap.count("SHELL_BASED_SURFACE_MODEL("), 1)
+        self.assertEqual(scrap.count("OPEN_SHELL("), 1)
+        self.assertEqual(scrap.count("ADVANCED_FACE("), 7)
+        self.assertEqual(scrap.count("EDGE_CURVE("), 15)
+        self.assertEqual(scrap.count("NEXT_ASSEMBLY_USAGE_OCCURRENCE("), 2)
+        for product in ("box", "scrap", "box with a scrap"):
+            self.assertIn(f"PRODUCT('{product}','{product}'", scrap)
+
+        other = mc.step_names_another_file("names_another_file.step")
+        self.assertEqual(other.count("MANIFOLD_SOLID_BREP("), 1)
+        self.assertIn("DOCUMENT_FILE(", other)
+        self.assertIn("APPLIED_DOCUMENT_REFERENCE(", other)
+        self.assertIn("APPLIED_EXTERNAL_IDENTIFICATION_ASSIGNMENT('secret.step'", other)
 
 def read_project(path):
     import json

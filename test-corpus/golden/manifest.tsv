@@ -30,6 +30,13 @@ tilted_cylinder	generated/tilted_cylinder.stl	golden/tilted_cylinder.gcode	golde
 #calibration_flow_rate_1	generated/calibration_flow_rate_1.pscal	golden/calibration_flow_rate_1.gcode	golden/calibration_flow_rate_1.gcode	close
 #calibration_flow_rate_2	generated/calibration_flow_rate_2.pscal	golden/calibration_flow_rate_2.gcode	golden/calibration_flow_rate_2.gcode	close
 #
+# STEP: disabled until the owner adds a desktop slice of a STEP file. Either the generated
+# assembly (generated/assembly.step: open it in OrcaSlicer 2.5.3, keep the import dialog's
+# detail of 0.003 and 0.5, slice with the test profile and "Print sequence" set to "By layer",
+# export as golden/assembly_step.gcode), or a real STEP part of the owner's, saved as
+# orca/<name>.step with its slice as golden/<name>_step.gcode.
+#assembly_step	generated/assembly.step	golden/assembly_step.gcode	golden/assembly_step.gcode	close
+#
 # Complex model: exact match is not reachable across compilers, so it uses the
 # close-match rules in tools/gcode_close.py (owner's decision, 2026-12-11).
 m_test_supports	orca/m_test_supports.3mf	golden/m_test_supports.gcode	golden/m_test_supports.gcode	close

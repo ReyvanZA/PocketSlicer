@@ -46,6 +46,7 @@ by the OrcaSlicer project.
 | cereal 1.3.0 | BSD-3-Clause |
 | NLopt 2.5.0 | LGPL-2.1-or-later and MIT |
 | libnoise | LGPL-2.1-or-later |
+| Open CASCADE Technology (OCCT) 8.0.1, the CAD kernel that reads STEP files, with OrcaSlicer's two patches and PocketSlicer's three (`engine/deps/patches/OCCT`: the STEP reader opens no other files; built without X11; the STEP translator checks for the empty references of a damaged file) | LGPL-2.1 with the Open CASCADE exception 1.0 |
 
 ## The app
 

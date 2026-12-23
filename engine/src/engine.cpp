@@ -1,6 +1,7 @@
 #include "pocketslicer/engine.h"
 
 #include "calibration.h"
+#include "step_input.h"
 #include "obj_input.h"
 
 #include "libslic3r/BuildVolume.hpp"
@@ -29,6 +30,7 @@
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#include <filesystem>
 #include <istream>
 #include <mutex>
 #include <optional>
@@ -215,6 +217,7 @@ constexpr int     SOURCE_LINES       = 50;
 constexpr size_t  MAX_SOURCE_TEXT    = 64;
 const char *const SETTINGS_ENTRY     = "Metadata/project_settings.config";
 const char *const SETTINGS_TOO_LARGE = "The settings in this 3MF are too large to read";
+const char *const STEP_NOT_ONE       = "This is not a STEP file: it does not start with ISO-10303-21";
 const char *const OBJ_MANY_CORNERS   = "This OBJ has faces with more than four corners, which cannot be read. "
                                        "Export it with triangulated faces and try again.";
 const char *const XML_SPACE          = " \t\r\n";
@@ -857,6 +860,20 @@ struct Engine::Impl
     std::mutex         print_mutex;
     Print             *print = nullptr;
     std::atomic<bool>  cancel_requested{false};
+    // The same for the reading of a STEP file, which is no print yet.
+    std::atomic<bool>  load_cancel_requested{false};
+
+    // The mesh of the STEP file that was read last. The app loads a model again for every check
+    // and every slice, and a STEP file takes the CAD kernel seconds to minutes to mesh.
+    struct StepMesh
+    {
+        std::string                     path;
+        std::uintmax_t                  size = 0;
+        std::filesystem::file_time_type changed;
+        Model                           model;
+        int                             left_out = 0;   // solids of which too little was left to be a part
+    };
+    std::optional<StepMesh> step_mesh;
 
     const DynamicPrintConfig *base_profile() const
     {
@@ -1182,10 +1199,15 @@ Engine::Engine() : m_impl(std::make_unique<Impl>())
 }
 Engine::~Engine() = default;
 
-LoadResult Engine::load_model(const std::string &path)
+LoadResult Engine::load_model(const std::string &path, ProgressFn progress)
 {
     LoadResult result;
     Impl      &d = *m_impl;
+    d.load_cancel_requested = false;
+    // The mesh of a STEP file is kept only while that file is the model: anything else lets it go.
+    const bool is_step = ends_with(path, ".step") || ends_with(path, ".stp");
+    if (!is_step)
+        d.step_mesh.reset();
 
     if (ends_with(path, CALIBRATION_FILE_SUFFIX)) {
         // A calibration print stands where a model file would: the file says which one.
@@ -1208,10 +1230,10 @@ LoadResult Engine::load_model(const std::string &path)
             return result;
         }
     }
-    const bool is_3mf = ends_with(path, ".3mf");
-    const bool is_obj = ends_with(path, ".obj");
-    if (!ends_with(path, ".stl") && !is_3mf && !is_obj) {
-        result.error = "Only STL, OBJ and 3MF files are supported";
+    const bool is_3mf  = ends_with(path, ".3mf");
+    const bool is_obj  = ends_with(path, ".obj");
+    if (!ends_with(path, ".stl") && !is_3mf && !is_obj && !is_step) {
+        result.error = "Only STL, OBJ, STEP and 3MF files are supported";
         return result;
     }
     if (!boost::filesystem::exists(path)) {
@@ -1227,6 +1249,7 @@ LoadResult Engine::load_model(const std::string &path)
         result.error = std::string("No temporary folder: call set_temporary_dir() before loading ") + (is_3mf ? "a 3MF" : "an OBJ");
         return result;
     }
+    int step_left_out = 0;
     try {
         if (is_3mf && settings_entry_too_large(path)) {
             result.error = SETTINGS_TOO_LARGE;
@@ -1245,6 +1268,44 @@ LoadResult Engine::load_model(const std::string &path)
                     volume->source.input_file = path;
             }
             model.texture_mesh.reset();
+        } else if (is_step) {
+            // The file's size and the time it was written, to a fraction of a second, tell a changed file.
+            std::error_code      ec;
+            const std::uintmax_t size    = std::filesystem::file_size(std::filesystem::path(path), ec);
+            const auto           changed = ec ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(std::filesystem::path(path), ec);
+            if (ec) {
+                result.error = "File not found: " + path;
+                return result;
+            }
+            if (d.step_mesh && d.step_mesh->path == path && d.step_mesh->size == size && d.step_mesh->changed == changed) {
+                model         = d.step_mesh->model;
+                step_left_out = d.step_mesh->left_out;
+            } else {
+                // The mesh that is kept stays until this file is read: the model that is loaded
+                // stays too when this one cannot be read or is stopped.
+                {
+                    boost::nowide::ifstream in(path, std::ios::binary);
+                    if (!detail::starts_as_step(in)) {
+                        result.error = STEP_NOT_ONE;
+                        return result;
+                    }
+                }
+                const bool read = detail::read_step(
+                    path, [&progress](int percent) { if (progress) progress(percent, "Reading the STEP file"); }, d.load_cancel_requested,
+                    model, step_left_out);
+                if (!read) {
+                    result.canceled = true;
+                    result.error    = "Canceled";
+                    return result;
+                }
+                Impl::StepMesh kept;
+                kept.path    = path;
+                kept.size    = size;
+                kept.changed = changed;
+                kept.model    = model;
+                kept.left_out = step_left_out;
+                d.step_mesh   = std::move(kept);
+            }
         } else {
             model = Model::read_from_file(path, &embedded, &substitutions, strategy, &plate_data.list);
         }
@@ -1330,6 +1391,12 @@ LoadResult Engine::load_model(const std::string &path)
     if (!d.project)
         result.notices = one_profile_notices;
     result.notices_without_object_settings = std::move(one_profile_notices);
+    if (step_left_out > 0) {
+        const auto note = make_message(Severity::Warning, "This STEP file is damaged: " +
+                                                              count_of(step_left_out, "part of it was", "parts of it were") + " left out");
+        result.notices.push_back(note);
+        result.notices_without_object_settings.push_back(note);
+    }
     result.object_settings = d.object_settings;
     d.place_stl_on_bed();
     d.refresh_plate_counts();
@@ -1360,6 +1427,7 @@ LoadResult Engine::load_calibration(const Calibration &calibration)
         const detail::CalibrationShape shape = detail::calibration_shape(calibration, with_changes);
         Model built = detail::build_calibration_model(calibration, with_changes, calibration_dir(), read_plain_3mf);
         d.reset_model();
+        d.step_mesh.reset();
         d.show_calibration(std::move(built), shape);
     } catch (const std::bad_alloc &) {
         result.error = OUT_OF_MEMORY_ERROR;
@@ -2288,6 +2356,7 @@ try {
 
 void Engine::cancel()
 {
+    m_impl->load_cancel_requested = true;
     std::lock_guard<std::mutex> lock(m_impl->print_mutex);
     m_impl->cancel_requested = true;
     if (m_impl->print)

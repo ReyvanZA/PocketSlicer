@@ -195,7 +195,7 @@ std::string to_json(const std::vector<ObjectSetting> &settings)
 
 std::string to_json(const LoadResult &r)
 {
-    return "{\"ok\":" + bool_json(r.ok) + ",\"error\":" + json_string(r.error) +
+    return "{\"ok\":" + bool_json(r.ok) + ",\"canceled\":" + bool_json(r.canceled) + ",\"error\":" + json_string(r.error) +
            ",\"hasEmbeddedProfile\":" + bool_json(r.has_embedded_profile) + ",\"notices\":" + to_json(r.notices) +
            ",\"noticesWithoutObjectSettings\":" + to_json(r.notices_without_object_settings) +
            ",\"objectSettings\":" + to_json(r.object_settings) + "}";

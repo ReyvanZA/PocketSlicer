@@ -1,0 +1,15 @@
+diff --git a/deps_src/admesh/connect.cpp b/deps_src/admesh/connect.cpp
+index d0a3f909..35e3380b 100644
+--- a/deps_src/admesh/connect.cpp
++++ b/deps_src/admesh/connect.cpp
+@@ -166,6 +166,10 @@ private:
+ 		// Good primes for addressing a cca. 30 bit space.
+ 		// https://planetmath.org/goodhashtableprimes
+ 		static std::vector<uint32_t> primes{ 98317, 196613, 393241, 786433, 1572869, 3145739, 6291469, 12582917, 25165843, 50331653, 100663319, 201326611, 402653189, 805306457, 1610612741 };
++		// PocketSlicer: a mesh left without faces (every one of them was degenerate) wraps around
++		// in the line below and got the largest table, 13 GB of memory.
++		if (nr_faces == 0)
++			return primes.front();
+ 		// Find a prime number for 50% filling of the shared triangle edges in the mesh.
+ 		auto it = std::upper_bound(primes.begin(), primes.end(), nr_faces * 3 * 2 - 1);
+ 		return (it == primes.end()) ? primes.back() : *it;

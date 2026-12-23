@@ -240,7 +240,15 @@ try {
         if (profile_only)
             return 0;
     }
-    auto loaded = calibrate ? engine.load_calibration(calibration) : engine.load_model(model_path);
+    // Only a STEP file reports while it is read.
+    int  load_percent  = -1;
+    auto load_progress = [&](int percent, const std::string &stage) {
+        if (!quiet && percent != load_percent) {
+            std::cerr << "[" << percent << "%] " << stage << "\n";
+            load_percent = percent;
+        }
+    };
+    auto loaded = calibrate ? engine.load_calibration(calibration) : engine.load_model(model_path, load_progress);
     if (!loaded.ok) {
         std::cerr << "pslice: " << (calibrate ? "calibration" : "model") << ": " << loaded.error << "\n";
         return 2;

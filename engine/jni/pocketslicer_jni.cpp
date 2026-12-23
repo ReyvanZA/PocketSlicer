@@ -119,7 +119,8 @@ JNIEXPORT jstring JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngi
     return to_java(env, bridge::guarded([&] {
                        Session *session = session_of(handle);
                        session->progress.reset();
-                       return bridge::to_json(session->engine.load_model(p));
+                       // Only the reading of a STEP file takes long enough to report and to stop.
+                       return bridge::to_json(session->engine.load_model(p, session->progress.callback()));
                    }));
 }
 

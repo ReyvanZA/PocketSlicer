@@ -29,6 +29,9 @@ set(SLIC3R_PCH OFF)
 set(SLIC3R_STATIC ON)
 set(SLIC3R_ENC_CHECK OFF CACHE BOOL "" FORCE)
 set(SLIC3R_MINIMAL_ENGINE ON CACHE BOOL "" FORCE)
+# STEP import is the one thing of the full build that the minimal engine takes back: it needs the
+# CAD kernel (OCCT), which engine/deps/build_deps.sh builds with OrcaSlicer's own recipe.
+set(SLIC3R_MINIMAL_ENGINE_STEP ON CACHE BOOL "" FORCE)
 set(SLIC3R_MINIMAL_ENGINE_STUBS
     "${CMAKE_CURRENT_SOURCE_DIR}/stubs/minimal_engine_stubs.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/stubs/nanosvg_impl.cpp")
@@ -137,7 +140,7 @@ target_compile_options(libslic3r PRIVATE -w)
 target_include_directories(libslic3r PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/compat")
 target_compile_options(libslic3r_cgal PRIVATE -w)
 
-add_library(pocketslicer_engine STATIC src/engine.cpp src/obj_input.cpp src/calibration.cpp)
+add_library(pocketslicer_engine STATIC src/engine.cpp src/obj_input.cpp src/calibration.cpp src/step_input.cpp)
 target_include_directories(pocketslicer_engine PUBLIC include)
 target_link_libraries(pocketslicer_engine PRIVATE libslic3r boost_libs TBB::tbb Threads::Threads)
 target_compile_definitions(pocketslicer_engine PRIVATE
@@ -163,7 +166,14 @@ target_compile_definitions(pslice PRIVATE PS_DEFAULT_RESOURCES_DIR="${SLIC3R_RES
                                           PS_DEFAULT_CALIBRATION_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources/calib")
 
 if (PS_ANDROID_STATIC_CLI)
+    # The CAD kernel asks for Android's log library, which the NDK has only as a shared library.
+    # The static tool runs under qemu and not on a phone: it gets a stand-in of the same name.
+    add_library(ps_static_log STATIC android/static_log.c)
+    set_target_properties(ps_static_log PROPERTIES OUTPUT_NAME log
+                                                   ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/static_log")
     add_executable(pslice_static cli/pslice.cpp)
+    add_dependencies(pslice_static ps_static_log)
+    target_link_directories(pslice_static BEFORE PRIVATE "${CMAKE_BINARY_DIR}/static_log")
     target_link_libraries(pslice_static PRIVATE pocketslicer_engine)
     target_link_options(pslice_static PRIVATE -static)
     target_compile_definitions(pslice_static PRIVATE PS_DEFAULT_RESOURCES_DIR="${SLIC3R_RESOURCES_DIR}"

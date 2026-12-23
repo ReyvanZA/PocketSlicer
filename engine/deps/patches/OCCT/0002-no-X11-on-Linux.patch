@@ -1,0 +1,14 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 9b21fedd..0c8e89f1 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -391,7 +391,8 @@ if (WIN32 OR ANDROID OR IOS OR EMSCRIPTEN)
+ elseif (APPLE)
+   set (USE_XLIB OFF CACHE BOOL "${USE_XLIB_DESCR}")
+ else()
+-  set (USE_XLIB ON  CACHE BOOL "${USE_XLIB_DESCR}")
++  # PocketSlicer: the engine has no screen. Without X11, Linux builds what Android builds.
++  set (USE_XLIB OFF CACHE BOOL "${USE_XLIB_DESCR}")
+ endif()
+ 
+ if (WIN32)

@@ -8,7 +8,7 @@ built without the GUI, plus a small wrapper API that the Android app will call.
 | `fetch_orca.sh` | Clones the pinned OrcaSlicer source into `third_party/OrcaSlicer` and applies `patches/` (an existing checkout is reset to the tag first) |
 | `patches/` | Every change to upstream source. Nothing upstream is edited in place |
 | `deps/build_deps.sh` | Builds the third-party libraries with upstream's own recipes (`deps/*.cmake`) |
-| `stubs/` | Replacements for the importers the minimal build leaves out (STEP, SVG, DRC, textured models) |
+| `stubs/` | Replacements for the importers the minimal build leaves out (SVG, DRC, textured models) |
 | `include/pocketslicer/engine.h` | The wrapper API: load model, plates, profile, settings, validate, slice with progress and cancel |
 | `src/engine.cpp` | The wrapper. Follows upstream's CLI (`src/OrcaSlicer.cpp`) and plate code so output matches desktop |
 | `cli/pslice.cpp` | Command-line slicer on top of the wrapper, used by the golden, soak and leak checks |
@@ -18,9 +18,69 @@ built without the GUI, plus a small wrapper API that the Android app will call.
 ## What the minimal build leaves out
 
 `patches/0001-minimal-headless-engine.patch` adds `SLIC3R_MINIMAL_ENGINE` to libslic3r. With it on,
-the engine does not need OCCT, OpenCV, Assimp, Draco or OpenVDB. Lost: STEP, SVG, DRC, OBJ/GLB
-texture colours and SLA hollowing. None is in v1 scope (STL, OBJ and 3MF as one-filament models, FFF
-printers only). FFF slicing code is unchanged.
+the engine does not need OpenCV, Assimp, Draco or OpenVDB. Lost: SVG, DRC, OBJ/GLB texture colours
+and SLA hollowing. None is in v1 scope (STL, OBJ, STEP and 3MF as one-filament models, FFF printers
+only). FFF slicing code is unchanged.
+
+## STEP files
+
+`patches/0003-step-import-in-the-minimal-engine.patch` adds `SLIC3R_MINIMAL_ENGINE_STEP`, which
+keeps upstream's STEP reader (`Format/STEP.cpp`) and its CAD kernel in the minimal build; the
+engine always sets it. The kernel is OCCT 8.0.1, built static by upstream's own recipe
+(`deps/OCCT/OCCT.cmake`) with the patches the recipe names, and three of PocketSlicer's on top
+(`deps/patches/OCCT/`):
+
+- `0001` makes the reader open no other file than the one it was given (a STEP file can name
+  further files by any path, and the kernel would read them).
+- `0002` builds without X11, as on Android. It changes a define every file sees: after a change
+  to it the whole kernel is built again.
+- `0003` makes the STEP translator check for empty references (in `StepToGeom`, `StepToTopoDS`
+  and `STEPControl_ActorRead`). A damaged file leaves them behind, and the kernel then read
+  through a null pointer. Each check carries the same comment, so `grep "PocketSlicer:"` finds
+  them. A new place found by the fuzz test gets the same check; make the patch again with
+  `git diff` in the kernel's source folder (`<deps>/dep_OCCT-prefix/src/dep_OCCT`).
+
+`deps/build_deps.sh` applies them, because upstream's patch step only reaches a build folder
+inside its own checkout; it starts from the fetched source each time, so a run that stopped
+half-way can be run again. The kernel adds about an hour to a first build of the dependencies on
+Linux and about half an hour on Android, where `android/build_deps_android.sh` also strips the
+debug data the NDK adds to it (1.6 GB of libraries become 240 MB). After a change to one of the
+kernel's files, `make TKDESTEP` in `<deps>/dep_OCCT-prefix/src/dep_OCCT-build` and a copy of the
+library to `<deps>/install/usr/local/lib/occt` is enough.
+
+`src/step_input.cpp` reads a `.step` or `.stp` file as the desktop does with the settings its
+dialog starts with (0.003 mm, 0.5 rad, one object with a part per solid). The engine's patch
+changes the reader in these ways:
+
+- A failure inside the kernel's reading or meshing threads is a file that cannot be read, and a
+  reading that runs out of memory is an out-of-memory error; upstream lets the exception leave
+  the thread, which ends the program.
+- Only solids and names are read (no colours, layers, properties, dimensions, materials, views),
+  and neither the reader nor the kernel prints anything.
+- A stop is looked for before each solid is meshed, not only once before all of them.
+- A solid larger than 3 m is meshed to a millionth of its size (`deflection_for`), not to
+  0.003 mm, which for a model of tens of metres takes minutes and for a larger one all the
+  memory. Made to fit a bed, the mesh is still finer than 0.003 mm.
+- `find_package(OpenCASCADE)` looks under each prefix path; upstream's line breaks when
+  `CMAKE_PREFIX_PATH` is a list, as it is on Android.
+
+The wrapper leaves out a part with fewer than four triangles (the engine library cannot place a
+part without a body) and adds a warning to the model's notices that says how many were left out.
+`Engine::load_model` takes a progress function for a STEP file, `Engine::cancel()` stops it (at
+the end of the stage it is in: parsing, making the shapes, meshing a solid), and the mesh of the
+last STEP file is kept for as long as that file is the model and unchanged, so that loading it
+again costs nothing. Every reading waits about half a second in upstream's progress loops,
+however small the file.
+
+`patches/0004-no-13-GB-table-for-a-mesh-without-faces.patch` is for every mesh, not only a STEP
+file's. The mesh library (admesh) drops triangles with two corners in one place and then makes a
+table sized by the faces that are left; for none left, the size wrapped around and it took its
+largest table, 13 GB. A damaged STEP solid meshes to such triangles, and an STL of nothing else
+is a few hundred bytes long.
+
+On Android the kernel writes its messages to the system log, which the static command-line tool
+(`pslice_static`, for CI's run under qemu) cannot link: `android/static_log.c` stands in for it
+there and writes to standard error. The app's library uses the real one.
 
 Without Draco the engine cannot read the desktop's calibration towers (`resources/calib/*/*.drc`).
 `resources/calib` in this folder holds the three that are used, decoded once to a plain list of
@@ -124,6 +184,7 @@ A slice whose skirt, brim or supports leave the bed fails, as the desktop's "too
 ```sh
 pslice --profile ender3pro_profile.3mf model.stl -o model.gcode   # STL with a desktop profile
 pslice --profile ender3pro_profile.3mf model.obj -o model.gcode   # OBJ, read without its materials
+pslice --profile ender3pro_profile.3mf part.step -o part.gcode    # STEP (.step, .stp), meshed by the CAD kernel
 pslice project.3mf -o project.gcode                                # 3MF with its own settings
 pslice --list-plates project.3mf
 pslice --profile p.3mf --plate 2 --objects project.3mf             # objects of plate 2: size, parts, fit
@@ -150,7 +211,7 @@ settings go before `--set` and the profile; a range the desktop's dialog refuses
 
 ## Fuzzing the file readers
 
-`tools/fuzz_inputs.py` damages the corpus's STL, OBJ, 3MF and G-code files (bit flips, cuts, inserts; for a
+`tools/fuzz_inputs.py` damages the corpus's STL, OBJ, STEP, 3MF and G-code files (bit flips, cuts, inserts; for a
 3MF also inside one zip entry, so the XML and config parsers see it) and runs `pslice` on each. A bad
 file must be refused with exit status 0, 1 or 2. A signal, any other status, a hang or a sanitizer
 report is a finding, and the file is copied to `--out` with a note on how to reproduce it.

@@ -48,9 +48,12 @@ jobs:
           - variant: release
             cc: gcc
             cxx: g++
+          # Frame pointers in the dependencies too: a leak inside the CAD kernel is known by the
+          # names in its stack (engine/lsan.supp), which otherwise ends at the kernel's allocator.
           - variant: asan
             cc: clang-18
             cxx: clang++-18
+            cxxflags: -fno-omit-frame-pointer
           - variant: libcxx
             cc: clang-18
             cxx: clang++-18
@@ -130,7 +133,7 @@ jobs:
         run: |
           python3 tools/soak.py --pslice build/engine/pslice --runs 50 \
             --profile test-corpus/orca/ender3pro_profile.3mf test-corpus/generated/cube_20mm.stl
-      - name: Fuzz the file readers (damaged STL, 3MF and G-code)
+      - name: Fuzz the file readers (damaged STL, OBJ, STEP, 3MF and G-code)
         if: matrix.variant == 'release' || matrix.variant == 'asan'
         env:
           ASAN_OPTIONS: detect_leaks=1
@@ -249,6 +252,18 @@ jobs:
           printf '#!/bin/sh\nexec qemu-aarch64-static "%s" "$@"\n' "$PWD/build/android-engine/pslice_static" > "$RUNNER_TEMP/pslice-arm64"
           chmod +x "$RUNNER_TEMP/pslice-arm64"
           TMPDIR="$RUNNER_TEMP" python3 tools/golden_check.py --pslice "$RUNNER_TEMP/pslice-arm64" --last-digit 1
+      - name: STEP files on the arm64 build (under qemu)
+        if: matrix.variant == 'release'
+        env:
+          PSLICE: ${{ runner.temp }}/pslice-arm64
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          python3 -m unittest -v \
+            tests.engine.test_pslice_cli.PsliceCliTests.test_objects_of_a_step_assembly \
+            tests.engine.test_pslice_cli.PsliceCliTests.test_the_reading_of_a_step_file_is_reported_unless_quiet \
+            tests.engine.test_pslice_cli.PsliceCliTests.test_step_files_that_cannot_be_read_are_refused \
+            tests.engine.test_pslice_cli.PsliceCliTests.test_a_step_box_slices_like_the_same_box_as_an_stl \
+            tests.engine.test_pslice_cli.PsliceCliTests.test_a_scrap_of_a_damaged_step_solid_is_left_out
       - name: Add the shared C++ runtime (HWASan build)
         if: matrix.variant == 'hwasan'
         run: |

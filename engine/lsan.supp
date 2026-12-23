@@ -18,3 +18,28 @@ leak:mz_zip_reader_extract_to_callback
 # load, only for files that fail to load. The app slices one model at a time in an
 # engine process that is restarted after a failure, so the cost is bounded.
 leak:Slic3r::_BBS_3MF_Importer::_load_model_from_file
+
+# STEP import: the CAD kernel (OCCT 8.0.1, built by engine/deps/build_deps.sh). The three
+# below are inside the kernel, on the way from STEPControl_Reader::ReadFile() or
+# XCAFApp_Application::GetApplication(), which upstream's reader (Format/STEP.cpp) calls.
+# CI's ASan job builds the kernel with frame pointers (-fno-omit-frame-pointer) so that
+# these names are in the leak's stack; without them the stack ends at the kernel's allocator.
+
+# Once per process, and meant: TPrsStd_DriverTable::Get() keeps its table alive with
+# `new occ::handle<TPrsStd_DriverTable>(drivertable)` under the comment "it must be never
+# destroyed, even this library is unloaded". 8 bytes, the first time a STEP file is read.
+leak:TPrsStd_DriverTable::Get
+
+# A STEP file with a syntax error (test-corpus/generated/cut_short.step): the kernel's parser
+# keeps each error in an ErrorsPage made with placement new in a block allocator
+# (StepFile_ReadData::AddError). The blocks are freed with the reader but no destructor runs,
+# so the text of each message stays: about 100 bytes per error, only for a file that is refused.
+leak:StepFile_ReadData::AddError
+
+# A STEP file with an entity of a kind the kernel does not know that names itself among its
+# own values ("junk.step" in engine/tests/test_step.cpp: #1 = NO_SUCH_THING('x',#2,(#1,#1))).
+# The kernel keeps it as a StepData_UndefinedEntity whose content holds counted references to
+# what it names; one that names itself is never let go. About 700 bytes per such entity, only
+# for a damaged file. An unknown entity that names no entity, or other ones, leaves nothing.
+leak:StepData_UndefinedEntity::ReadRecord
+leak:StepData_Protocol::UnknownEntity
