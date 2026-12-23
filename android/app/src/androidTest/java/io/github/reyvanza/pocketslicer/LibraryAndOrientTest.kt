@@ -1,6 +1,8 @@
 package io.github.reyvanza.pocketslicer
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import io.github.reyvanza.pocketslicer.ui.MainActivity
 import org.junit.Rule
 import org.junit.Test
@@ -18,6 +21,11 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class LibraryAndOrientTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    // The first slice asks to show notifications. That question would stand over the app.
+    @get:Rule val notifications: GrantPermissionRule =
+        if (Build.VERSION.SDK_INT >= 33) GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+        else GrantPermissionRule.grant()
 
     private fun open(name: String, mime: String = "model/stl") = ActivityScenario.launch<MainActivity>(
         Intent(Intent.ACTION_VIEW).setDataAndType(TestModels.contentUri(name), mime)
@@ -68,7 +76,8 @@ class LibraryAndOrientTest {
                         compose.onAllNodes(hasContentDescription("Process: PLA 0.20mm 0.6")).fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.onNodeWithTag("slice").assertIsEnabled().performClick()
-                waitFor("pinnedSend", 120_000)
+                compose.waitForTheResult()
+                waitFor("pinnedSend")
                 compose.onNodeWithTag("chip:PRINTER").performClick()
                 waitFor("sheetOption:builtin-printer", 10_000)
                 compose.onNodeWithTag("sheetOption:builtin-printer").performClick()

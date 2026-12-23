@@ -1,11 +1,14 @@
 package io.github.reyvanza.pocketslicer
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import org.junit.Assert.assertTrue
 
 /*
  * What differs between a phone and a tablet, so that the same tests run on both.
@@ -24,4 +27,12 @@ fun ComposeTestRule.showTheGcodeOnPrepare() {
     } else {
         onNodeWithTag("navPrepare").performClick()
     }
+}
+
+/** Waits for the slice to end, and fails with the app's own words when it did not work. */
+fun ComposeTestRule.waitForTheResult(ms: Long = 120_000) {
+    fun shown(tag: String) = onAllNodes(hasTestTag(tag)).fetchSemanticsNodes()
+    waitUntil(ms) { shown("result").isNotEmpty() || shown("error").isNotEmpty() }
+    val errors = shown("error").map { it.config.getOrNull(SemanticsProperties.Text)?.joinToString().orEmpty() }
+    assertTrue("The slice failed: $errors", errors.isEmpty())
 }
