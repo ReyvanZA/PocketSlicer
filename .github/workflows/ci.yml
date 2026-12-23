@@ -79,6 +79,13 @@ jobs:
         run: engine/fetch_orca.sh
       - name: App's printer, material and process key lists match the pinned source
         run: python3 tools/gen_preset_keys.py --check engine/third_party/OrcaSlicer/src/libslic3r/Preset.cpp
+      - name: The calibration models are the pinned source's
+        run: python3 tools/check_calib_models.py --orca engine/third_party/OrcaSlicer
+      - name: Decoding the pinned source's tower models again gives the same towers
+        if: matrix.variant == 'release'
+        run: |
+          converter=$(tools/calib/build_converter.sh "$RUNNER_TEMP/calib-converter")
+          python3 tools/check_calib_models.py --orca engine/third_party/OrcaSlicer --converter "$converter"
       - name: Restore dependencies
         id: deps-cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -380,6 +387,9 @@ jobs:
           unzip -l "$apk" | grep -q "assets/engine/builtin_profile.3mf"
           unzip -l "$apk" | grep -q "assets/engine/resources/info/"
           unzip -l "$apk" | grep -q "assets/engine/resources/flush/"
+          for model in tower_with_seam.mesh temperature_tower.mesh retraction_tower.mesh flowrate-test-pass1.3mf flowrate-test-pass2.3mf; do
+            unzip -l "$apk" | grep -q "assets/engine/resources/calib/$model"
+          done
       - name: Scan the APKs for secrets and private data
         env:
           PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}

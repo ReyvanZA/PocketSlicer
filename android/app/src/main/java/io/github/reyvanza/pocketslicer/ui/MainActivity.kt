@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
                         onEditProfile = { id -> viewModel.editor.open(id); open(Route.PRESET_EDIT) },
                         onSaveToProfile = viewModel::saveToProfile,
                         onAdvanced = { open(Route.ADVANCED) },
+                        onCalibrate = viewModel::calibrate,
+                        onSaveCalibration = viewModel::saveCalibration,
                         onAbout = { open(Route.ABOUT) },
                         onLog = { open(Route.LOG) },
                         printer = viewModel.printer,

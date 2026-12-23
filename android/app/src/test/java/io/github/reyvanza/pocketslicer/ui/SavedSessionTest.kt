@@ -1,6 +1,8 @@
 package io.github.reyvanza.pocketslicer.ui
 
 import io.github.reyvanza.pocketslicer.engine.ModelEdit
+import io.github.reyvanza.pocketslicer.model.CalibrationPrint
+import io.github.reyvanza.pocketslicer.model.CalibrationTest
 import io.github.reyvanza.pocketslicer.model.ModelType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -31,6 +33,28 @@ class SavedSessionTest {
         val obj = SavedSession("a.obj", ModelType.OBJ, "/c/model.obj", 10, layFlat = true)
         assertEquals(obj, SavedSession.fromJson(obj.toJson()))
         assertEquals(ModelType.OBJ, SavedSession.fromJson("""{"name":"a","type":"obj","path":"/x","size":1}""")!!.modelType)
+    }
+
+    @Test
+    fun aCalibrationPrintComesBackWithItsRange() {
+        val print = CalibrationPrint(CalibrationTest.PRESSURE_ADVANCE, 0.0, 0.1, 0.002)
+        val tower = SavedSession("Pressure advance tower", ModelType.CALIBRATION, "/cache/import/model.pscal", 61, calibration = print)
+        val back = SavedSession.fromJson(tower.toJson())!!
+        assertEquals(tower, back)
+        assertEquals(print, back.model().calibration)
+        val tiles = tower.copy(calibration = CalibrationPrint(CalibrationTest.FLOW_RATE_1))
+        assertEquals(tiles, SavedSession.fromJson(tiles.toJson()))
+        assertNull(full.model().calibration)
+
+        // Without its range, or with one that cannot be printed, it is no session at all.
+        assertNull(SavedSession.fromJson("""{"name":"a","type":"pscal","path":"/x","size":1}"""))
+        assertNull(SavedSession.fromJson("""{"name":"a","type":"pscal","path":"/x","size":1,"calibration":"{}"}"""))
+        assertNull(SavedSession.fromJson(tower.copy(calibration = print.copy(step = 0.0)).toJson()))
+        // It keeps its size and stands upright, whatever the saved text says.
+        val turned = tower.copy(layFlat = true, scale = 2.0, edits = listOf(ModelEdit.LayOnFace(0, 0, 0.0, 1.0, 0.0), ModelEdit.Move(0, 0, -2.5, 8.0)))
+        assertEquals(tower.copy(edits = listOf(ModelEdit.Move(0, 0, -2.5, 8.0))), SavedSession.fromJson(turned.toJson()))
+        // Another model's session does not become a calibration print by having a range.
+        assertNull(SavedSession.fromJson(full.copy(calibration = print).toJson())!!.calibration)
     }
 
     @Test

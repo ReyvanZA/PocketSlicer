@@ -1,0 +1,8 @@
+# The calibration models, each with the file of OrcaSlicer v2.5.3 it comes from (under resources/).
+# A .mesh is that Draco file decoded by tools/calib/drc_to_mesh.cpp; a .3mf is the file itself.
+# Checked by tools/check_calib_models.py. Columns, tab-separated: file, SHA-256, OrcaSlicer's file, its SHA-256.
+tower_with_seam.mesh	2f6e9fe0f0d903196b4cd9d0a739b4a587d3466dd9bced0de4965f53505a5d02	calib/pressure_advance/tower_with_seam.drc	b1994009013688efc8a38060a845ecec427cc2831a9d2492ac2dd6a84d225328
+temperature_tower.mesh	cdd1221ef6a955cda8298b0ac76fec736f5afb2734f815149c97d03e8fccc25d	calib/temperature_tower/temperature_tower.drc	47edfab84d48f3b762cf536fba532a0e4564653d80e20d4f936ddd5c4541796b
+retraction_tower.mesh	07241e079ec7c5c3b34dfa516db44f806acec28e3bd240598f3122f704a25ca4	calib/retraction/retraction_tower.drc	a4f4bf55411b96be74d935a9ef07f6f9943f5b6e2d40ebca8ff4d4c618478173
+flowrate-test-pass1.3mf	6e86280ef6dd912dc4bf8c5eb00d0b21d218f74774602eb10c73c36e5cc2aa5f	calib/filament_flow/flowrate-test-pass1.3mf	6e86280ef6dd912dc4bf8c5eb00d0b21d218f74774602eb10c73c36e5cc2aa5f
+flowrate-test-pass2.3mf	b2ac0302c36a810f9a178e1856c2989f05d283b8b98ee8f8b3b869e2829614af	calib/filament_flow/flowrate-test-pass2.3mf	b2ac0302c36a810f9a178e1856c2989f05d283b8b98ee8f8b3b869e2829614af

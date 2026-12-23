@@ -12,6 +12,7 @@ by the OrcaSlicer project.
 | Component | Licence |
 | --- | --- |
 | OrcaSlicer 2.5.3 `libslic3r` (with code from Bambu Studio, PrusaSlicer and Slic3r) | AGPL-3.0 |
+| OrcaSlicer 2.5.3 calibration models (`resources/calib`): the pressure advance, temperature and retraction towers, stored decoded from Draco, and the two flow rate test projects | AGPL-3.0 |
 | Code bundled in OrcaSlicer's `deps_src`: admesh | GPL-2.0-or-later |
 | agg (Anti-Grain Geometry 2.4) | AGG licence (BSD-style) |
 | ankerl::unordered_dense, nlohmann/json, miniz, md4c, qoi, semver | MIT |

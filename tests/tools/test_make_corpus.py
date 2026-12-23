@@ -1,6 +1,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import math
 import struct
 import sys
@@ -134,7 +135,22 @@ class StlWriterTests(unittest.TestCase):
                     mc.main()
             finally:
                 sys.argv = argv
-            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), sorted([*mc.MODELS, *mc.OBJ_MODELS, *mc.PROJECTS]))
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()),
+                             sorted([*mc.MODELS, *mc.OBJ_MODELS, *mc.PROJECTS, *mc.CALIBRATIONS]))
+            # The calibration files are one line of JSON, as the app writes them.
+            for name, calibration in mc.CALIBRATIONS.items():
+                text = Path(d, name).read_text(encoding="ascii")
+                self.assertEqual(json.loads(text), calibration)
+                self.assertEqual(text.count("\n"), 1)
+                self.assertEqual(text, (ROOT / "test-corpus" / "generated" / name).read_text(encoding="ascii"))
+
+    def test_the_calibration_files_hold_every_test_with_the_desktops_first_range(self):
+        tests = {c["test"]: c for c in mc.CALIBRATIONS.values()}
+        self.assertEqual(sorted(tests), ["flow-rate-1", "flow-rate-2", "pressure-advance", "retraction", "temperature"])
+        self.assertEqual(tests["pressure-advance"], {"test": "pressure-advance", "start": 0, "end": 0.1, "step": 0.002})
+        self.assertEqual(tests["temperature"], {"test": "temperature", "start": 230, "end": 190, "step": 5})
+        self.assertEqual(tests["retraction"], {"test": "retraction", "start": 0, "end": 2, "step": 0.1})
+        self.assertEqual(tests["flow-rate-1"], {"test": "flow-rate-1"})
 
 def read_obj(text):
     """Vertices and faces (lists of 0-based vertex numbers) of an OBJ, and its other keywords."""

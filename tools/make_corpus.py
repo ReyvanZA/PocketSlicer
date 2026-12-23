@@ -329,6 +329,19 @@ def copies_on_two_plates(path):
                           "parts": [("cube", "normal_part", centered_box(20, 20, 20), {})]}],
                   [("First", [(0, 0)]), ("Second", [(0, 1)]), ("Empty", [])])
 
+# Calibration prints, as the app describes one to the engine in place of a model file. The ranges
+# are the ones OrcaSlicer's dialogs start with for the test profile: a direct drive extruder and PLA.
+CALIBRATIONS = {
+    "calibration_pressure_advance.pscal": {"test": "pressure-advance", "start": 0, "end": 0.1, "step": 0.002},
+    "calibration_temperature.pscal": {"test": "temperature", "start": 230, "end": 190, "step": 5},
+    "calibration_retraction.pscal": {"test": "retraction", "start": 0, "end": 2, "step": 0.1},
+    "calibration_flow_rate_1.pscal": {"test": "flow-rate-1"},
+    "calibration_flow_rate_2.pscal": {"test": "flow-rate-2"},
+}
+
+def write_calibration(path, calibration):
+    Path(path).write_text(json.dumps(calibration, separators=(",", ":")) + "\n", encoding="ascii", newline="\n")
+
 PROJECTS = {
     "project_two_plates.3mf": two_plates,
     "project_parts_and_modifiers.3mf": parts_and_modifiers,
@@ -350,6 +363,9 @@ def main():
         print(out / name)
     for name, make in PROJECTS.items():
         make(out / name)
+        print(out / name)
+    for name, calibration in CALIBRATIONS.items():
+        write_calibration(out / name, calibration)
         print(out / name)
 
 if __name__ == "__main__":

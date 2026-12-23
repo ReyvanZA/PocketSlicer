@@ -57,7 +57,7 @@ data class UiState(
     fun session(): SavedSession? = model?.let {
         SavedSession(
             it.displayName, it.type, it.file.path, it.sizeBytes, plate, centerOnBed, layFlat, scale, settings, advanced, edits, thumbnail,
-            useObjectSettings,
+            useObjectSettings, it.calibration,
         )
     }
 }
@@ -104,6 +104,9 @@ class SliceController(
     private var nextJobId = System.currentTimeMillis()
 
     val busy: Boolean get() = _state.value.phase.let { it is Phase.Importing || it is Phase.Slicing }
+
+    // A calibration print is as large as its range and stands as it must: it is moved and turned, no more.
+    private val isCalibration: Boolean get() = _state.value.model?.calibration != null
 
     fun import(read: () -> ImportedModel) {
         if (busy) return
@@ -155,6 +158,18 @@ class SliceController(
             inspect()
         }
         return true
+    }
+
+    /**
+     * The active profiles' values of some settings, for a form that starts from them. Null when
+     * they cannot be read; the form then starts from the usual values.
+     */
+    suspend fun profileValues(keys: List<String>): Map<String, String>? = try {
+        client.profileValues(keys, profilePath())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     fun stopStraySlice() {
@@ -501,7 +516,7 @@ class SliceController(
     }
 
     fun setLayFlat(flat: Boolean) {
-        if (busy || _state.value.layFlat == flat || _state.value.model == null) return
+        if (busy || _state.value.layFlat == flat || _state.value.model == null || isCalibration) return
         _state.update { it.copy(layFlat = flat, edits = emptyList(), phase = staleResult(it.phase)) }
         inspect()
     }
@@ -517,6 +532,10 @@ class SliceController(
     fun edit(edit: ModelEdit): Boolean {
         val s = _state.value
         if (busy || s.model == null || s.inspecting) return false
+        if (isCalibration && edit is ModelEdit.LayOnFace) {
+            _state.update { it.copy(message = "A calibration print must stand upright. It can be moved and turned.") }
+            return false
+        }
         val next = s.edits.withEdit(edit)
         if (next == s.edits) {
             if (ModelEdit.valid(edit) && s.edits.size >= ModelEdit.MAX_EDITS) {
@@ -548,7 +567,7 @@ class SliceController(
     }
 
     fun setScale(scale: Double) {
-        if (busy || _state.value.model == null) return
+        if (busy || _state.value.model == null || isCalibration) return
         if (!scale.isFinite() || scale < MIN_SCALE || scale > MAX_SCALE) return
         if (scale == _state.value.scale) return
         _state.update { it.copy(scale = scale, edits = emptyList(), phase = staleResult(it.phase)) }
@@ -560,7 +579,7 @@ class SliceController(
     fun scaleToFit() {
         val s = _state.value
         val fit = s.inspection?.info?.fitScale ?: return
-        if (busy || s.inspecting || !(fit > 0)) return
+        if (busy || s.inspecting || !(fit > 0) || isCalibration) return
         val scale = kotlin.math.floor(s.scale * fit * 1000) / 1000
         if (scale < MIN_SCALE || scale > MAX_SCALE) return
         _state.update { it.copy(scale = scale, centerOnBed = true, edits = emptyList(), phase = staleResult(it.phase)) }

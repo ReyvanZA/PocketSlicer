@@ -11,6 +11,8 @@ data class ImportedModel(
     val type: ModelType,
     val file: File,
     val sizeBytes: Long,
+    /** The calibration print this is, when it is one. */
+    val calibration: CalibrationPrint? = null,
 )
 
 class ModelImporter(private val resolver: ContentResolver, private val importDir: File) {
@@ -52,6 +54,15 @@ class ModelImporter(private val resolver: ContentResolver, private val importDir
         if (!file.renameTo(target)) throw IOException("Could not store the downloaded file")
         ModelFiles.clearOldModels(importDir, target)
         return ImportedModel(displayName ?: target.name, type, target, size)
+    }
+
+    /** A calibration print in place of a model: the file tells the engine which test to make. */
+    fun calibration(print: CalibrationPrint): ImportedModel {
+        print.problem()?.let { throw IOException(it) }
+        val target = File(importDir, "model." + ModelType.CALIBRATION.extension)
+        val copied = ModelFiles.copyAtomically(print.toJson().byteInputStream(), target)
+        ModelFiles.clearOldModels(importDir, target)
+        return ImportedModel(print.test.modelName, ModelType.CALIBRATION, target, copied, print)
     }
 
     fun downloadTarget(): File = File(importDir, "download.tmp")

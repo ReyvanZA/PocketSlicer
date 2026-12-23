@@ -69,6 +69,7 @@ fun ModelDetails(
     onScaleBy: (Double) -> Unit = {},
     onScaleToFit: () -> Unit = {},
     onUseObjectSettings: (Boolean) -> Unit = {},
+    onCalibrationResult: () -> Unit = {},
 ) {
     val model = state.model ?: return
     val inspection = state.inspection
@@ -102,9 +103,22 @@ fun ModelDetails(
                 modifier = Modifier.testTag("largeModel"),
             )
         }
-        SizeHint(inspection.info.objects)
-        SizeTools(state, enabled, onScale, onScaleBy, onScaleToFit)
-        SwitchRow(stringResource(R.string.lay_flat), state.layFlat, onLayFlat, enabled, tag = "layFlat")
+        val calibration = model.calibration
+        if (calibration != null) {
+            // A calibration print is as large as its range and stands as it must: no scale, no lay flat.
+            Text(
+                calibration.range?.let { stringResource(R.string.calibration_range, it) } ?: stringResource(R.string.calibration_tiles),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("calibrationRange"),
+            )
+            OutlinedButton(onClick = onCalibrationResult, enabled = enabled, modifier = Modifier.testTag("calibrationResult")) {
+                Text(stringResource(R.string.calibration_result_open))
+            }
+        } else {
+            SizeHint(inspection.info.objects)
+            SizeTools(state, enabled, onScale, onScaleBy, onScaleToFit)
+            SwitchRow(stringResource(R.string.lay_flat), state.layFlat, onLayFlat, enabled, tag = "layFlat")
+        }
         SwitchRow(stringResource(R.string.center_on_bed), state.centerOnBed, onCenterOnBed, enabled, tag = "centerOnBed")
         if (inspection.hasEmbeddedProfile) {
             OutlinedButton(onClick = onUseProjectSettings, enabled = enabled, modifier = Modifier.testTag("useProjectSettings")) {

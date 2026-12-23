@@ -1,5 +1,6 @@
 #include "pocketslicer/engine.h"
 
+#include "calibration.h"
 #include "obj_input.h"
 
 #include "libslic3r/BuildVolume.hpp"
@@ -48,6 +49,35 @@ const char *engine_version() { return PS_ORCA_VERSION; }
 
 void set_resources_dir(const std::string &path) { Slic3r::set_resources_dir(path); }
 void set_temporary_dir(const std::string &path) { Slic3r::set_temporary_dir(path); }
+
+namespace {
+std::mutex  g_calibration_dir_mutex;
+std::string g_calibration_dir;
+}
+
+void set_calibration_dir(const std::string &path)
+{
+    std::lock_guard<std::mutex> lock(g_calibration_dir_mutex);
+    g_calibration_dir = path;
+}
+
+std::string calibration_dir()
+{
+    std::lock_guard<std::mutex> lock(g_calibration_dir_mutex);
+    return g_calibration_dir;
+}
+
+std::string calibration_id(CalibrationKind kind) { return detail::test_id(kind); }
+
+bool calibration_kind(const std::string &id, CalibrationKind &kind)
+{
+    const std::optional<CalibrationKind> found = detail::test_kind(id);
+    if (found)
+        kind = *found;
+    return found.has_value();
+}
+
+std::string calibration_file_text(const Calibration &calibration) { return detail::write_calibration(calibration); }
 
 namespace {
 
@@ -837,7 +867,9 @@ struct Engine::Impl
         return nullptr;
     }
 
-    DynamicPrintConfig full_config() const
+    // The profile with the user's changes, before a calibration print's own and before it is made
+    // ready for a slice.
+    DynamicPrintConfig profile_with_changes() const
     {
         DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
         if (const DynamicPrintConfig *base = base_profile())
@@ -845,6 +877,16 @@ struct Engine::Impl
         if (selected < int(plate_configs.size()))
             config.apply(plate_configs[selected], true);
         config.apply(overrides, true);
+        return config;
+    }
+
+    DynamicPrintConfig full_config() const
+    {
+        DynamicPrintConfig config = profile_with_changes();
+        // A calibration print's settings go over the user's, as the desktop writes them over the
+        // profile that is being edited.
+        if (calibration)
+            detail::apply_calibration_settings(*calibration, config);
         clear_blocked_settings(config);
         config.normalize_fdm();
 
@@ -984,6 +1026,10 @@ struct Engine::Impl
 
     void place_stl_on_bed()
     {
+        if (calibration) {
+            sync_calibration();
+            return;
+        }
         if (!center_on_bed || !base_profile())
             return;
         const DynamicPrintConfig config = full_config();
@@ -993,7 +1039,17 @@ struct Engine::Impl
             object->ensure_on_bed();
     }
 
-    bool slices_object_settings() const { return project.has_value() && use_object_settings; }
+    // A calibration print is its objects' settings: they cannot be switched off.
+    bool slices_object_settings() const { return project.has_value() && (use_object_settings || calibration.has_value()); }
+
+    // The calibration print that is loaded instead of a model file, and what its model was made from.
+    std::optional<Calibration>              calibration;
+    std::optional<detail::CalibrationShape> calibration_built;
+
+    // Makes the calibration model, again when the profile changed what it is made from: the nozzle,
+    // the first layer and the middle of the bed. Says what went wrong; the model then stays as it was.
+    std::string sync_calibration();
+    void        show_calibration(Model built, const detail::CalibrationShape &shape);
 
     // The model to slice: `model`, or the project's own with the copies placed as in `model`.
     Model model_for_print() const
@@ -1042,8 +1098,75 @@ struct Engine::Impl
         object_settings.clear();
         project_unfold.clear();
         use_object_settings = true;
+        calibration.reset();
+        calibration_built.reset();
     }
 };
+
+namespace {
+
+// A 3MF that holds objects only, read as load_model reads one.
+Model read_plain_3mf(const std::string &path)
+{
+    if (Slic3r::temporary_dir().empty())
+        throw std::runtime_error("No temporary folder: call set_temporary_dir() before loading a 3MF");
+    DynamicPrintConfig        embedded;
+    ConfigSubstitutionContext substitutions(ForwardCompatibilitySubstitutionRule::EnableSilent);
+    PlateDataList             plate_data;
+    ScratchGuard              scratch;
+    Model model = Model::read_from_file(path, &embedded, &substitutions,
+                                        LoadStrategy::LoadModel | LoadStrategy::AddDefaultInstances | LoadStrategy::LoadConfig, &plate_data.list);
+    model.set_backup_path("detach");
+    reduce_to_scope(model, false);
+    return model;
+}
+
+// A calibration file is a line of text; anything longer is not one.
+constexpr std::uintmax_t MAX_CALIBRATION_FILE = 4096;
+
+}
+
+std::string Engine::Impl::sync_calibration()
+{
+    if (!calibration || !base_profile())
+        return {};
+    try {
+        const DynamicPrintConfig       with_changes = profile_with_changes();
+        const detail::CalibrationShape shape        = detail::calibration_shape(*calibration, with_changes);
+        if (calibration_built && *calibration_built == shape)
+            return {};
+        Model built = detail::build_calibration_model(*calibration, with_changes, calibration_dir(), read_plain_3mf);
+        show_calibration(std::move(built), shape);
+        return {};
+    } catch (const std::bad_alloc &) {
+        return OUT_OF_MEMORY_ERROR;
+    } catch (const std::exception &e) {
+        return e.what();
+    }
+}
+
+void Engine::Impl::show_calibration(Model built, const detail::CalibrationShape &shape)
+{
+    built.set_backup_path("detach");
+    // As with a project: `project` has the objects' settings, `model` is the same without them.
+    project = built;
+    model   = std::move(built);
+    reduce_to_scope(model, false);
+    project_unfold.assign(model.objects.size(), std::nullopt);
+    object_settings.clear();
+    model_loaded  = true;
+    center_on_bed = false;
+    plates.clear();
+    Plate plate;
+    plate.object_count = int(model.objects.size());
+    plates.push_back(plate);
+    plate_configs.assign(1, DynamicPrintConfig());
+    copy_plates.clear();
+    layout_bed.reset();
+    selected          = 0;
+    calibration       = shape.calibration;
+    calibration_built = shape;
+}
 
 Engine::Engine() : m_impl(std::make_unique<Impl>())
 {
@@ -1064,6 +1187,27 @@ LoadResult Engine::load_model(const std::string &path)
     LoadResult result;
     Impl      &d = *m_impl;
 
+    if (ends_with(path, CALIBRATION_FILE_SUFFIX)) {
+        // A calibration print stands where a model file would: the file says which one.
+        try {
+            boost::system::error_code ec;
+            const std::uintmax_t      size = boost::filesystem::file_size(path, ec);
+            if (ec) {
+                result.error = "File not found: " + path;
+                return result;
+            }
+            if (size > MAX_CALIBRATION_FILE) {
+                result.error = "Not a calibration file";
+                return result;
+            }
+            boost::nowide::ifstream in(path, std::ios::binary);
+            const std::string       text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            return load_calibration(detail::parse_calibration(text));
+        } catch (const std::exception &e) {
+            result.error = e.what();
+            return result;
+        }
+    }
     const bool is_3mf = ends_with(path, ".3mf");
     const bool is_obj = ends_with(path, ".obj");
     if (!ends_with(path, ".stl") && !is_3mf && !is_obj) {
@@ -1193,9 +1337,50 @@ LoadResult Engine::load_model(const std::string &path)
     return result;
 }
 
+LoadResult Engine::load_calibration(const Calibration &calibration)
+{
+    LoadResult result;
+    Impl      &d = *m_impl;
+    // The test is made from the printer's and the filament's values, so those come first. A profile
+    // that came with a model goes with that model.
+    if (!d.profile) {
+        result.error = "Load a profile before a calibration print";
+        return result;
+    }
+    if (std::string problem = detail::check_calibration(calibration); !problem.empty()) {
+        result.error = std::move(problem);
+        return result;
+    }
+    // Made before anything is let go of, so that a test that cannot be made leaves what was loaded.
+    try {
+        // The model that is loaded may have brought plate settings; the test has one plate without any.
+        DynamicPrintConfig with_changes = DynamicPrintConfig::full_print_config();
+        with_changes.apply(*d.profile, true);
+        with_changes.apply(d.overrides, true);
+        const detail::CalibrationShape shape = detail::calibration_shape(calibration, with_changes);
+        Model built = detail::build_calibration_model(calibration, with_changes, calibration_dir(), read_plain_3mf);
+        d.reset_model();
+        d.show_calibration(std::move(built), shape);
+    } catch (const std::bad_alloc &) {
+        result.error = OUT_OF_MEMORY_ERROR;
+        return result;
+    } catch (const std::exception &e) {
+        result.error = e.what();
+        return result;
+    }
+    d.refresh_plate_counts();
+    result.ok = true;
+    return result;
+}
+
+bool Engine::has_calibration() const { return m_impl->calibration.has_value(); }
+
+Calibration Engine::calibration() const { return m_impl->calibration.value_or(Calibration()); }
+
 bool Engine::has_model() const { return m_impl->model_loaded; }
 
-bool Engine::has_object_settings() const { return m_impl->project.has_value(); }
+// A calibration print's objects have settings too, but those are the test, not a project's own.
+bool Engine::has_object_settings() const { return m_impl->project.has_value() && !m_impl->calibration; }
 
 std::vector<ObjectSetting> Engine::object_settings() const { return m_impl->object_settings; }
 
@@ -1899,7 +2084,9 @@ std::optional<std::string> Engine::Impl::prepare_print(Print &print, Model &mode
     }
 
     const bool own_settings = d.slices_object_settings();
-    if (own_settings) {
+    // A project's settings were made for another profile and are checked against this one. A
+    // calibration print's are made from this one.
+    if (own_settings && !d.calibration) {
         d.check_object_settings(model, config, messages);
         if (!messages.empty())
             return messages.front().text;
@@ -1910,6 +2097,16 @@ std::optional<std::string> Engine::Impl::prepare_print(Print &print, Model &mode
     if (d.selected < int(d.plates.size()))
         print.set_plate_name(d.plates[d.selected].name);
     print.apply(model, config);
+    if (d.calibration) {
+        print.set_calib_params(detail::calibration_params(*d.calibration));
+        // The desktop leaves supports as the profile has them, and so does this. It shows them in
+        // its preview; here the reader is told.
+        if (d.calibration->kind == CalibrationKind::Temperature && config.opt_bool("enable_support"))
+            messages.push_back(make_message(Severity::Warning,
+                                            "Supports are on. The temperature tower's overhangs and bridges are part of the test: "
+                                            "print it without supports.",
+                                            "enable_support"));
+    }
     print.is_BBL_printer() = boost::algorithm::starts_with(config.opt_string("printer_model"), "Bambu Lab");
     print.set_check_multi_filaments_compatibility(true);
 

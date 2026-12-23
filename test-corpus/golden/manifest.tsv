@@ -19,6 +19,17 @@ tilted_cylinder	generated/tilted_cylinder.stl	golden/tilted_cylinder.gcode	golde
 # (open it in OrcaSlicer 2.5.3, slice, export as golden/project_object_settings.gcode).
 #project_object_settings	generated/project_object_settings.3mf	-	golden/project_object_settings.gcode
 #
+# Calibration prints: disabled until the owner adds desktop slices, made with the test profile
+# (orca/ender3pro_profile.3mf) and the range each dialog starts with. Calibration menu of
+# OrcaSlicer 2.5.3: Pressure advance (PA Tower, direct drive: 0 to 0.1, step 0.002), Temperature
+# (PLA: 230 to 190), Retraction (0 to 2, step 0.1), Flow ratio (Pass 1, then Pass 2; for these
+# two set "Print sequence" to "By layer" first, or the desktop refuses the tiles as too close).
+#calibration_pressure_advance	generated/calibration_pressure_advance.pscal	golden/calibration_pressure_advance.gcode	golden/calibration_pressure_advance.gcode	close
+#calibration_temperature	generated/calibration_temperature.pscal	golden/calibration_temperature.gcode	golden/calibration_temperature.gcode	close
+#calibration_retraction	generated/calibration_retraction.pscal	golden/calibration_retraction.gcode	golden/calibration_retraction.gcode	close
+#calibration_flow_rate_1	generated/calibration_flow_rate_1.pscal	golden/calibration_flow_rate_1.gcode	golden/calibration_flow_rate_1.gcode	close
+#calibration_flow_rate_2	generated/calibration_flow_rate_2.pscal	golden/calibration_flow_rate_2.gcode	golden/calibration_flow_rate_2.gcode	close
+#
 # Complex model: exact match is not reachable across compilers, so it uses the
 # close-match rules in tools/gcode_close.py (owner's decision, 2026-12-11).
 m_test_supports	orca/m_test_supports.3mf	golden/m_test_supports.gcode	golden/m_test_supports.gcode	close

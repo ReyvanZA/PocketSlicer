@@ -1,6 +1,7 @@
 package io.github.reyvanza.pocketslicer.ui
 
 import io.github.reyvanza.pocketslicer.engine.ModelEdit
+import io.github.reyvanza.pocketslicer.model.CalibrationPrint
 import io.github.reyvanza.pocketslicer.model.ImportedModel
 import io.github.reyvanza.pocketslicer.model.ModelType
 import org.json.JSONObject
@@ -20,8 +21,9 @@ data class SavedSession(
     val edits: List<ModelEdit> = emptyList(),
     val thumbnail: Boolean = true,
     val useObjectSettings: Boolean = true,
+    val calibration: CalibrationPrint? = null,
 ) {
-    fun model() = ImportedModel(modelName, modelType, File(modelPath), modelSize)
+    fun model() = ImportedModel(modelName, modelType, File(modelPath), modelSize, calibration)
 
     fun toJson(): String = JSONObject()
         .put("name", modelName)
@@ -42,12 +44,19 @@ data class SavedSession(
         .put("edits", ModelEdit.encode(edits))
         .put("thumb", thumbnail)
         .put("objectSettings", useObjectSettings)
+        .apply { calibration?.let { put("calibration", it.toJson()) } }
         .toString()
 
     companion object {
         fun fromJson(text: String?): SavedSession? = runCatching {
             val o = JSONObject(text ?: return null)
             val type = ModelType.entries.first { it.extension == o.getString("type") }
+            // A calibration print is only one with the range it was made for.
+            val calibration = if (type == ModelType.CALIBRATION) {
+                CalibrationPrint.fromJson(o.getString("calibration"))!!.also { require(it.problem() == null) }
+            } else {
+                null
+            }
             val scale = o.optDouble("scale", 1.0)
             val advanced = o.optJSONObject("advanced")?.let { a -> a.keys().asSequence().associateWith { a.getString(it) } }.orEmpty()
             SavedSession(
@@ -57,8 +66,9 @@ data class SavedSession(
                 modelSize = o.getLong("size"),
                 plate = o.optInt("plate", 0).coerceAtLeast(0),
                 centerOnBed = o.optBoolean("center", false),
-                layFlat = o.optBoolean("flat", false),
-                scale = if (scale.isFinite() && scale in SliceController.MIN_SCALE..SliceController.MAX_SCALE) scale else 1.0,
+                // A calibration print keeps its size and stands upright.
+                layFlat = calibration == null && o.optBoolean("flat", false),
+                scale = if (calibration == null && scale.isFinite() && scale in SliceController.MIN_SCALE..SliceController.MAX_SCALE) scale else 1.0,
                 settings = QuickSettings(
                     layerHeight = if (o.has("layerHeight")) o.getDouble("layerHeight").takeIf { it.isFinite() && it > 0 } else null,
                     walls = if (o.has("walls")) o.getInt("walls").coerceIn(QuickSettings.MIN_WALLS, QuickSettings.MAX_WALLS) else null,
@@ -66,9 +76,10 @@ data class SavedSession(
                     buildPlateOnly = if (o.has("plateOnly")) o.getBoolean("plateOnly") else null,
                 ),
                 advanced = advanced,
-                edits = ModelEdit.decode(o.optString("edits")),
+                edits = ModelEdit.decode(o.optString("edits")).filter { calibration == null || it !is ModelEdit.LayOnFace },
                 thumbnail = o.optBoolean("thumb", true),
                 useObjectSettings = o.optBoolean("objectSettings", true),
+                calibration = calibration,
             )
         }.getOrNull()
     }

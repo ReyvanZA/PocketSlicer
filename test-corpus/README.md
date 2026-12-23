@@ -25,6 +25,11 @@ of one name of which one has a setting.
 
 The owner has no multi-plate project or project with modifiers, so those cases are not in the corpus.
 
+`calibration_*.pscal` are the five calibration prints as the app asks the engine for them: one line
+that names the test and, for the towers, the range the desktop's dialog starts with (pressure advance
+0 to 0.1 in steps of 0.002, temperature 230 to 190, retraction 0 to 2 in steps of 0.1). The engine
+makes the model from them; they need a profile (`pslice --profile ... calibration_temperature.pscal`).
+
 `golden/` holds G-code exported by desktop Orca 2.5.3 for the generated models, sliced from the
 bracket project with the model imported unmoved. `golden/manifest.tsv` pairs each golden file with
 its model; `tools/golden_check.py` slices them all with `pslice` and compares. Numbers may differ by
@@ -39,6 +44,12 @@ the file in OrcaSlicer 2.5.3, slice the plate without changing anything, export 
 `golden/project_object_settings.gcode`, and enable its line in the manifest). Until then the
 engine tests check the per-object settings by their effect on the G-code (line widths and layer
 heights per object), not against the desktop.
+
+Desktop slices of the five calibration prints are owed too (the owner makes them: with the Ender
+project's profiles active, Calibration menu, the test with the range above, slice, export as
+`golden/calibration_<test>.gcode`; the manifest has the lines, commented out, with the steps).
+Until then the engine tests check each print by what it must do: its size for the range, the value
+on each layer, the tiles' flow ratios.
 
 Complex models are marked `close` in the manifest's fifth column and checked by
 `tools/gcode_close.py` instead: same settings, layers and bounds, filament and time within 0.1%,

@@ -137,7 +137,7 @@ target_compile_options(libslic3r PRIVATE -w)
 target_include_directories(libslic3r PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/compat")
 target_compile_options(libslic3r_cgal PRIVATE -w)
 
-add_library(pocketslicer_engine STATIC src/engine.cpp src/obj_input.cpp)
+add_library(pocketslicer_engine STATIC src/engine.cpp src/obj_input.cpp src/calibration.cpp)
 target_include_directories(pocketslicer_engine PUBLIC include)
 target_link_libraries(pocketslicer_engine PRIVATE libslic3r boost_libs TBB::tbb Threads::Threads)
 target_compile_definitions(pocketslicer_engine PRIVATE
@@ -159,13 +159,15 @@ endif ()
 
 add_executable(pslice cli/pslice.cpp)
 target_link_libraries(pslice PRIVATE pocketslicer_engine)
-target_compile_definitions(pslice PRIVATE PS_DEFAULT_RESOURCES_DIR="${SLIC3R_RESOURCES_DIR}")
+target_compile_definitions(pslice PRIVATE PS_DEFAULT_RESOURCES_DIR="${SLIC3R_RESOURCES_DIR}"
+                                          PS_DEFAULT_CALIBRATION_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources/calib")
 
 if (PS_ANDROID_STATIC_CLI)
     add_executable(pslice_static cli/pslice.cpp)
     target_link_libraries(pslice_static PRIVATE pocketslicer_engine)
     target_link_options(pslice_static PRIVATE -static)
-    target_compile_definitions(pslice_static PRIVATE PS_DEFAULT_RESOURCES_DIR="${SLIC3R_RESOURCES_DIR}")
+    target_compile_definitions(pslice_static PRIVATE PS_DEFAULT_RESOURCES_DIR="${SLIC3R_RESOURCES_DIR}"
+                                                     PS_DEFAULT_CALIBRATION_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources/calib")
 endif ()
 
 if (PS_UBSAN)

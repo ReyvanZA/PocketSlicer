@@ -60,7 +60,26 @@ class MutatorTests(unittest.TestCase):
 
     def test_the_corpus_has_seeds_of_every_kind(self):
         suffixes = {p.suffix for p in fuzz_inputs.find_seeds(CORPUS)}
-        self.assertEqual(suffixes, {".stl", ".obj", ".3mf", ".gcode"})
+        self.assertEqual(suffixes, {".stl", ".obj", ".3mf", ".gcode", ".pscal"})
+
+    def test_a_damaged_calibration_file_is_text_and_is_sliced_or_measured_with_a_profile(self):
+        seed = CORPUS / "generated" / "calibration_retraction.pscal"
+        data = seed.read_bytes()
+        self.assertGreater(sum(fuzz_inputs.mutate(random.Random(i), ".pscal", data) != data for i in range(50)), 40)
+        seen = set()
+        with tempfile.TemporaryDirectory() as d:
+            for i in range(30):
+                def fake(argv, **kwargs):
+                    return subprocess.CompletedProcess(argv, 2, "", "")
+                with mock.patch.object(fuzz_inputs.subprocess, "run", fake):
+                    finding, mutated, argv, _ = fuzz_inputs.run_one(
+                        "pslice", seed, i, "s", CORPUS / "orca" / "ender3pro_profile.3mf", 5, Path(d))
+                self.assertIsNone(finding)
+                self.assertEqual(mutated.suffix, ".pscal")
+                self.assertIn("--profile", argv)
+                self.assertEqual(argv[argv.index("--profile") + 1], str(CORPUS / "orca" / "ender3pro_profile.3mf"))
+                seen.add("objects" if "--objects" in argv else "slice")
+        self.assertEqual(seen, {"slice", "objects"})
 
     def test_an_obj_is_damaged_as_text(self):
         data = (CORPUS / "generated" / "cube_20mm_quads.obj").read_bytes()
