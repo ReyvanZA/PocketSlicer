@@ -24,10 +24,16 @@ class GcodePreview(
     val layerEnd: IntArray,
     val roles: List<Role>,
     val bounds: FloatArray,
+    val travel: ByteBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder()),
+    val travelCount: Int = 0,
+    val travelEnd: IntArray = IntArray(layerZ.size),
+    val travelTruncated: Boolean = false,
 ) {
     val layerCount: Int get() = layerZ.size
 
     fun layerStart(layer: Int): Int = if (layer <= 0) 0 else layerEnd[layer - 1]
+
+    fun travelStart(layer: Int): Int = if (layer <= 0) 0 else travelEnd[layer - 1]
 
     val frameBox: FloatArray by lazy {
         val box = if (segmentCount > 0) bounds.copyOf() else floatArrayOf(Float.MAX_VALUE, Float.MAX_VALUE, 0f, -Float.MAX_VALUE, -Float.MAX_VALUE, 0f)
@@ -72,6 +78,8 @@ class GcodePreview(
         const val VERTEX_BYTES = 16
 
         const val MAX_SEGMENTS = 4_000_000
+        const val MAX_TRAVEL_SEGMENTS = 2_000_000
+        const val TRAVEL_RGB = 0x4C8DC7
         const val MAX_LAYERS = 100_000
         const val MAX_BED_POINTS = 1000
 
@@ -117,6 +125,10 @@ private class GcodeParser(private val maxSegments: Int) {
 
     private var out: ByteBuffer = ByteBuffer.allocateDirect(64 * 1024 * 2 * GcodePreview.VERTEX_BYTES).order(ByteOrder.nativeOrder())
     private var segments = 0L
+    private var tout: ByteBuffer = ByteBuffer.allocateDirect(16 * 1024 * 2 * GcodePreview.VERTEX_BYTES).order(ByteOrder.nativeOrder())
+    private var travels = 0
+    private var travelTruncated = false
+    private val travelEnd = ArrayList<Int>()
     private val layerZ = ArrayList<Float>()
     private val layerEnd = ArrayList<Int>()
     private var sawLayer = false
@@ -165,6 +177,7 @@ private class GcodeParser(private val maxSegments: Int) {
         if (layerZ.size >= GcodePreview.MAX_LAYERS) throw GcodePreview.TooLargeException(segments)
         layerZ += currentLayerZ
         layerEnd += segments.toInt()
+        travelEnd += travels
         currentLayerZ = Float.NaN
     }
 
@@ -245,6 +258,7 @@ private class GcodeParser(private val maxSegments: Int) {
         }
         if (!we.isNaN()) e = if (absoluteE) we else e + we
         val extruding = de > 1e-6f
+        if (!extruding && (nx != x || ny != y || nz != z)) travelSegment(x, y, z, nx, ny, nz)
         if (extruding) {
             val i = words['I' - 'A']
             val j = words['J' - 'A']
@@ -294,6 +308,28 @@ private class GcodeParser(private val maxSegments: Int) {
         segments++
     }
 
+    private fun travelSegment(x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float) {
+        if (!(x0.isFinite() && y0.isFinite() && z0.isFinite() && x1.isFinite() && y1.isFinite() && z1.isFinite())) return
+        if (travels >= GcodePreview.MAX_TRAVEL_SEGMENTS) {
+            travelTruncated = true
+            return
+        }
+        val bytes = 2 * GcodePreview.VERTEX_BYTES
+        if (tout.remaining() < bytes) {
+            val size = minOf(tout.capacity().toLong() * 2, GcodePreview.MAX_TRAVEL_SEGMENTS.toLong() * bytes).toInt()
+            val bigger = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
+            tout.flip()
+            bigger.put(tout)
+            tout = bigger
+        }
+        for (k in 0..1) {
+            tout.putFloat(if (k == 0) x0 else x1).putFloat(if (k == 0) y0 else y1).putFloat(if (k == 0) z0 else z1)
+            val rgb = GcodePreview.TRAVEL_RGB
+            tout.put((rgb shr 16).toByte()).put((rgb shr 8).toByte()).put(rgb.toByte()).put(0xff.toByte())
+        }
+        travels++
+    }
+
     private fun vertex(px: Float, py: Float, pz: Float) {
         val rgb = role.rgb
         out.putFloat(px).putFloat(py).putFloat(pz)
@@ -321,9 +357,11 @@ private class GcodeParser(private val maxSegments: Int) {
         if (segments > maxSegments) throw GcodePreview.TooLargeException(segments)
         if (sawLayer || segments > 0) newLayer()
         while (layerEnd.size > 1 && layerEnd[layerEnd.size - 1] == layerEnd[layerEnd.size - 2]) {
-            layerEnd.removeAt(layerEnd.size - 1); layerZ.removeAt(layerZ.size - 1)
+            travelEnd[travelEnd.size - 2] = travelEnd[travelEnd.size - 1]
+            layerEnd.removeAt(layerEnd.size - 1); layerZ.removeAt(layerZ.size - 1); travelEnd.removeAt(travelEnd.size - 1)
         }
         out.flip()
+        tout.flip()
         val box = if (segments > 0) bounds else FloatArray(6)
         val zs = FloatArray(layerZ.size)
         for (k in zs.indices) zs[k] = layerZ[k].takeUnless { it.isNaN() } ?: if (k > 0) zs[k - 1] else 0f
@@ -336,6 +374,10 @@ private class GcodeParser(private val maxSegments: Int) {
             layerEnd = layerEnd.toIntArray(),
             roles = GcodePreview.Role.entries.filter { rolesSeen[it.ordinal] },
             bounds = box,
+            travel = tout,
+            travelCount = travels,
+            travelEnd = travelEnd.toIntArray(),
+            travelTruncated = travelTruncated,
         )
     }
 

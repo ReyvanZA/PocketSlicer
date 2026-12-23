@@ -198,6 +198,9 @@
     <string name="toolpaths_layer">第 %1$d 层，共 %2$d 层 · Z %3$s mm</string>
     <string name="toolpaths_only_this_layer">仅此层</string>
     <string name="role_outer_wall">外墙</string>
+    <string name="role_travel">空驶</string>
+    <string name="toolpaths_show_travel">显示空驶移动</string>
+    <string name="toolpaths_travel_cut">此文件的空驶移动太多，无法全部显示；最后的部分已省略。</string>
     <string name="role_inner_wall">内墙</string>
     <string name="role_overhang_wall">悬垂墙</string>
     <string name="role_sparse_infill">稀疏填充</string>

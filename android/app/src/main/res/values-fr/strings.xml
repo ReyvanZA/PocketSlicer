@@ -214,6 +214,9 @@
     <string name="toolpaths_layer">Couche %1$d sur %2$d · Z %3$s mm</string>
     <string name="toolpaths_only_this_layer">Seulement cette couche</string>
     <string name="role_outer_wall">Paroi extérieure</string>
+    <string name="role_travel">Déplacement</string>
+    <string name="toolpaths_show_travel">Afficher les déplacements</string>
+    <string name="toolpaths_travel_cut">Ce fichier compte trop de déplacements pour tous les afficher ; les derniers sont omis.</string>
     <string name="role_inner_wall">Paroi intérieure</string>
     <string name="role_overhang_wall">Paroi en surplomb</string>
     <string name="role_sparse_infill">Remplissage</string>

@@ -146,6 +146,54 @@ class GcodePreviewTest {
     }
 
     @Test
+    fun travelMovesAreKeptApartFromTheExtrusionsLayerByLayer() {
+        val g = parse(
+            """
+            G90
+            M83
+            ;LAYER_CHANGE
+            ;Z:0.2
+            G1 X10 Y10 Z0.2 F3000    ; travel
+            G1 X20 Y10 E0.5
+            G1 E-0.8                 ; retract: not a move
+            G1 X30 Y30               ; travel
+            G1 X30 Y30               ; no movement
+            ;LAYER_CHANGE
+            ;Z:0.4
+            G1 Z0.4                  ; lift
+            G1 X30 Y40 E0.5
+            G1 X10 Y10               ; travel
+            """,
+        )
+        assertEquals(2, g.segmentCount)
+        assertEquals(4, g.travelCount)
+        assertEquals(listOf(2, 4), g.travelEnd.toList())
+        assertEquals(0, g.travelStart(0))
+        assertEquals(2, g.travelStart(1))
+        assertEquals(2 * 4 * GcodePreview.VERTEX_BYTES, g.travel.limit())
+        assertEquals(false, g.travelTruncated)
+        val b = g.travel.duplicate().order(ByteOrder.nativeOrder())
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 10f, 10f, 0.2f), floatArrayOf(b.getFloat(0), b.getFloat(4), b.getFloat(8), b.getFloat(16), b.getFloat(20), b.getFloat(24)), 1e-5f)
+        assertEquals(GcodePreview.TRAVEL_RGB, ((b.get(12).toInt() and 0xff) shl 16) or ((b.get(13).toInt() and 0xff) shl 8) or (b.get(14).toInt() and 0xff))
+    }
+
+    @Test
+    fun travelMovesDoNotCountAgainstTheLimitOfThePicture() {
+        val moves = (1..50).joinToString("\n") { "G1 X$it Y0" }
+        val g = parse(";LAYER_CHANGE\n;Z:0.2\nG1 X1 Y1 Z0.2\nG1 X5 Y1 E0.1\n$moves", maxSegments = 2)
+        assertEquals(1, g.segmentCount)
+        assertEquals(51, g.travelCount)
+    }
+
+    @Test
+    fun aFileWithoutTravelMovesHasNone() {
+        val g = parse(";LAYER_CHANGE\n;Z:0.2\nG1 X1 Y1 Z0.2 E0.1\n")
+        assertEquals(0, g.travelCount)
+        assertEquals(0, g.travel.limit())
+        assertEquals(listOf(0), g.travelEnd.toList())
+    }
+
+    @Test
     fun readsTheBedAndHeightFromTheConfigBlock() {
         val g = parse(
             """

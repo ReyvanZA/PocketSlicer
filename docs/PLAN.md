@@ -58,6 +58,12 @@ decisions the code depends on.
   the session, and is sent as an override like the other quick settings. OrcaSlicer's own checks stay in
   charge: objects too close together, or too tall to clear the print head, fail the slice with its error.
 
+- Travel moves in the G-code preview (Rey, 2026-12-23): the app-side parser (`preview/GcodePreview.kt`)
+  also keeps the moves that do not extrude, in a second buffer with their own layer ends, up to 2 million
+  (more are left out and the preview says so). They do not count towards the limit of the toolpath
+  picture. A box under the layer slider, off by default and remembered per slice, draws them for the
+  layers that are shown.
+
 - Tablet and landscape layout (Rey, 2026-12-22): a narrow window (a phone held upright, a narrow
   split screen) keeps the layout above. From 600 dp wide (a tablet, an unfolded foldable, a phone on
   its side) the bottom bar is a rail on the left with the ⋮ menu at its top, and each destination

@@ -27,7 +27,7 @@ class PreviewRenderer : GLSurfaceView.Renderer {
     private var meshProgram = 0
     private var lineProgram = 0
     private var toolpathProgram = 0
-    private val buffers = IntArray(3)
+    private val buffers = IntArray(4)
     private var uploaded: PlatePreview? = null
     private var uploadedToolpaths: GcodePreview? = null
     private var bedOf: FloatArray? = null
@@ -45,7 +45,7 @@ class PreviewRenderer : GLSurfaceView.Renderer {
         meshProgram = program(MESH_VS, MESH_FS)
         lineProgram = program(LINE_VS, LINE_FS)
         toolpathProgram = program(TOOLPATH_VS, TOOLPATH_FS, color = true)
-        GLES30.glGenBuffers(3, buffers, 0)
+        GLES30.glGenBuffers(4, buffers, 0)
         GLES30.glGetFloatv(GLES30.GL_ALIASED_LINE_WIDTH_RANGE, lineWidthRange, 0)
         uploaded = null
         uploadedToolpaths = null
@@ -65,6 +65,8 @@ class PreviewRenderer : GLSurfaceView.Renderer {
         val p = plate
         if (tp == null && uploadedToolpaths != null) {
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, buffers[2])
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, 0, null, GLES30.GL_STATIC_DRAW)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, buffers[3])
             GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, 0, null, GLES30.GL_STATIC_DRAW)
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
             uploadedToolpaths = null
@@ -179,6 +181,8 @@ class PreviewRenderer : GLSurfaceView.Renderer {
     private fun uploadToolpaths(g: GcodePreview) {
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, buffers[2])
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, g.vertices.limit(), g.vertices.position(0), GLES30.GL_STATIC_DRAW)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, buffers[3])
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, g.travel.limit(), g.travel.position(0), GLES30.GL_STATIC_DRAW)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         uploadedToolpaths = g
     }
@@ -205,7 +209,10 @@ class PreviewRenderer : GLSurfaceView.Renderer {
         val first = tp.firstLayer.coerceIn(0, last)
         val start = g.layerStart(first)
         val end = g.layerEnd[last]
-        if (end <= start) return
+        val travelFrom = g.travelStart(first)
+        val travelTo = g.travelEnd[last]
+        val drawTravel = tp.showTravel && travelTo > travelFrom
+        if (end <= start && !drawTravel) return
         GLES30.glUseProgram(toolpathProgram)
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(toolpathProgram, "uMvp"), 1, false, mvp, 0)
         GLES30.glUniform1i(GLES30.glGetUniformLocation(toolpathProgram, "uFirstLit"), g.layerStart(last) * 2)
@@ -215,7 +222,14 @@ class PreviewRenderer : GLSurfaceView.Renderer {
         GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, GcodePreview.VERTEX_BYTES, 0)
         GLES30.glEnableVertexAttribArray(1)
         GLES30.glVertexAttribPointer(1, 4, GLES30.GL_UNSIGNED_BYTE, true, GcodePreview.VERTEX_BYTES, 12)
-        GLES30.glDrawArrays(GLES30.GL_LINES, start * 2, (end - start) * 2)
+        if (end > start) GLES30.glDrawArrays(GLES30.GL_LINES, start * 2, (end - start) * 2)
+        if (drawTravel) {
+            GLES30.glUniform1i(GLES30.glGetUniformLocation(toolpathProgram, "uFirstLit"), g.travelStart(last) * 2)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, buffers[3])
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, GcodePreview.VERTEX_BYTES, 0)
+            GLES30.glVertexAttribPointer(1, 4, GLES30.GL_UNSIGNED_BYTE, true, GcodePreview.VERTEX_BYTES, 12)
+            GLES30.glDrawArrays(GLES30.GL_LINES, travelFrom * 2, (travelTo - travelFrom) * 2)
+        }
         GLES30.glDisableVertexAttribArray(1)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     }
@@ -321,7 +335,7 @@ void main() { fragColor = uColor; }
 
 data class CopySelection(val objectIndex: Int, val copy: Int, val dx: Float = 0f, val dy: Float = 0f)
 
-data class ToolpathView(val gcode: GcodePreview, val firstLayer: Int, val lastLayer: Int)
+data class ToolpathView(val gcode: GcodePreview, val firstLayer: Int, val lastLayer: Int, val showTravel: Boolean = false)
 
 class BedLines private constructor(val points: FloatArray, val gridPoints: Int) {
     companion object {
