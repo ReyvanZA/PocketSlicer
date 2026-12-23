@@ -170,7 +170,7 @@ we learn from your feedback.
 | 8 | Nightly soak test on an emulator | On hold |
 | 9 | Per-object settings from a 3MF: the settings that a project's objects, parts, modifiers and height ranges carry themselves are used in the slice and listed on the model card, with a switch to slice everything with the one profile instead (they are not edited on the phone) | Done |
 | 10 | Import STEP models (.step and .stp, meshed with OrcaSlicer's CAD kernel at its usual detail; an assembly opens as one object with a part for each solid; a progress line with Cancel while the file is read. No detail setting, no STEP export) | Done |
-| 11 | Travel moves in the G-code preview: a "Show travel moves" box under the layer slider draws the moves where the nozzle does not print, as thin blue lines, for the layers that are shown | In progress |
+| 11 | Travel moves in the G-code preview: a "Show travel moves" box under the layer slider draws the moves where the nozzle does not print, as thin blue lines, for the layers that are shown | Done |
 | 12 | Pause, resume and cancel a print from the phone, with a confirmation before cancel (on the Print screen) | Done |
 | 13 | A small material and printer profile library (Add from library… in the chip sheets: a few printers and generic PLA, PETG, ABS, ASA, TPU on top of your profile) | Done |
 | 14 | Auto-orient a model for the least support (one tap in the 3D view, Undo goes back) | Done |
