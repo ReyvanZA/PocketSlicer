@@ -186,6 +186,7 @@ we learn from your feedback.
 | 27 | Send to OctoPrint, next to Mainsail: the printer setup has a type (Klipper or OctoPrint) that "Test connection" can find by itself; send, print, progress, pause, resume, cancel and the camera lookup work through OctoPrint's API with an API key. Tested against OctoPrint 1.11.8 and 2.0.3 with their virtual printer | Done |
 | 28 | Calibration prints: temperature tower, flow rate pass 1 and 2, pressure advance tower and retraction tower from the ⋮ menu, made by the engine from OrcaSlicer's own models and rules, sliced and sent like any model; "Save result…" writes the value read off the print into the material or printer profile, after showing old and new | Done |
 | 29 | Translations | Planned |
+| 30 | Clear button in the Log screen: empties the log view, crash reports included, so only what happens from then on is shown until the app is closed (Refresh keeps it that way) | In progress |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, sending to PrusaLink, and Play Store or F-Droid distribution.

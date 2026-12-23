@@ -37,6 +37,7 @@ fun LogScreen(
     load: () -> String,
     onShare: (String) -> Unit,
     onSave: (String) -> Unit,
+    onClear: () -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -54,6 +55,7 @@ fun LogScreen(
             Text(stringResource(R.string.log_explained), style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { reload++ }, modifier = Modifier.testTag("logRefresh")) { Text(stringResource(R.string.log_refresh)) }
+                OutlinedButton(onClick = { onClear(); reload++ }, modifier = Modifier.testTag("logClear")) { Text(stringResource(R.string.log_clear)) }
                 OutlinedButton(onClick = { shown?.let(onShare) }, enabled = shown != null, modifier = Modifier.testTag("logShare")) {
                     Text(stringResource(R.string.crash_reports_share))
                 }

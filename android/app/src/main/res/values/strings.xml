@@ -117,6 +117,7 @@
     <string name="log_title">Log</string>
     <string name="log_explained">What is happening in the app, and any crash reports kept on this phone. The printer address and API key are hidden. Nothing is sent anywhere; Share and Save are up to you.</string>
     <string name="log_refresh">Refresh</string>
+    <string name="log_clear">Clear</string>
     <string name="log_save">Save</string>
     <string name="log_loading">Loading…</string>
     <string name="log_subject">PocketSlicer log</string>

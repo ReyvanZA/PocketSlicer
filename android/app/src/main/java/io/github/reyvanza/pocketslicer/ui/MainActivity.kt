@@ -21,6 +21,7 @@ import androidx.core.net.toUri
 import io.github.reyvanza.pocketslicer.BuildConfig
 import io.github.reyvanza.pocketslicer.R
 import io.github.reyvanza.pocketslicer.crash.PocketSlicerApp
+import io.github.reyvanza.pocketslicer.log.LogClearMark
 import io.github.reyvanza.pocketslicer.log.LogReport
 import io.github.reyvanza.pocketslicer.log.Logcat
 import io.github.reyvanza.pocketslicer.log.Redactor
@@ -120,6 +121,7 @@ class MainActivity : ComponentActivity() {
                         load = ::buildLog,
                         onShare = ::shareLog,
                         onSave = { text -> if (stageLog(text) != null) createLog.launch(logFileName()) else logFailed() },
+                        onClear = { LogClearMark.clear() },
                         onBack = goBack,
                     )
                     Route.ABOUT -> AboutScreen(
@@ -171,9 +173,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun buildLog(): String {
-        val crashes = runCatching { PocketSlicerApp.reports(application).shareText() }
+        val cleared = LogClearMark.clearedAt
+        val crashes = if (cleared != null) "(cleared)" else runCatching { PocketSlicerApp.reports(application).shareText() }
             .getOrElse { "(could not read the crash reports: ${it.message ?: it.javaClass.simpleName})" }
-        return LogReport.build(PocketSlicerApp.about(), Logcat().read(), crashes, redactor())
+        return LogReport.build(PocketSlicerApp.about(), Logcat(Logcat.commandFor(cleared)).read(), crashes, redactor())
     }
 
     private fun redactor(): Redactor {
