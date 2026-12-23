@@ -192,7 +192,7 @@ we learn from your feedback.
 | 30 | Clear button in the Log screen: empties the log view, crash reports included, so only what happens from then on is shown until the app is closed (Refresh keeps it that way) | Done |
 | 31 | Tidier repository and a README in the app's six languages: the repository root holds only the README, licence and top-level folders (test corpus is now `tests/corpus`, the third-party notices are in `docs/`), and the README exists in English, German, French, Spanish, Dutch and Simplified Chinese ([docs/readme](docs/readme)) with a language switcher at the top. The translations were checked by an AI translation back to English made without the original | Done |
 | 32 | Beta 6: the release that carries the seven new features (OBJ, per-object settings, tablet layout, OctoPrint, calibration prints, STEP, translations). Published as v0.9.0-beta.6 on 2026-12-23 | Done |
-| 33 | Print order on the Slice screen: print all objects layer by layer, or one object after the other (OrcaSlicer's "print sequence"), with a note that objects need room around them when printed one by one | In progress |
+| 33 | Print order on the Slice screen: print all objects layer by layer, or one object after the other (OrcaSlicer's "print sequence"), with a note that objects need room around them when printed one by one | Done |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, sending to PrusaLink, and Play Store or F-Droid distribution.
