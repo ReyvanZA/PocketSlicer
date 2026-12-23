@@ -39,6 +39,7 @@ data class SavedSession(
             settings.walls?.let { put("walls", it) }
             settings.support?.let { put("support", it.name) }
             settings.buildPlateOnly?.let { put("plateOnly", it) }
+            settings.printByObject?.let { put("byObject", it) }
         }
         .put("advanced", JSONObject(advanced))
         .put("edits", ModelEdit.encode(edits))
@@ -74,6 +75,7 @@ data class SavedSession(
                     walls = if (o.has("walls")) o.getInt("walls").coerceIn(QuickSettings.MIN_WALLS, QuickSettings.MAX_WALLS) else null,
                     support = o.optString("support").let { s -> SupportChoice.entries.firstOrNull { it.name == s } },
                     buildPlateOnly = if (o.has("plateOnly")) o.getBoolean("plateOnly") else null,
+                    printByObject = if (o.has("byObject")) o.getBoolean("byObject") else null,
                 ),
                 advanced = advanced,
                 edits = ModelEdit.decode(o.optString("edits")).filter { calibration == null || it !is ModelEdit.LayOnFace },

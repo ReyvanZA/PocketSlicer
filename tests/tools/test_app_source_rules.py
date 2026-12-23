@@ -40,6 +40,8 @@ class AppSourceRules(unittest.TestCase):
         "; thumbnail end\\n",
         "(could not build the log: ${it.message ?: it.javaClass.simpleName})",
         "(could not read the crash reports: ${it.message ?: it.javaClass.simpleName})",
+        "by object",                    # the value of OrcaSlicer's print_sequence
+        "by layer",
         "Bad setting name: $key",       # require() on the line
     }
     PROGRAMMER = re.compile(r"\bLog\.[viewd]\(|\b(?:require|check|error)\(|\bthrow\b")

@@ -119,6 +119,33 @@ class GcodePreviewTest {
     }
 
     @Test
+    fun anObjectByObjectFileRestartsTheLayersForEachObject() {
+        val g = parse(
+            """
+            G90
+            M83
+            ;LAYER_CHANGE
+            ;Z:0.2
+            G1 X10 Y10 Z0.2
+            G1 X20 Y10 E0.5
+            ;LAYER_CHANGE
+            ;Z:0.4
+            G1 X20 Y20 Z0.4
+            G1 X10 Y20 E0.5
+            ;LAYER_CHANGE
+            ;Z:0.2
+            G1 X60 Y10 Z0.2
+            G1 X70 Y10 E0.5
+            """,
+        )
+        assertEquals(3, g.layerCount)
+        assertArrayEquals(floatArrayOf(0.2f, 0.4f, 0.2f), g.layerZ, 1e-5f)
+        assertEquals(listOf(0, 1, 2), (0 until 3).map { g.layerStart(it) })
+        assertEquals(1, g.layerEnd[0])
+        assertEquals(3, g.segmentCount)
+    }
+
+    @Test
     fun readsTheBedAndHeightFromTheConfigBlock() {
         val g = parse(
             """

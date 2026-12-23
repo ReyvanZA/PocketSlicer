@@ -541,6 +541,11 @@
     <string name="settings_fewer_walls">Moins de parois</string>
     <string name="settings_more_walls">Plus de parois</string>
     <string name="settings_plate_only">Depuis le plateau uniquement</string>
+    <string name="settings_print_order">Ordre d’impression</string>
+    <string name="print_order_layer">Couche par couche</string>
+    <string name="print_order_object">Objet par objet</string>
+    <string name="print_order_layer_help">Tous les objets montent ensemble, couche par couche. C’est le plus rapide et le choix habituel.</string>
+    <string name="print_order_object_help">Un objet est terminé avant que le suivant commence. Les objets ont besoin d’espace autour d’eux et chacun doit être plus bas que le dégagement de la tête d’impression, sinon le découpage s’arrête avec une erreur.</string>
     <string name="settings_value_profile">%1$s (profil)</string>
     <string name="settings_wall_thickness">Épaisseur de paroi d’environ %1$s mm</string>
     <string name="settings_wall_thickness_profile">Épaisseur de paroi d’environ %1$s mm (profil)</string>

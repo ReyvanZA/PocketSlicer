@@ -4,6 +4,7 @@ import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.ObjectSetting
 import io.github.reyvanza.pocketslicer.engine.ObjectSummary
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ObjectSettingsTest {
@@ -77,7 +78,9 @@ class ObjectSettingsTest {
 
     @Test
     fun theQuickSettingsCoverTheKeysTheSliceScreenOwns() {
-        assertEquals(ProfileBasics.OWNED_KEYS, ObjectSettings.Quick.entries.flatMap { it.keys }.toSet())
+        val ownedByTheProject = setOf("print_sequence")
+        assertEquals(ProfileBasics.OWNED_KEYS - ownedByTheProject, ObjectSettings.Quick.entries.flatMap { it.keys }.toSet())
+        assertTrue(ownedByTheProject.all { it in ProfileBasics.OWNED_KEYS })
     }
 
     @Test

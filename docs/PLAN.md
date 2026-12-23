@@ -53,6 +53,11 @@ decisions the code depends on.
   not edited on the phone. A setting the chosen profile cannot print (for example an object's own
   layer height above the nozzle size) fails the slice with an error that names the object.
 
+- Print order (Rey, 2026-12-23): the settings card on Slice has "Layer by layer" and "Object by
+  object", which is the profile's `print_sequence`. It follows the profile until chosen, is saved with
+  the session, and is sent as an override like the other quick settings. OrcaSlicer's own checks stay in
+  charge: objects too close together, or too tall to clear the print head, fail the slice with its error.
+
 - Tablet and landscape layout (Rey, 2026-12-22): a narrow window (a phone held upright, a narrow
   split screen) keeps the layout above. From 600 dp wide (a tablet, an unfolded foldable, a phone on
   its side) the bottom bar is a rail on the left with the ⋮ menu at its top, and each destination

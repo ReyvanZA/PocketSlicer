@@ -208,4 +208,17 @@ class QuickSettingsTest {
         val dense = ProfileBasics.from(ender + ("support_base_pattern_spacing" to "0.2"))
         assertFalse("support_base_pattern_spacing" in QuickSettings(support = SupportChoice.OFF).overrides(dense))
     }
+
+    @Test
+    fun printOrderFollowsTheProfileUntilChosen() {
+        assertFalse(p.printByObject)
+        assertTrue(ProfileBasics.from(ender + ("print_sequence" to "by object")).printByObject)
+        assertEquals(emptyMap<String, String>(), QuickSettings().overrides(p))
+        assertEquals(mapOf("print_sequence" to "by object"), QuickSettings(printByObject = true).overrides(p))
+        val byObject = ProfileBasics.from(ender + ("print_sequence" to "by object"))
+        assertEquals(mapOf("print_sequence" to "by layer"), QuickSettings(printByObject = false).overrides(byObject))
+        assertEquals(emptyMap<String, String>(), QuickSettings(printByObject = true).overrides(byObject))
+        assertTrue(QuickSettings(printByObject = true).isChanged(p))
+        assertFalse(QuickSettings(printByObject = false).isChanged(p))
+    }
 }

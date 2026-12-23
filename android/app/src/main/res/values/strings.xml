@@ -539,6 +539,11 @@
     <string name="settings_fewer_walls">Fewer walls</string>
     <string name="settings_more_walls">More walls</string>
     <string name="settings_plate_only">Only from the build plate</string>
+    <string name="settings_print_order">Print order</string>
+    <string name="print_order_layer">Layer by layer</string>
+    <string name="print_order_object">Object by object</string>
+    <string name="print_order_layer_help">All objects grow together, layer by layer. Fastest, and the usual choice.</string>
+    <string name="print_order_object_help">One object is finished before the next starts. Objects need room around them and each must be lower than the print head\'s clearance, or the slice stops with an error.</string>
     <string name="settings_value_profile">%1$s (profile)</string>
     <string name="settings_wall_thickness">Wall thickness about %1$s mm</string>
     <string name="settings_wall_thickness_profile">Wall thickness about %1$s mm (profile)</string>
