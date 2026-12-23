@@ -352,17 +352,28 @@ fun SliceScreen(
         ) { padding ->
             if (!layout.wide) {
                 when (destination) {
-                    Destination.PREPARE -> Column(Modifier.fillMaxSize().padding(padding).testTag("onePane")) {
-                        PreviewTab(state, Modifier.fillMaxWidth().weight(1f), toolpathCache, editActions, previewView)
-                        importStatus()
-                        if (state.model != null) {
-                            ModelPanel(
-                                state, profileState, controller, busy, onUseProjectSettings,
-                                open = cardOpen(false), onOpen = onCardOpen, scrollsInside = true,
-                                onCalibrationResult = { calibrationResultOpen = true },
+                    Destination.PREPARE -> PreviewTab(
+                        state, toolpathCache = toolpathCache, actions = editActions, view = previewView,
+                        arrange = { scene, controls ->
+                            PreparePane(
+                                Modifier.fillMaxSize().padding(padding).testTag("onePane"),
+                                scene = { scene(Modifier) },
+                                controls = {
+                                    controls()
+                                    importStatus()
+                                },
+                                card = {
+                                    if (state.model != null) {
+                                        ModelPanel(
+                                            state, profileState, controller, busy, onUseProjectSettings,
+                                            open = cardOpen(false), onOpen = onCardOpen, scrollsInside = true,
+                                            onCalibrationResult = { calibrationResultOpen = true },
+                                        )
+                                    }
+                                },
                             )
-                        }
-                    }
+                        },
+                    )
                     Destination.SLICE -> Column(
                         Modifier.fillMaxSize().padding(padding).imePadding().padding(Spacing.screen).verticalScroll(sliceScroll).testTag("onePane"),
                         verticalArrangement = Arrangement.spacedBy(Spacing.section),

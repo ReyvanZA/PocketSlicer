@@ -102,11 +102,11 @@ class RotationTest {
             waitFor("modelName")
             waitFor("previewView")
             compose.waitUntil(10_000) { colouredPixels(view()) > 100 }
-            val untouched = view()
-            compose.onNodeWithTag("previewView").performTouchInput { swipeLeft(startX = centerX + width / 4f, endX = centerX - width / 4f) }
+            val untouched = stillView()
+            // An eighth of a turn: a quarter turn of the square bed and the cube looks the same as before.
+            compose.onNodeWithTag("previewView").performTouchInput { swipeLeft(startX = centerX + width / 8f, endX = centerX - width / 8f) }
             compose.waitUntil(10_000) { differing(untouched, view()) > 0.02 }
-            compose.waitForIdle()
-            val turned = view()
+            val turned = stillView()
 
             scenario.onItsSide()
             waitFor("previewView")
@@ -142,6 +142,17 @@ class RotationTest {
 
     private fun view(): Bitmap =
         compose.onNodeWithTag("previewView").captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
+
+    /** The view once it has stopped changing: it is drawn on a thread of its own, a little after the touch. */
+    private fun stillView(): Bitmap {
+        var last = view()
+        compose.waitUntil(10_000) {
+            Thread.sleep(200)
+            val now = view()
+            (differing(last, now) == 0.0).also { last = now }
+        }
+        return last
+    }
 
     private fun pixels(bitmap: Bitmap) = IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
 
