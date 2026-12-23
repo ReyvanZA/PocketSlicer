@@ -263,7 +263,7 @@ fun SliceScreen(
             else -> Unit
         }
     }
-    val chips: @Composable () -> Unit = {
+    val chips: @Composable (Boolean) -> Unit = { wrap ->
         ProfileChipRow(
             profileState = profileState,
             enabled = PhoneLayout.chipsEnabled(phase, uploading, profileState.busy),
@@ -272,6 +272,7 @@ fun SliceScreen(
             onEdit = onEditProfile,
             onAddFromLibrary = profiles::addFromLibrary,
             sheets = chipSheets,
+            wrap = wrap,
         )
     }
     val settings: @Composable () -> Unit = {
@@ -352,7 +353,7 @@ fun SliceScreen(
                         if (state.model != null) {
                             ModelPanel(
                                 state, profileState, controller, busy, onUseProjectSettings,
-                                open = modelOpen ?: false, onOpen = { modelOpen = it }, scrollsInside = true,
+                                open = modelOpen ?: ModelNotices.openTheCard(state.notices), onOpen = { modelOpen = it }, scrollsInside = true,
                                 onCalibrationResult = { calibrationResultOpen = true },
                             )
                         }
@@ -361,7 +362,7 @@ fun SliceScreen(
                         Modifier.fillMaxSize().padding(padding).imePadding().padding(Spacing.screen).verticalScroll(sliceScroll).testTag("onePane"),
                         verticalArrangement = Arrangement.spacedBy(Spacing.section),
                     ) {
-                        chips()
+                        chips(false)
                         SliceStatus(state, controller, onSave, onShare, onPreviewGcode = { onDestination(Destination.PREPARE) })
                         settings()
                     }
@@ -376,14 +377,21 @@ fun SliceScreen(
             } else {
                 Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     NavigationRail(header = { menu() }, windowInsets = WindowInsets(0, 0, 0, 0), modifier = Modifier.testTag("navRail")) {
-                        for (item in NAV_ITEMS) {
-                            NavigationRailItem(
-                                selected = destination == item.destination,
-                                onClick = { goTo(item.destination) },
-                                icon = { Text(item.glyph, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {}) },
-                                label = { Text(stringResource(item.label)) },
-                                modifier = Modifier.testTag(item.tag),
-                            )
+                        // A low window or large text can leave less height than the three need: they scroll.
+                        Column(
+                            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            for (item in NAV_ITEMS) {
+                                NavigationRailItem(
+                                    selected = destination == item.destination,
+                                    onClick = { goTo(item.destination) },
+                                    icon = { Text(item.glyph, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {}) },
+                                    label = { Text(stringResource(item.label)) },
+                                    modifier = Modifier.testTag(item.tag),
+                                )
+                            }
                         }
                     }
                     when (destination) {
@@ -418,7 +426,7 @@ fun SliceScreen(
                                 Modifier.weight(1f).fillMaxHeight().imePadding().verticalScroll(sliceScroll).padding(Spacing.screen).testTag("leftPane"),
                                 verticalArrangement = Arrangement.spacedBy(Spacing.section),
                             ) {
-                                chips()
+                                chips(true)
                                 settings()
                             }
                             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().testTag("rightPane")) {

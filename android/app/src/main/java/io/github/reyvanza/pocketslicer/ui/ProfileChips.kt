@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -45,11 +46,13 @@ fun ProfileChipRow(
     onEdit: (String) -> Unit,
     onAddFromLibrary: (PresetKind, String) -> Unit,
     sheets: ChipSheets = rememberChipSheets(),
+    // On more lines where they do not fit on one, instead of one line that scrolls sideways.
+    wrap: Boolean = false,
 ) {
     var openKind by sheets.open
     var libraryKind by sheets.library
     val kind = openKind?.let { name -> PresetKind.entries.firstOrNull { it.name == name } }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val chips: @Composable () -> Unit = {
         for (chip in PhoneLayout.chips(profileState.active)) {
             val kindName = stringResource(chipTitle(chip.kind))
             AssistChip(
@@ -59,6 +62,11 @@ fun ProfileChipRow(
                 modifier = Modifier.testTag("chip:${chip.kind.name}").semantics { contentDescription = "$kindName: ${chip.label}" },
             )
         }
+    }
+    if (wrap) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
+    } else {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
     }
     if (kind != null && enabled) {
         val active = profileState.active(kind)

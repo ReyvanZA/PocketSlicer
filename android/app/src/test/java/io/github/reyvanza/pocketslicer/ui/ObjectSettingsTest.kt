@@ -86,6 +86,10 @@ class ObjectSettingsTest {
         assertEquals(false, ModelNotices.needAttention(emptyList()))
         assertEquals(false, ModelNotices.needAttention(listOf(used)))
         assertEquals(true, ModelNotices.needAttention(listOf(used, EngineMessage(EngineMessage.Severity.WARNING, "Plate settings ignored"))))
+        // The card opens by itself only for a model that could not be read.
+        assertEquals(false, ModelNotices.openTheCard(emptyList()))
+        assertEquals(false, ModelNotices.openTheCard(listOf(used, EngineMessage(EngineMessage.Severity.WARNING, "Plate settings ignored"))))
+        assertEquals(true, ModelNotices.openTheCard(listOf(used, EngineMessage(EngineMessage.Severity.ERROR, "The STEP file could not be read"))))
         assertEquals(true, ModelNotices.needAttention(listOf(EngineMessage(EngineMessage.Severity.ERROR, "Does not fit"))))
     }
 

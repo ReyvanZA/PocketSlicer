@@ -8,6 +8,10 @@ object ModelNotices {
     // Whether the closed model card carries its mark: something was left out or went wrong. A note
     // that only tells what is used, such as a project's own object settings, does not.
     fun needAttention(notices: List<EngineMessage>): Boolean = notices.any { it.severity != EngineMessage.Severity.INFO }
+
+    // Whether the model card opens by itself: the model could not be read, and with nothing to see
+    // in the 3D view the reason must not wait for a tap.
+    fun openTheCard(notices: List<EngineMessage>): Boolean = notices.any { it.severity == EngineMessage.Severity.ERROR }
 }
 
 // The settings that the objects of a project carry themselves, arranged for the model card.
