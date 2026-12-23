@@ -78,6 +78,7 @@ class PreviewViewStateTest {
         v.setMode(first, PreviewMode.MODEL)
         v.setLayer(first, 41f)
         v.setOnlyThisLayer(first, true)
+        v.setShowTravel(first, true)
         v.setTool(cube, ViewTool.LAY_FACE)
         v.setCamera(cube, PreviewMode.MODEL, turned)
         v.setCamera(cube, PreviewMode.GCODE, turned.copy(yaw = -1f))
