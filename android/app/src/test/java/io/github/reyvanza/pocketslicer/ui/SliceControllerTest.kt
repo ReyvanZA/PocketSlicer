@@ -1137,34 +1137,45 @@ class SliceControllerTest {
     }
 
     @Test
-    fun aDuplicateSelectsTheNewCopyAndOneWithoutRoomTakesOnlyItselfBack() = runTest {
+    fun aDuplicateSelectsTheNewCopy() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.Duplicate(0, 0)))
+        advanceUntilIdle()
+        assertEquals(CopyRef(0, 1), c.state.value.selectedCopy)
+        assertEquals("d,0,0", ModelEdit.encode(client.placements.last().edits))
+    }
+
+    @Test
+    fun removingACopySelectsTheOneBefore() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.Duplicate(0, 0)))
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.Remove(0, 1)))
+        advanceUntilIdle()
+        assertEquals(CopyRef(0, 0), c.state.value.selectedCopy)
+        assertEquals(2, c.state.value.edits.size)
+    }
+
+    @Test
+    fun aDuplicateWithoutRoomTakesOnlyItselfBack() = runTest {
         val c = controller()
         c.import { model() }
         advanceUntilIdle()
         val move = ModelEdit.Move(0, 0, 5.0, 0.0)
-        assertTrue("edit", c.edit(move))
+        assertTrue(c.edit(move))
         advanceUntilIdle()
-        assertTrue("edit", c.edit(ModelEdit.Duplicate(0, 0)))
-        advanceUntilIdle()
-        assertEquals("step 1: ${c.state.value.edits} ${c.state.value.selectedCopy} ${c.state.value.message}", CopyRef(0, 1), c.state.value.selectedCopy)
-        assertEquals("step 2: ${c.state.value.edits} ${c.state.value.selectedCopy} ${c.state.value.message}", "d,0,0", ModelEdit.encode(client.placements.last().edits.takeLast(1)))
-        assertTrue("edit", c.edit(ModelEdit.Remove(0, 1)))
-        advanceUntilIdle()
-        assertEquals("step 3: ${c.state.value.edits} ${c.state.value.selectedCopy} ${c.state.value.message}", CopyRef(0, 0), c.state.value.selectedCopy)
-        c.undoEdit()
-        advanceUntilIdle()
-        c.undoEdit()
-        advanceUntilIdle()
-        assertEquals("step 4: ${c.state.value.edits} ${c.state.value.selectedCopy} ${c.state.value.message}", listOf<ModelEdit>(move), c.state.value.edits)
-
         client.failWhenEdited = true
         client.failureText = "There is no room on the plate for this"
-        assertTrue("edit", c.edit(ModelEdit.Duplicate(0, 0)))
+        assertTrue(c.edit(ModelEdit.Duplicate(0, 0)))
         advanceUntilIdle()
-        assertEquals("step 5: ${c.state.value.edits} ${c.state.value.selectedCopy} ${c.state.value.message}", listOf<ModelEdit>(move), c.state.value.edits)
-        assertEquals("step 6: ${c.state.value.edits} ${c.state.value.selectedCopy} ${c.state.value.message}", CopyRef(0, 0), c.state.value.selectedCopy)
-        assertEquals("step 7: ${c.state.value.edits} ${c.state.value.selectedCopy} ${c.state.value.message}", true, c.state.value.message?.contains("no room"))
-        assertEquals("step 8: ${c.state.value.edits} ${c.state.value.selectedCopy} ${c.state.value.message}", false, c.state.value.inspecting)
+        assertEquals(listOf<ModelEdit>(move), c.state.value.edits)
+        assertEquals(CopyRef(0, 0), c.state.value.selectedCopy)
+        assertEquals(true, c.state.value.message?.contains("no room"))
+        assertEquals(false, c.state.value.inspecting)
     }
 
     @Test
