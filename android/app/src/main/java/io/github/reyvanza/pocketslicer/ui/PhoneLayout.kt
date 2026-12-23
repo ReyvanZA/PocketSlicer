@@ -22,13 +22,14 @@ object PhoneLayout {
 
     data class PinnedAction(val kind: Pinned, val enabled: Boolean)
 
-    fun pinnedAction(destination: Destination, phase: Phase, hasModel: Boolean, uploading: Boolean): PinnedAction? {
+    /** `reading`: the engine still reads the model (a STEP file is made into a mesh), so it cannot be sliced yet. */
+    fun pinnedAction(destination: Destination, phase: Phase, hasModel: Boolean, uploading: Boolean, reading: Boolean = false): PinnedAction? {
         val busy = phase is Phase.Importing || phase is Phase.Slicing
         return when (destination) {
             Destination.PREPARE -> PinnedAction(Pinned.OPEN_MODEL, !busy && !uploading)
             Destination.SLICE ->
                 if (phase is Phase.Sliced) PinnedAction(Pinned.SEND_TO_PRINTER, true)
-                else PinnedAction(Pinned.SLICE, !busy && !uploading && hasModel)
+                else PinnedAction(Pinned.SLICE, !busy && !uploading && hasModel && !reading)
             Destination.PRINT -> null
         }
     }

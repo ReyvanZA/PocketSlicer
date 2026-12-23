@@ -5,7 +5,7 @@
     <string name="open_model">Open model</string>
     <string name="open_link">Open link</string>
     <string name="open_link_title">Open a model from a link</string>
-    <string name="open_link_hint">Paste a link to an STL, OBJ or 3MF file. Links from GitHub and Dropbox, and direct https links to a file, work. Sites that need a login (Printables, Thingiverse, MakerWorld) do not: download there, then use Open model.</string>
+    <string name="open_link_hint">Paste a link to an STL, OBJ, STEP or 3MF file. Links from GitHub and Dropbox, and direct https links to a file, work. Sites that need a login (Printables, Thingiverse, MakerWorld) do not: download there, then use Open model.</string>
     <string name="open_link_field">Link</string>
     <string name="open_link_download">Download</string>
     <string name="open_link_cancel">Cancel</string>
@@ -13,7 +13,7 @@
     <string name="cancel">Cancel</string>
     <string name="save_gcode">Save G-code</string>
     <string name="share_gcode">Share G-code</string>
-    <string name="no_model">Open an STL, OBJ or 3MF file to start.</string>
+    <string name="no_model">Open an STL, OBJ, STEP or 3MF file to start.</string>
     <string name="back">Back</string>
     <string name="ok">OK</string>
     <string name="rename">Rename</string>
@@ -62,6 +62,8 @@
     <string name="hint_too_big">Too big for the bed: tap Scale to fit.</string>
     <string name="hint_tiny">Very small: if it was drawn in inches or centimetres, tap Inches → mm or cm → mm.</string>
     <string name="inspecting">Reading the model…</string>
+    <string name="reading_progress">%1$d%%  %2$s</string>
+    <string name="reading_step_hint">A STEP file is made into a mesh before it can be shown. A large file can take minutes. Keep PocketSlicer open until it is done.</string>
     <plurals name="plate_objects">
         <item quantity="one">%1$d object</item>
         <item quantity="other">%1$d objects</item>
@@ -183,7 +185,7 @@
     <string name="printer_confirm_text">%1$s will be sent to %2$s and start printing at once. Make sure the bed is clear.</string>
     <string name="tab_model">Model</string>
     <string name="tab_preview">3D view</string>
-    <string name="preview_no_model">Open an STL, OBJ or 3MF file to see it here.</string>
+    <string name="preview_no_model">Open an STL, OBJ, STEP or 3MF file to see it here.</string>
     <string name="preview_waiting">Preparing the 3D view…</string>
     <string name="preview_failed">Could not show the 3D view: %1$s</string>
     <string name="preview_too_large">This model has %1$s triangles, too many to show in 3D. It can still be sliced.</string>

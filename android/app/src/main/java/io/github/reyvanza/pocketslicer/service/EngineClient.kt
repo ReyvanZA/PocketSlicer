@@ -18,6 +18,7 @@ import io.github.reyvanza.pocketslicer.engine.EngineJson
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.SettingDef
 import io.github.reyvanza.pocketslicer.engine.Progress
+import io.github.reyvanza.pocketslicer.model.ModelType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -35,6 +36,18 @@ interface SliceClient {
 
     suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String = ""): ModelInspection =
         ModelInspection(false, "Not supported")
+
+    /** The same, and `onReading` hears how far the engine is with a model that takes long to read (a STEP file). */
+    suspend fun inspect(
+        modelPath: String,
+        profilePath: String,
+        placement: Placement,
+        previewPath: String,
+        onReading: (Progress) -> Unit,
+    ): ModelInspection = inspect(modelPath, profilePath, placement, previewPath)
+
+    /** Stops the reading of the models that inspect() waits for. Those calls then answer that they were stopped. */
+    fun cancelReading() {}
 
     suspend fun resumeRunning(accept: (SliceJob) -> Boolean, onProgress: (Progress) -> Unit): JobResult? = null
 }
@@ -77,6 +90,8 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     private val profileRequests = mutableMapOf<Long, CompletableDeferred<ProfileOutcome>>()
     private val valueRequests = mutableMapOf<Long, CompletableDeferred<Map<String, String>>>()
     private val inspectRequests = mutableMapOf<Long, CompletableDeferred<ModelInspection>>()
+    private val inspectReading = mutableMapOf<Long, (Progress) -> Unit>()
+    private val readings = Readings()
     private val defsRequests = mutableMapOf<Long, CompletableDeferred<List<SettingDef>>>()
     private var defsCache: List<SettingDef>? = null
     private var nextRequestId = 1L
@@ -203,6 +218,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     }
 
     override suspend fun importProfile(sourcePath: String, targetPath: String): ProfileOutcome {
+        readings.awaitStopped(STOP_WAIT_MS)
         val request = ProfileRequest(nextRequestId++, sourcePath, targetPath)
         val answer = CompletableDeferred<ProfileOutcome>()
         profileRequests[request.id] = answer
@@ -236,13 +252,28 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         }
     }
 
-    override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String): ModelInspection {
+    override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String): ModelInspection =
+        inspect(modelPath, profilePath, placement, previewPath) {}
+
+    override suspend fun inspect(
+        modelPath: String,
+        profilePath: String,
+        placement: Placement,
+        previewPath: String,
+        onReading: (Progress) -> Unit,
+    ): ModelInspection {
+        // A reading that was told to stop can end with the engine's process: this model is asked for
+        // after it, unless another model has taken its place by then.
+        val id = nextRequestId++
+        if (!readings.awaitTurn(id, STOP_WAIT_MS)) return ModelInspection(false, SliceJobRunner.CANCELED)
         val request = InspectRequest(
-            nextRequestId++, modelPath, profilePath, placement.plate, placement.centerOnBed, placement.layFlat, placement.scale,
+            id, modelPath, profilePath, placement.plate, placement.centerOnBed, placement.layFlat, placement.scale,
             previewPath, placement.edits, placement.useObjectSettings,
         )
         val answer = CompletableDeferred<ModelInspection>()
         inspectRequests[request.id] = answer
+        inspectReading[request.id] = onReading
+        readings.asked(request.id)
         sentAt[request.id] = System.currentTimeMillis()
         try {
             val m = try {
@@ -252,6 +283,8 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
             } catch (e: Exception) {
                 return ModelInspection(false, "Could not start the slicing engine: ${e.message}")
             }
+            // Stopped while the engine was still starting: it is not asked at all.
+            if (readings.isStopped(request.id)) return ModelInspection(false, SliceJobRunner.CANCELED)
             try {
                 m.send(
                     Message.obtain(null, SliceProtocol.MSG_INSPECT_MODEL).apply {
@@ -263,18 +296,21 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 onEngineDied()
             }
             return try {
-                reply(answer, INSPECT_TIMEOUT_MS)
+                reply(answer, InspectTimeout.forModel(modelPath), own = request.id)
             } catch (e: EngineTimeoutException) {
                 ModelInspection(false, e.message ?: "The engine did not answer")
             }
         } finally {
             inspectRequests.remove(request.id)
+            inspectReading.remove(request.id)
+            readings.ended(request.id)
             sentAt.remove(request.id)
         }
     }
 
     override suspend fun settingDefs(): List<SettingDef> {
         defsCache?.let { return it }
+        readings.awaitStopped(STOP_WAIT_MS)
         val m = ensureConnected()
         val id = nextRequestId++
         val request = CompletableDeferred<List<SettingDef>>()
@@ -302,6 +338,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     }
 
     override suspend fun profileValues(keys: List<String>, profilePath: String): Map<String, String> {
+        readings.awaitStopped(STOP_WAIT_MS)
         val m = ensureConnected()
         val id = nextRequestId++
         val request = CompletableDeferred<Map<String, String>>()
@@ -331,6 +368,8 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
 
     fun close() {
         closed = true
+        // Nobody waits for a model that the engine still reads.
+        cancelReading()
         try {
             service?.send(Message.obtain(null, SliceProtocol.MSG_UNREGISTER).apply { replyTo = incoming })
         } catch (_: RemoteException) {
@@ -340,6 +379,7 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     }
 
     private suspend fun connectForSlice(): Messenger = try {
+        readings.awaitStopped(STOP_WAIT_MS)
         ensureConnected()
     } catch (e: EngineDiedException) {
         if (closed) throw e
@@ -347,8 +387,10 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         ensureConnected()
     }
 
-    private suspend fun <T> reply(answer: CompletableDeferred<T>, timeoutMs: Long): T =
-        awaitReply(answer, timeoutMs) { if (pending == null) onEngineDied() }
+    // The engine does one thing at a time: while it slices or reads a model, a late answer to
+    // anything else (`own` is the reading that waits itself) is no sign that it is lost.
+    private suspend fun <T> reply(answer: CompletableDeferred<T>, timeoutMs: Long, own: Long? = null): T =
+        awaitReply(answer, timeoutMs) { if (pending == null && !readings.atWork(besides = own)) onEngineDied() }
 
     private suspend fun ensureConnected(): Messenger {
         check(!closed) { "The engine client is closed" }
@@ -378,6 +420,20 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
     }
 
     override fun cancel(jobId: Long) = sendCancel(jobId)
+
+    override fun cancelReading() {
+        val ids = readings.stopAll().toLongArray()
+        if (ids.isEmpty()) return
+        try {
+            service?.send(
+                Message.obtain(null, SliceProtocol.MSG_CANCEL_INSPECT).apply {
+                    replyTo = incoming
+                    data = Bundle().apply { putLongArray(SliceProtocol.KEY_REQUEST_IDS, ids) }
+                },
+            )
+        } catch (_: RemoteException) {
+        }
+    }
 
     private fun sendCancel(jobId: Long) {
         if (service == null) {
@@ -426,6 +482,13 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 val (id, outcome) = runCatching { JobJson.decodeProfileResult(json) }.getOrNull() ?: return
                 profileRequests[id]?.complete(outcome)
             }
+            SliceProtocol.MSG_INSPECT_PROGRESS -> {
+                val id = msg.data.getLong(SliceProtocol.KEY_REQUEST_ID)
+                if (!readings.progress(id)) return
+                inspectReading[id]?.invoke(
+                    Progress(msg.data.getInt(SliceProtocol.KEY_PERCENT), msg.data.getString(SliceProtocol.KEY_STAGE).orEmpty()),
+                )
+            }
             SliceProtocol.MSG_MODEL_INFO -> {
                 val json = msg.data.getString(SliceProtocol.KEY_RESULT) ?: return
                 val (id, inspection) = runCatching { JobJson.decodeInspection(json) }.getOrNull() ?: return
@@ -472,8 +535,10 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
                 p.result.complete(JobResult(p.job.id, JobResult.Status.ENGINE_CRASHED, EngineExit.message(reason)))
             }, EXIT_REASON_DELAY_MS)
         }
+        // An engine that did not stop reading a model in time ends its process: that is the stop that was asked for.
+        inspectRequests.filterKeys { readings.isStopped(it) }.values.forEach { it.complete(ModelInspection(false, SliceJobRunner.CANCELED)) }
         val importing = profileRequests.values.toList()
-        val inspecting = inspectRequests.values.toList()
+        val inspecting = inspectRequests.filterKeys { !readings.isStopped(it) }.values.toList()
         if (importing.isNotEmpty() || inspecting.isNotEmpty()) {
             val since = sentAt.values.minOrNull() ?: System.currentTimeMillis()
             main.postDelayed({
@@ -505,9 +570,25 @@ class EngineClient(context: Context) : SliceClient, ProfileImporter {
         const val CONNECT_TIMEOUT_MS = 30_000L
         const val QUERY_TIMEOUT_MS = 60_000L
         const val IMPORT_TIMEOUT_MS = 120_000L
-        const val INSPECT_TIMEOUT_MS = 300_000L
         const val RUNNING_TIMEOUT_MS = 10_000L
         const val STRAY_TIMEOUT_MS = 30_000L
+
+        // A reading that does not stop ends with its process after SliceService.CANCEL_GRACE_MS.
+        const val STOP_WAIT_MS = SliceService.CANCEL_GRACE_MS + 7_000L
+    }
+}
+
+/** How long the app waits for the engine to describe a model. */
+internal object InspectTimeout {
+    const val USUAL_MS = 300_000L
+
+    // The CAD kernel can need many minutes for a large STEP file on a phone. The reading shows
+    // its progress and can be stopped, so the wait for it ends only after an hour.
+    const val STEP_MS = 3_600_000L
+
+    fun forModel(modelPath: String): Long {
+        val ending = modelPath.substringAfterLast('.', "").lowercase()
+        return if (ending in ModelType.STEP.extensions) STEP_MS else USUAL_MS
     }
 }
 

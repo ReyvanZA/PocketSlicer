@@ -6,8 +6,9 @@ decisions the code depends on.
 
 ## v1 scope
 
-- Input: STL, 3MF and OBJ only. OBJ was added at the owner's request on 2026-12-22, as a plain
+- Input: STL, 3MF, OBJ and STEP only. OBJ was added at the owner's request on 2026-12-22, as a plain
   one-filament model: its material file and colours are not read, and faces need three or four corners.
+  STEP was added at the owner's request on the same day; see "STEP import" below.
 - 3D view of the selected plate as it will be sliced (bed, placement, model tools, fit), added at
   the owner's request on 2026-12-19. After a slice the same view shows the G-code (see below).
 - Flow: import, choose plate, choose profile, adjust, slice, save G-code.
@@ -169,6 +170,55 @@ decisions the code depends on.
   and Fluidd show it. A switch under Settings turns it off (default on). The engine and its golden G-code are
   unchanged; a failure only adds a warning. No other formats (JPG, QOI) or sizes.
 
+- STEP import (Rey, 2026-12-22): a `.step` or `.stp` file opens like any model, from the picker,
+  "Open with", a share or a link. The engine is built with the CAD kernel OrcaSlicer uses (OCCT
+  8.0.1, by OrcaSlicer's own recipe and with its seam patch) and with OrcaSlicer's own reader
+  (`Format/STEP.cpp`, switched back on in the minimal engine by `SLIC3R_MINIMAL_ENGINE_STEP`). The
+  file is made into a mesh with the detail the desktop's dialog starts with (no point further
+  than 0.003 mm from the surface, neighbouring triangles at most 0.5 rad apart); an assembly
+  becomes one object with a part for each solid, each where the assembly puts it, as on the
+  desktop. A STEP file is told by its first line (`ISO-10303-21;`), whatever it is named.
+  The reading takes from half a second to minutes, so it reports its progress and can be stopped:
+  the app shows a progress line with Cancel while the engine reads, Cancel closes the model, and
+  the model cannot be sliced until it is read. The kernel looks for a stop only between its stages
+  (the file is parsed, the shapes are made, each solid is meshed), so an engine that still reads
+  three seconds after Cancel ends its process; the next model starts a new one. The engine keeps
+  the mesh of the STEP file it read last, because the app loads the model again for every check
+  and every slice; the mesh goes when another model is loaded or the file changes.
+  What differs from the desktop, each a patch or wrapper code:
+  - A STEP file that names other files (an assembly split over files) is read alone, because the
+    kernel would open any path such a file names (`engine/deps/patches/OCCT/0001`).
+  - Only the solids and their names are read. The kernel's readers for colours, layers,
+    properties, dimensions, materials and views are switched off, and the kernel prints nothing
+    (`engine/patches/0003`).
+  - A damaged file is refused or read in part, and does not end the program. Where the desktop's
+    reader lets a failure leave the kernel's thread, it is now a file that cannot be read, and a
+    reading that runs out of memory is reported as that (`engine/patches/0003`). The kernel's
+    translator checks for the empty references a damaged file leaves behind
+    (`engine/deps/patches/OCCT/0003`): without the checks it ended the program on 41 of 400
+    damaged test files. A part with fewer than four triangles, the scrap of a damaged solid, is
+    left out and the model carries a warning that says how many were, because the engine library
+    needs a body to place.
+  - A mesh that is nothing but triangles without area no longer takes 13 GB of memory
+    (`engine/patches/0004`). The mesh library drops such triangles and then sized its table for a
+    mesh without faces by a number that wraps around. A damaged STEP solid gives such a mesh, and
+    so does an STL file of a few hundred bytes, in every release before this one.
+  - A solid larger than 3 m is meshed to a millionth of its size instead of 0.003 mm
+    (`engine/patches/0003`). At 0.003 mm a ball of 20 m works out at some 16 million triangles
+    and one of a kilometre fits in no memory, and such a model, which is in the wrong unit or is
+    a building, took minutes or the phone's whole memory. Made to fit a bed of 3 m or less, the coarser mesh
+    is still finer than 0.003 mm. Up to 3 m nothing differs from the desktop.
+  - The kernel is built without X11 (`engine/deps/patches/OCCT/0002`), so Linux builds what
+    Android builds.
+  Known limits. The kernel is checked only where damaged test files broke it: another damaged
+  file can still end the engine's process, which the app reports as an engine that stopped while
+  it read the file (the engine runs in a process of its own, and the next model starts a new
+  one), or make the meshing take very long, which Cancel ends. The reading goes on only while PocketSlicer is open: Android
+  may end it in the background, the app says so while it reads, and closing the app stops the
+  reading. The kernel takes the app's native library from 14.8 MB to 34.1 MB (arm64, stripped).
+  Not included: a detail setting, STEP export, CAD editing, and the names of a file that is not
+  UTF-8.
+
 ## Fixed decisions
 
 | Decision | Value |
@@ -202,7 +252,7 @@ decisions the code depends on.
   Review findings and fixes are recorded in the PR description.
 - Unit tests: every change to code comes with tests, run by CI on every pull request. A PR merges
   only with CI green.
-- Fuzz tests: damaged STL, OBJ, 3MF and G-code files are fed to the engine (`tools/fuzz_inputs.py`, on the
+- Fuzz tests: damaged STL, OBJ, STEP, 3MF and G-code files are fed to the engine (`tools/fuzz_inputs.py`, on the
   release and ASan builds) and to the app's parsers (`FuzzTest` in the JVM unit tests). A bad input must
   be refused cleanly: no crash, hang, sanitizer report or unexpected exception. Fixed seeds; findings are
   turned into regression tests. Added at the owner's request on 2026-12-19.

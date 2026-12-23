@@ -46,7 +46,27 @@ class FakeEngine : SlicingEngine {
         if (save.ok) File(path).writeText("layer_height = 0.2\n")
         return save
     }
-    override fun loadModel(path: String) = load
+    // A model that takes long to read, as a STEP file does: it reports these steps, or waits for a cancel.
+    var loadSteps = emptyList<Int>()
+    var loadWaitsForCancel = false
+    val loadStarted = CountDownLatch(1)
+    val loads = java.util.Collections.synchronizedList(mutableListOf<String>())
+
+    override fun loadModel(path: String): LoadOutcome {
+        loads += path
+        cancelLatch = CountDownLatch(1)
+        loadStarted.countDown()
+        if (loadWaitsForCancel) {
+            cancelLatch.await(5, TimeUnit.SECONDS)
+            return LoadOutcome(false, "Canceled", canceled = true)
+        }
+        if (loadSteps.isNotEmpty()) progress = Progress(-1, "")
+        for (p in loadSteps) {
+            progress = Progress(p, "Reading the STEP file")
+            Thread.sleep(stepMs)
+        }
+        return load
+    }
 
     var info = ModelInfo(listOf(PlateInfo(0, "", 1)), 0, listOf(ObjectSummary("cube", 20.0, 20.0, 20.0)))
     val placements = mutableListOf<Placement>()

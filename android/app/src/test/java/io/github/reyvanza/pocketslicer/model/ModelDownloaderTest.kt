@@ -124,6 +124,9 @@ class ModelDownloaderTest {
         assertNull(d.download("https://a.example/x", "get.php", File(tmp.root, "t")).displayName)
         assertTrue(ModelDownloader.isModelName("A.STL"))
         assertTrue(ModelDownloader.isModelName("a.obj"))
+        assertTrue(ModelDownloader.isModelName("bracket.step"))
+        assertTrue(ModelDownloader.isModelName("Bracket.STP"))
+        assertFalse(ModelDownloader.isModelName("a.pscal"))
         assertFalse(ModelDownloader.isModelName("a.mtl"))
         assertFalse(ModelDownloader.isModelName("a.zip"))
     }
@@ -177,6 +180,20 @@ class ModelDownloaderTest {
             val d = downloader(1000, "https://a.example/x" to reply(body = body, type = "text/plain"))
             assertTrue(expectError { d.download("https://a.example/x", hint, File(tmp.root, "refused-obj")) }.contains("web page"))
             assertFalse(File(tmp.root, "refused-obj").exists())
+        }
+    }
+
+    @Test fun aStepFileServedAsPlainTextIsTakenByItsFirstLine() {
+        val step = File("../../test-corpus/generated/box.step").readBytes()
+        for (hint in listOf("bracket.step", "Bracket.STP", null, "download", "part.stl")) {
+            for (length in listOf(step.size.toLong(), -1L)) {
+                val target = File(tmp.root, "step-${hint ?: "none"}-$length")
+                val d = downloader(100_000, "https://a.example/x" to reply(body = step, type = "text/plain; charset=utf-8", length = length))
+                val r = d.download("https://a.example/x", hint, target)
+                assertEquals(step.size.toLong(), r.sizeBytes)
+                assertEquals(hint?.takeIf { it != "download" }, r.displayName)
+                assertTrue(step.contentEquals(target.readBytes()))
+            }
         }
     }
 
