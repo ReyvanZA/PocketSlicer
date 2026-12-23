@@ -15,7 +15,10 @@ data class ImportedModel(
     val sizeBytes: Long,
     /** The calibration print this is, when it is one. */
     val calibration: CalibrationPrint? = null,
-)
+) {
+    /** What the screens call it. [displayName] also names the G-code file. */
+    val title: String get() = calibration?.test?.modelName ?: displayName
+}
 
 class ModelImporter(private val resolver: ContentResolver, private val importDir: File) {
 
@@ -64,7 +67,7 @@ class ModelImporter(private val resolver: ContentResolver, private val importDir
         val target = File(importDir, "model." + ModelType.CALIBRATION.extension)
         val copied = ModelFiles.copyAtomically(print.toJson().byteInputStream(), target)
         ModelFiles.clearOldModels(importDir, target)
-        return ImportedModel(print.test.modelName, ModelType.CALIBRATION, target, copied, print)
+        return ImportedModel(print.test.fileName, ModelType.CALIBRATION, target, copied, print)
     }
 
     fun downloadTarget(): File = File(importDir, "download.tmp")

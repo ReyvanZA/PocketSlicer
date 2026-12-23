@@ -281,7 +281,7 @@ fun PreviewTab(
             } else if (mode == PreviewMode.MODEL) {
                 val plates = state.inspection?.info?.plates.orEmpty()
                 val plateName = plates.getOrNull(state.plate)?.name?.ifEmpty { null }
-                    ?: if (plates.size > 1) stringResource(R.string.plate_name, state.plate + 1) else state.model.displayName
+                    ?: if (plates.size > 1) stringResource(R.string.plate_name, state.plate + 1) else state.model.title
                 Text(stringResource(R.string.preview_caption, plateName), style = MaterialTheme.typography.bodyMedium)
                 val ready = load as? PreviewLoad.Ready
                 if (ready != null && !watchOnly) EditControls(tool, { view.setTool(modelKey, it) }, state, editable, actions, ready.plate)

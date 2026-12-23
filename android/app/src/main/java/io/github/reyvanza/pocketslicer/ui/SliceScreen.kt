@@ -358,10 +358,8 @@ fun SliceScreen(
                             PreparePane(
                                 Modifier.fillMaxSize().padding(padding).testTag("onePane"),
                                 scene = { scene(Modifier) },
-                                controls = {
-                                    controls()
-                                    importStatus()
-                                },
+                                controls = controls,
+                                status = importStatus,
                                 card = {
                                     if (state.model != null) {
                                         ModelPanel(
@@ -599,7 +597,7 @@ private fun ModelPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(model.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                    Text(model.title, style = MaterialTheme.typography.titleMedium, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     val kind = if (model.calibration != null) stringResource(R.string.calibration_model) else "${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}"
                     Text(kind + if (ModelNotices.needAttention(state.notices)) " · ⚠" else "",

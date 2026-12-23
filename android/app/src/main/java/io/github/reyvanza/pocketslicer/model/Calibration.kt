@@ -17,6 +17,9 @@ enum class CalibrationTest(val id: String, val ranged: Boolean, @StringRes priva
 
     val modelName: String get() = Texts.of(title)
 
+    /** The name its G-code file gets: the same in every language, as printers' screens lack many letters. */
+    val fileName: String get() = Texts.english(title)
+
     val unit: String
         get() = when (this) {
             TEMPERATURE -> "°C"

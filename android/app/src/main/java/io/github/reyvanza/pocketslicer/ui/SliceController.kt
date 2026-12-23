@@ -242,7 +242,7 @@ class SliceController(
         val loaded = known?.takeIf { it.profilePath == path }?.basics
         val chosen = if (known != null && loaded == null) QuickSettings() else s.settings
         val queued = SliceJob(
-            nextJobId++, model.file.path, gcode.path, model.displayName, s.advanced, path,
+            nextJobId++, model.file.path, gcode.path, model.title, s.advanced, path,
             plateIndex = s.plate, centerOnBed = s.centerOnBed, layFlat = s.layFlat, scale = s.scale, edits = s.edits,
             useObjectSettings = s.useObjectSettings,
         )
@@ -513,7 +513,7 @@ class SliceController(
         _state.update {
             UiState(
                 phase = Phase.NoModel, profile = it.profile, settings = it.settings, advanced = it.advanced, thumbnail = it.thumbnail,
-                message = Texts.of(R.string.reading_stopped, s.model.displayName),
+                message = Texts.of(R.string.reading_stopped, s.model.title),
             )
         }
     }
