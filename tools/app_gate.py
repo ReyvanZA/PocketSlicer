@@ -136,20 +136,26 @@ def restore_awake(adb, previous):
 
 # For the run: a phone in someone's hand does not turn in the middle of a test (RotationTest turns the
 # screen itself, which this allows), and one that is reached over Wi-Fi, so not plugged in, stays on.
-HELD = {"accelerometer_rotation": "0", "screen_off_timeout": "1800000"}
+# user_rotation is where the screen goes once it no longer follows the hand, so it comes first.
+HELD = (("user_rotation", "0"), ("accelerometer_rotation", "0"), ("screen_off_timeout", "2147483647"))
 
-def hold_still(adb):
-    """Sets HELD and gives back what those settings were; None for one that was not set."""
-    previous = {}
-    for name, value in HELD.items():
-        said = adb.shell(f"settings get system {name}", check=False).stdout.strip()
-        previous[name] = said if said.isdigit() else None
+def hold_still(adb, previous):
+    """Sets HELD. What each setting was goes into `previous` before it is changed; None for one that was not set."""
+    for name, value in HELD:
+        said = adb.shell(f"settings get system {name}", check=False)
+        was = said.stdout.strip()
+        if said.returncode != 0 or not re.fullmatch(r"-?\d+|null", was):
+            print(f"warning: {name} could not be read and is left as it is", file=sys.stderr)
+            continue
+        previous[name] = None if was == "null" else was
         adb.shell(f"settings put system {name} {value}", check=False)
-    return previous
 
 def release(adb, previous):
-    for name, value in previous.items():
-        adb.shell(f"settings delete system {name}" if value is None else f"settings put system {name} {value}", check=False)
+    # The other way round: the screen follows the hand again before its resting place changes.
+    for name, value in reversed(previous.items()):
+        back = f"settings delete system {name}" if value is None else f"settings put system {name} {value}"
+        if adb.shell(back, check=False).returncode != 0:
+            print(f"warning: the phone's {name} was not put back. By hand: adb shell {back}", file=sys.stderr)
 
 def speak_english(adb):
     """The languages set for the app itself, before English is set for the tests (Android 13 and newer)."""
@@ -179,11 +185,11 @@ def main(argv=None, adb_factory=Adb):
     adb = adb_factory(args.adb, args.serial)
     had_app = True
     awake = None
-    held = None
+    held = {}
     language = None
     try:
         awake = keep_awake(adb)
-        held = hold_still(adb)
+        hold_still(adb, held)
         listed = adb.shell(f"pm list packages {PACKAGE}").stdout.splitlines()
         had_app = f"package:{PACKAGE}" in (line.strip() for line in listed)
         adb.run("install", "-r", "-t", str(args.apk))
@@ -202,8 +208,7 @@ def main(argv=None, adb_factory=Adb):
     finally:
         if awake is not None:
             restore_awake(adb, awake)
-        if held is not None:
-            release(adb, held)
+        release(adb, held)
         if language is not None:
             restore_language(adb, language)
         if not args.keep_installed:

@@ -140,19 +140,54 @@ class MainTests(unittest.TestCase):
         self.assertLess(fake.calls.index(["adb", "shell", "svc power stayon true"]),
                         fake.calls.index(["adb", "shell", f"am instrument -w -r {gate.RUNNER}"]))
 
+    HOLD = ["settings put system user_rotation 0", "settings put system accelerometer_rotation 0",
+            "settings put system screen_off_timeout 2147483647"]
+
+    def shell_calls(self, fake):
+        return [c[2] for c in fake.calls if c[1] == "shell"]
+
     def test_the_phone_does_not_turn_or_go_dark_during_the_run(self):
-        run = ["adb", "shell", f"am instrument -w -r {gate.RUNNER}"]
-        for said, after in (({"accelerometer_rotation": "1", "screen_off_timeout": "30000"},
-                             ["settings put system accelerometer_rotation 1", "settings put system screen_off_timeout 30000"]),
-                            ({"accelerometer_rotation": "null", "screen_off_timeout": ""},
-                             ["settings delete system accelerometer_rotation", "settings delete system screen_off_timeout"])):
+        for said, after in (({"user_rotation": "1", "accelerometer_rotation": "1", "screen_off_timeout": "-1"},
+                             ["settings put system screen_off_timeout -1", "settings put system accelerometer_rotation 1",
+                              "settings put system user_rotation 1"]),
+                            ({}, ["settings delete system screen_off_timeout", "settings delete system accelerometer_rotation",
+                                  "settings delete system user_rotation"])):
             with self.subTest(said):
                 fake = FakeAdb(installed=True, system=said)
                 self.main(fake)
-                for held in ("settings put system accelerometer_rotation 0", "settings put system screen_off_timeout 1800000"):
-                    self.assertLess(fake.calls.index(["adb", "shell", held]), fake.calls.index(run))
-                for back in after:
-                    self.assertLess(fake.calls.index(run), fake.calls.index(["adb", "shell", back]))
+                calls = self.shell_calls(fake)
+                run = calls.index(f"am instrument -w -r {gate.RUNNER}")
+                changes = [(k, c) for k, c in enumerate(calls) if c.startswith(("settings put system", "settings delete system"))]
+                self.assertEqual([c for k, c in changes if k < run], self.HOLD)
+                self.assertEqual([c for k, c in changes if k > run], after)
+
+    def test_a_setting_that_cannot_be_read_is_not_touched(self):
+        for said in ("", "error: closed"):
+            with self.subTest(said):
+                fake = FakeAdb(installed=True, system={"user_rotation": "0", "accelerometer_rotation": "1", "screen_off_timeout": said})
+                with contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.main(fake)
+                self.assertFalse([c for c in self.shell_calls(fake) if "screen_off_timeout" in c and "get" not in c])
+                self.assertIn("screen_off_timeout", err.getvalue())
+
+    def test_stopped_while_holding_the_phone_still_puts_back_what_it_changed(self):
+        previous = {}
+        fake = FakeAdb(system={"user_rotation": "0", "accelerometer_rotation": "1"})
+
+        def cut_short(cmd, **kwargs):
+            if cmd[-1] == "settings get system screen_off_timeout":
+                raise SystemExit(143)
+            return fake(cmd, **kwargs)
+
+        with self.assertRaises(SystemExit):
+            gate.hold_still(gate.Adb("adb", None, run=cut_short), previous)
+        self.assertEqual(previous, {"user_rotation": "0", "accelerometer_rotation": "1"})
+
+    def test_what_could_not_be_put_back_is_said(self):
+        lost = lambda cmd, **_: subprocess.CompletedProcess(cmd, 1, "", "error: device offline")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            gate.release(gate.Adb("adb", None, run=lost), {"accelerometer_rotation": "1"})
+        self.assertIn("adb shell settings put system accelerometer_rotation 1", err.getvalue())
 
     def test_the_app_speaks_english_for_the_run_and_then_its_own_language_again(self):
         run = ["adb", "shell", f"am instrument -w -r {gate.RUNNER}"]
