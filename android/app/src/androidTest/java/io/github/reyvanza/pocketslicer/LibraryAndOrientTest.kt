@@ -91,7 +91,9 @@ class LibraryAndOrientTest {
             compose.onNodeWithTag("undoEdit").assertIsNotEnabled()
             compose.onNodeWithTag("autoOrient").performClick()
             waitFor("autoOrientNote", 30_000)
-            compose.onNodeWithTag("undoEdit").assertIsEnabled().performClick()
+            // Not before the engine has turned the model, which takes a slow device a moment.
+            compose.waitUntil(30_000) { runCatching { compose.onNodeWithTag("undoEdit").assertIsEnabled() }.isSuccess }
+            compose.onNodeWithTag("undoEdit").performClick()
         }
     }
 }

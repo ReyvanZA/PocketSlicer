@@ -142,7 +142,7 @@ class PrintScreenTest {
             .setClass(TestModels.target, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
             waitFor("modelName")
-            compose.onNodeWithTag("modelName").performClick()
+            compose.openModelCard()
             waitFor("object")
             compose.onNodeWithTag("navSlice").performClick()
             compose.onNodeWithTag("slice").assertIsEnabled().performClick()

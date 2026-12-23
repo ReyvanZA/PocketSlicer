@@ -57,7 +57,8 @@ class RotationTest {
 
     private fun ActivityScenario<MainActivity>.upright() {
         turn(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
-        waitFor("onePane")
+        // A tablet is wide enough for the rail when it is held upright too.
+        compose.waitUntil(30_000) { runCatching { shows("onePane") || shows("navRail") }.getOrDefault(false) }
     }
 
     /**
@@ -159,8 +160,8 @@ class RotationTest {
 
             compose.onNodeWithTag("navSlice").performClick()
             compose.onNodeWithTag("slice").performClick()
-            waitFor("previewGcode", 120_000)
-            compose.onNodeWithTag("previewGcode").performScrollTo().performClick()
+            waitFor("result", 120_000)
+            compose.showTheGcodeOnPrepare()
             waitFor("layerSlider")
             compose.onNodeWithTag("layerSlider").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
             compose.waitUntil(5_000) { layerIs("Layer 1 of 100") }

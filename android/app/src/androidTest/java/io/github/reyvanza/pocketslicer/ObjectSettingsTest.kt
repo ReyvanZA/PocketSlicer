@@ -102,7 +102,7 @@ class ObjectSettingsTest {
             .setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("modelName").performClick()
+            compose.openModelCard()
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("useObjectSettings")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("useObjectSettings").performScrollTo().assertIsOn()
             compose.onNodeWithTag("objectSettingsNote").performScrollTo().assertTextContains("4 settings", substring = true)

@@ -8,7 +8,6 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -119,7 +118,7 @@ class PreviewTest {
             .setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("modelName").performClick()
+            compose.openModelCard()
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
             compose.waitUntil(30_000) {
                 compose.onAllNodes(hasTestTag("previewView")).fetchSemanticsNodes().isNotEmpty() ||
@@ -141,12 +140,12 @@ class PreviewTest {
             .setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("modelName").performClick()
+            compose.openModelCard()
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("navSlice").performClick()
             compose.onNodeWithTag("slice").performClick()
-            compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("previewGcode")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("previewGcode").performScrollTo().performClick()
+            compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("result")).fetchSemanticsNodes().isNotEmpty() }
+            compose.showTheGcodeOnPrepare()
 
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("layerLabel")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("layerLabel").assertTextContains("Layer 100 of 100", substring = true)

@@ -126,7 +126,7 @@ class CalibrationPrintsTest {
                 compose.waitUntil(60_000) {
                     compose.onAllNodes(hasText("Retraction tower", substring = true)).fetchSemanticsNodes().isNotEmpty()
                 }
-                compose.onNodeWithTag("modelName").performClick()
+                compose.openModelCard()
                 waitFor("calibrationResult", 60_000)
                 compose.onNodeWithTag("calibrationRange").performScrollTo().assertTextContains("0 to 1 mm in steps of 0.1", substring = true)
                 // It keeps its size and stands as it must.
