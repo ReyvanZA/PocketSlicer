@@ -16,7 +16,7 @@ class Logcat(
             process = started
             val reading = FutureTask { started.inputStream.bufferedReader().use { it.readText() } }
             Thread(reading, "logcat-reader").apply { isDaemon = true }.start()
-            reading.get(timeoutMs, TimeUnit.MILLISECONDS).lines().takeLast(LINES).joinToString("\n")
+            newest(reading.get(timeoutMs, TimeUnit.MILLISECONDS))
         } catch (_: TimeoutException) {
             "(could not read the log: it took too long)"
         } catch (e: Exception) {
@@ -24,6 +24,11 @@ class Logcat(
         } finally {
             process?.destroy()
         }
+    }
+
+    private fun newest(text: String): String {
+        val lines = text.lines()
+        return if (lines.size <= LINES + 1) text else lines.takeLast(LINES + 1).joinToString("\n")
     }
 
     companion object {
