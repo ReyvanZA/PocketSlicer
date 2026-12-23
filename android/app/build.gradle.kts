@@ -34,8 +34,8 @@ android {
         applicationId = "io.github.reyvanza.pocketslicer"
         minSdk = 29
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.9.0-beta.5"
+        versionCode = 8
+        versionName = "0.9.0-beta.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "SOURCE_REVISION", "\"$sourceRevision\"")

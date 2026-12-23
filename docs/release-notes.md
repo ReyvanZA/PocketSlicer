@@ -10,6 +10,10 @@ OrcaSlicer settings, fully offline, with a 3D view of the plate before you slice
 Needs Android 10 or newer on a 64-bit phone. To update, install the new APK over the old one; your
 profiles stay. The `.sha256` file lets you check the download.
 
+### New in this beta
+
+OBJ and STEP models, per-object settings from a 3MF, a tablet and landscape layout, sending to OctoPrint, calibration prints, and German, French, Spanish, Dutch and Simplified Chinese.
+
 ### Beta notes
 
 Tested on a Samsung Galaxy S24 with a Creality Ender 3 Pro. One profile per plate, single extruder,
