@@ -230,7 +230,7 @@ class GcodePreviewTest {
 
     @Test
     fun readsADesktopSlicedFileLayerForLayer() {
-        val file = File("../../test-corpus/golden/m_test_supports.gcode")
+        val file = File("../../tests/corpus/golden/m_test_supports.gcode")
         val g = GcodePreview.read(file)
         val text = file.readLines()
         assertEquals(text.count { it == ";LAYER_CHANGE" }, g.layerCount)
@@ -253,7 +253,7 @@ class GcodePreviewTest {
 
     @Test
     fun showsTheSupportsOfADesktopSlicedFile() {
-        val g = GcodePreview.read(File("../../test-corpus/golden/tilted_cylinder.gcode"))
+        val g = GcodePreview.read(File("../../tests/corpus/golden/tilted_cylinder.gcode"))
         assertTrue(g.roles.toString(), g.roles.containsAll(listOf(Role.SUPPORT, Role.OUTER_WALL)))
         assertEquals(318, g.layerCount)
     }

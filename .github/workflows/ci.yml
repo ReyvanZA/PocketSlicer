@@ -135,7 +135,7 @@ jobs:
         if: matrix.variant == 'release'
         run: |
           python3 tools/soak.py --pslice build/engine/pslice --runs 50 \
-            --profile test-corpus/orca/ender3pro_profile.3mf test-corpus/generated/cube_20mm.stl
+            --profile tests/corpus/orca/ender3pro_profile.3mf tests/corpus/generated/cube_20mm.stl
       - name: Fuzz the file readers (damaged STL, OBJ, STEP, 3MF and G-code)
         if: matrix.variant == 'release' || matrix.variant == 'asan'
         env:

@@ -184,7 +184,7 @@ class ModelDownloaderTest {
     }
 
     @Test fun aStepFileServedAsPlainTextIsTakenByItsFirstLine() {
-        val step = File("../../test-corpus/generated/box.step").readBytes()
+        val step = File("../../tests/corpus/generated/box.step").readBytes()
         for (hint in listOf("bracket.step", "Bracket.STP", null, "download", "part.stl")) {
             for (length in listOf(step.size.toLong(), -1L)) {
                 val target = File(tmp.root, "step-${hint ?: "none"}-$length")

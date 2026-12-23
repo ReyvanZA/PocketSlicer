@@ -4,7 +4,7 @@
 Usage:
     python3 tools/fuzz_inputs.py --pslice build/engine/pslice [--iterations 200]
                                  [--seed 20261219] [--start 0] [--timeout 120]
-                                 [--out fuzz-findings] [--seeds-dir test-corpus]
+                                 [--out fuzz-findings] [--seeds-dir tests/corpus]
 
 Each iteration picks a seed file from the corpus (STL, OBJ, STEP, 3MF project, Orca G-code, calibration file),
 damages it (bit flips, cuts, inserts, truncation; for a 3MF also inside one of its
@@ -189,8 +189,8 @@ def main(argv=None):
     ap.add_argument("--start", type=int, default=0, help="first iteration to run (to replay one finding)")
     ap.add_argument("--timeout", type=float, default=120.0, help="seconds per run before it counts as a hang")
     ap.add_argument("--out", default="fuzz-findings", help="where files that broke pslice are copied")
-    ap.add_argument("--seeds-dir", default=str(Path(__file__).resolve().parents[1] / "test-corpus"))
-    ap.add_argument("--profile", default=str(Path(__file__).resolve().parents[1] / "test-corpus/orca/ender3pro_profile.3mf"))
+    ap.add_argument("--seeds-dir", default=str(Path(__file__).resolve().parents[1] / "tests/corpus"))
+    ap.add_argument("--profile", default=str(Path(__file__).resolve().parents[1] / "tests/corpus/orca/ender3pro_profile.3mf"))
     args = ap.parse_args(argv)
     if args.iterations < 1 or args.timeout <= 0:
         ap.error("--iterations and --timeout must be positive")

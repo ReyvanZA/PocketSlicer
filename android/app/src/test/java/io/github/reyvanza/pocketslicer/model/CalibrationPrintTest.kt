@@ -43,7 +43,7 @@ class CalibrationPrintTest {
 
     @Test
     fun theFilesOfTheTestCorpusAreWhatTheFormStartsWith() {
-        val corpus = File("../../test-corpus/generated")
+        val corpus = File("../../tests/corpus/generated")
         val files = mapOf(
             "calibration_temperature.pscal" to CalibrationPrint.defaults(CalibrationTest.TEMPERATURE, "PLA"),
             "calibration_pressure_advance.pscal" to CalibrationPrint.defaults(CalibrationTest.PRESSURE_ADVANCE, extruderType = "Direct Drive"),

@@ -33,7 +33,7 @@ class LegalMarkdownTest {
 
     @Test
     fun theBundledNoticesFileHasNoMarkdownLeft() {
-        val file = java.io.File("../../THIRD_PARTY_NOTICES.md").takeIf { it.isFile } ?: java.io.File("../THIRD_PARTY_NOTICES.md")
+        val file = java.io.File("../../docs/THIRD_PARTY_NOTICES.md").takeIf { it.isFile } ?: java.io.File("../docs/THIRD_PARTY_NOTICES.md")
         if (!file.isFile) return
         val lines = LegalMarkdown.toLines(file.readText())
         assertTrue(lines.size > 10)

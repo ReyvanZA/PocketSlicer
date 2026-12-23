@@ -1,5 +1,5 @@
 # Golden G-code from OrcaSlicer desktop 2.5.3 (Rey's machine) and the model it was sliced from.
-# Paths are relative to test-corpus/. Columns (tab-separated):
+# Paths are relative to tests/corpus/. Columns (tab-separated):
 # name	model	profile (- = the model's own project settings)	golden G-code	[mode: exact (default) or close]
 #
 # The profile is the golden G-code's own config block: the desktop settings at

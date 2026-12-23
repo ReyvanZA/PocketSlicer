@@ -2,7 +2,7 @@
 # and its dependencies. PocketSlicer code (engine/src, engine/cli) must never
 # appear here. Each entry says what leaks and why it is upstream's.
 
-# Corrupt 3MF (test-corpus/broken/corrupt_model.3mf): bbs_3mf.cpp
+# Corrupt 3MF (tests/corpus/broken/corrupt_model.3mf): bbs_3mf.cpp
 # _extract_model_from_archive() parses XML inside a miniz extract callback and
 # throws FileIOError from that callback on a parse error. The exception unwinds
 # through miniz's C function mz_zip_reader_extract_to_callback(), skipping its
@@ -30,7 +30,7 @@ leak:Slic3r::_BBS_3MF_Importer::_load_model_from_file
 # destroyed, even this library is unloaded". 8 bytes, the first time a STEP file is read.
 leak:TPrsStd_DriverTable::Get
 
-# A STEP file with a syntax error (test-corpus/generated/cut_short.step): the kernel's parser
+# A STEP file with a syntax error (tests/corpus/generated/cut_short.step): the kernel's parser
 # keeps each error in an ErrorsPage made with placement new in a block allocator
 # (StepFile_ReadData::AddError). The blocks are freed with the reader but no destructor runs,
 # so the text of each message stays: about 100 bytes per error, only for a file that is refused.

@@ -14,7 +14,7 @@ reviews:
     base_branches:
       - main
   path_filters:
-    - "!test-corpus/**"
+    - "!tests/corpus/**"
     - "!docs/images/**"
     - "!docs/screenshots/**"
     - "!**/*.3mf"

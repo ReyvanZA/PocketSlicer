@@ -163,7 +163,7 @@ class MainTests(unittest.TestCase):
         self.assertIn("unterminated", err)
 
     def test_real_golden_file_matches_itself(self):
-        golden = ROOT / "test-corpus" / "orca" / "orca_sliced.gcode"
+        golden = ROOT / "tests/corpus" / "orca" / "orca_sliced.gcode"
         if not golden.exists():
             self.skipTest("desktop golden file not in corpus")
         lines = golden.read_text(encoding="utf-8").splitlines()

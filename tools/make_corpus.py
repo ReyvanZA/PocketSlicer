@@ -9,7 +9,7 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILE_PROJECT = ROOT / "test-corpus" / "orca" / "ender3pro_profile.3mf"
+PROFILE_PROJECT = ROOT / "tests/corpus" / "orca" / "ender3pro_profile.3mf"
 BED = 220.0
 PLATE_GAP = 1.2
 
@@ -597,7 +597,7 @@ PROJECTS = {
 }
 
 def main():
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "test-corpus/generated")
+    out = Path(sys.argv[1] if len(sys.argv) > 1 else "tests/corpus/generated")
     out.mkdir(parents=True, exist_ok=True)
     for name, make in MODELS.items():
         write_stl(out / name, make())

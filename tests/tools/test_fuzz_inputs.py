@@ -13,7 +13,7 @@ from unittest import mock
 from tools import fuzz_inputs
 
 ROOT = Path(__file__).resolve().parents[2]
-CORPUS = ROOT / "test-corpus"
+CORPUS = ROOT / "tests/corpus"
 
 def fake_pslice(directory, body):
     path = Path(directory, "pslice")

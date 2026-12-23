@@ -165,7 +165,7 @@ build/engine/tests/engine_tests                                       # unit tes
 python3 tools/golden_check.py --pslice build/engine/pslice --last-digit 1   # matches desktop G-code
 PSLICE=build/engine/pslice python3 -m unittest tests.engine.test_pslice_cli  # pslice CLI tests
 python3 tools/soak.py --pslice build/engine/pslice \
-    --profile test-corpus/orca/ender3pro_profile.3mf test-corpus/generated/cube_20mm.stl
+    --profile tests/corpus/orca/ender3pro_profile.3mf tests/corpus/generated/cube_20mm.stl
 engine/leak_check.sh build-asan/engine/pslice                         # LeakSanitizer on the corpus
 ```
 

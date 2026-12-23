@@ -116,7 +116,7 @@ class StlWriterTests(unittest.TestCase):
             for name, make in mc.MODELS.items():
                 with self.subTest(name=name):
                     mc.write_stl(Path(d) / name, make())
-                    committed = ROOT / "test-corpus" / "generated" / name
+                    committed = ROOT / "tests/corpus" / "generated" / name
                     self.assertTrue(committed.exists(), f"{name} missing; run tools/make_corpus.py")
                     _, n_want, want = read_stl(Path(d) / name)
                     _, n_got, got = read_stl(committed)
@@ -142,7 +142,7 @@ class StlWriterTests(unittest.TestCase):
                 text = Path(d, name).read_text(encoding="ascii")
                 self.assertEqual(json.loads(text), calibration)
                 self.assertEqual(text.count("\n"), 1)
-                self.assertEqual(text, (ROOT / "test-corpus" / "generated" / name).read_text(encoding="ascii"))
+                self.assertEqual(text, (ROOT / "tests/corpus" / "generated" / name).read_text(encoding="ascii"))
 
     def test_the_calibration_files_hold_every_test_with_the_desktops_first_range(self):
         tests = {c["test"]: c for c in mc.CALIBRATIONS.values()}
@@ -213,7 +213,7 @@ class ObjWriterTests(unittest.TestCase):
     def test_committed_obj_files_match_generator(self):
         for name, make in mc.OBJ_MODELS.items():
             with self.subTest(name=name):
-                committed = ROOT / "test-corpus" / "generated" / name
+                committed = ROOT / "tests/corpus" / "generated" / name
                 self.assertTrue(committed.exists(), f"{name} missing; run tools/make_corpus.py")
                 self.assertEqual(committed.read_bytes(), make().encode("ascii"))
 
@@ -221,7 +221,7 @@ class StepWriterTests(unittest.TestCase):
     def test_committed_step_files_match_generator(self):
         for name, make in mc.STEP_MODELS.items():
             with self.subTest(name=name):
-                committed = ROOT / "test-corpus" / "generated" / name
+                committed = ROOT / "tests/corpus" / "generated" / name
                 self.assertTrue(committed.exists(), f"{name} missing; run tools/make_corpus.py")
                 self.assertEqual(committed.read_bytes(), make(name).encode("ascii"))
 
@@ -334,7 +334,7 @@ class ProjectTests(unittest.TestCase):
             for name, make in mc.PROJECTS.items():
                 with self.subTest(name=name):
                     make(Path(d) / name)
-                    committed = ROOT / "test-corpus" / "generated" / name
+                    committed = ROOT / "tests/corpus" / "generated" / name
                     self.assertTrue(committed.exists(), f"{name} missing; run tools/make_corpus.py")
                     self.assertEqual(committed.read_bytes(), (Path(d) / name).read_bytes())
 

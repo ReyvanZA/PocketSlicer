@@ -8,7 +8,7 @@ val jniLibsDir = providers.gradleProperty("pocketslicer.jniLibsDir")
     .map { file(it) }
     .orElse(repoRoot.dir("build/android-app-jni").asFile)
 val orcaResources = repoRoot.dir("engine/third_party/OrcaSlicer/resources")
-val builtInProfile = repoRoot.file("test-corpus/orca/ender3pro_profile.3mf")
+val builtInProfile = repoRoot.file("tests/corpus/orca/ender3pro_profile.3mf")
 val engineAssetsDir = layout.buildDirectory.dir("generated/engineAssets")
 
 val sourceRevision: String = providers.environmentVariable("GITHUB_SHA").orNull
@@ -79,8 +79,8 @@ android {
             jniLibs.directories += jniLibsDir.get().path
         }
         getByName("androidTest") {
-            assets.directories += repoRoot.dir("test-corpus/generated").asFile.path
-            assets.directories += repoRoot.dir("test-corpus/orca").asFile.path
+            assets.directories += repoRoot.dir("tests/corpus/generated").asFile.path
+            assets.directories += repoRoot.dir("tests/corpus/orca").asFile.path
         }
     }
     packaging {
@@ -122,7 +122,7 @@ val prepareEngineAssets by tasks.registering(EngineAssetsTask::class) {
     }
     from(builtInProfile) { into("engine"); rename { "builtin_profile.3mf" } }
     from(repoRoot.file("LICENSE")) { into("legal") }
-    from(repoRoot.file("THIRD_PARTY_NOTICES.md")) { into("legal") }
+    from(repoRoot.file("docs/THIRD_PARTY_NOTICES.md")) { into("legal") }
     outputDir.set(engineAssetsDir)
     into(outputDir)
     val resourcesDir = orcaResources.asFile

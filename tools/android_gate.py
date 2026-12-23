@@ -39,7 +39,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CORPUS = ROOT / "test-corpus"
+CORPUS = ROOT / "tests/corpus"
 RESOURCES = ROOT / "engine" / "third_party" / "OrcaSlicer" / "resources"
 # The models of the calibration prints, which are in this repository.
 CALIBRATION = ROOT / "engine" / "resources" / "calib"
