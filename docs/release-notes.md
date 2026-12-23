@@ -12,7 +12,7 @@ profiles stay. The `.sha256` file lets you check the download.
 
 ### New in this beta
 
-OBJ and STEP models, per-object settings from a 3MF, a tablet and landscape layout, sending to OctoPrint, calibration prints, and German, French, Spanish, Dutch and Simplified Chinese.
+OBJ and STEP models, per-object settings from a 3MF, a tablet and landscape layout (messages no longer cover the Slice button), sending to OctoPrint, calibration prints, and German, French, Spanish, Dutch and Simplified Chinese.
 
 ### Beta notes
 
