@@ -9,9 +9,11 @@ object ModelNotices {
     // that only tells what is used, such as a project's own object settings, does not.
     fun needAttention(notices: List<EngineMessage>): Boolean = notices.any { it.severity != EngineMessage.Severity.INFO }
 
-    // Whether the model card opens by itself: the model could not be read, and with nothing to see
-    // in the 3D view the reason must not wait for a tap.
-    fun openTheCard(notices: List<EngineMessage>): Boolean = notices.any { it.severity == EngineMessage.Severity.ERROR }
+    // Whether the model could not be read at all. With nothing to see in the 3D view the reason must
+    // not wait for a tap, so its card opens by itself. A model that was read keeps its card as it
+    // is when a later step fails, such as a refused slice: that error is shown where it happened.
+    fun unreadable(wasRead: Boolean, notices: List<EngineMessage>): Boolean =
+        !wasRead && notices.any { it.severity == EngineMessage.Severity.ERROR }
 }
 
 // The settings that the objects of a project carry themselves, arranged for the model card.

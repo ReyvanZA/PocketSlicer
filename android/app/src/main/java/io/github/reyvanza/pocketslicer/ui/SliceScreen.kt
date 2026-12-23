@@ -178,6 +178,11 @@ fun SliceScreen(
     val chipSheets = rememberChipSheets()
     val printConfirms = rememberPrintConfirms()
     var modelOpen by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    // The card of a model that cannot be read is open until it is closed, whatever was chosen for others.
+    val unreadable = ModelNotices.unreadable(wasRead = state.inspection != null, state.notices)
+    var unreadableOpen by rememberSaveable(state.model) { mutableStateOf(true) }
+    val cardOpen = { byDefault: Boolean -> if (unreadable) unreadableOpen else modelOpen ?: byDefault }
+    val onCardOpen = { open: Boolean -> if (unreadable) unreadableOpen = open else modelOpen = open }
     var saveOpen by rememberSaveable { mutableStateOf(false) }
     var calibrationOpen by rememberSaveable { mutableStateOf(false) }
     var calibrationResultOpen by rememberSaveable { mutableStateOf(false) }
@@ -353,7 +358,7 @@ fun SliceScreen(
                         if (state.model != null) {
                             ModelPanel(
                                 state, profileState, controller, busy, onUseProjectSettings,
-                                open = modelOpen ?: ModelNotices.openTheCard(state.notices), onOpen = { modelOpen = it }, scrollsInside = true,
+                                open = cardOpen(false), onOpen = onCardOpen, scrollsInside = true,
                                 onCalibrationResult = { calibrationResultOpen = true },
                             )
                         }
@@ -412,7 +417,7 @@ fun SliceScreen(
                                         if (state.model != null) {
                                             ModelPanel(
                                                 state, profileState, controller, busy, onUseProjectSettings,
-                                                open = modelOpen ?: true, onOpen = { modelOpen = it }, scrollsInside = false,
+                                                open = cardOpen(true), onOpen = onCardOpen, scrollsInside = false,
                                                 onCalibrationResult = { calibrationResultOpen = true },
                                             )
                                         }
