@@ -53,7 +53,18 @@ TEST_CASE("LoadResult and ProfileResult as JSON", "[bridge]")
     load.has_embedded_profile = true;
     load.notices.push_back({Severity::Warning, "Modifier ignored", "brim_width"});
     CHECK(to_json(load) == "{\"ok\":true,\"error\":\"\",\"hasEmbeddedProfile\":true,\"notices\":"
-                           "[{\"severity\":\"warning\",\"text\":\"Modifier ignored\",\"optionKey\":\"brim_width\"}]}");
+                           "[{\"severity\":\"warning\",\"text\":\"Modifier ignored\",\"optionKey\":\"brim_width\"}],"
+                           "\"noticesWithoutObjectSettings\":[],\"objectSettings\":[]}");
+    load.notices_without_object_settings.push_back({Severity::Info, "Own settings ignored", ""});
+    CHECK(to_json(load).find(",\"noticesWithoutObjectSettings\":[{\"severity\":\"info\",\"text\":\"Own settings ignored\"") !=
+          std::string::npos);
+    load.object_settings.push_back({"cube \"A\"", "height range", "2 to 10 mm", "layer_height", "0.16", 0});
+    load.object_settings.push_back({"tower", "object", "", "sparse_infill_density", "40%", 3});
+    CHECK(to_json(load.object_settings) ==
+          "[{\"object\":\"cube \\\"A\\\"\",\"scope\":\"height range\",\"name\":\"2 to 10 mm\",\"key\":\"layer_height\",\"value\":\"0.16\","
+          "\"objectIndex\":0},"
+          "{\"object\":\"tower\",\"scope\":\"object\",\"name\":\"\",\"key\":\"sparse_infill_density\",\"value\":\"40%\",\"objectIndex\":3}]");
+    CHECK(to_json(load).find(",\"objectSettings\":[{\"object\":") != std::string::npos);
 
     ProfileResult profile;
     profile.error            = "bad";

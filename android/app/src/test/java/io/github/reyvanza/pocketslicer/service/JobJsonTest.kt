@@ -7,6 +7,7 @@ import io.github.reyvanza.pocketslicer.engine.ObjectSummary
 import io.github.reyvanza.pocketslicer.engine.ModelInfo
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.ModelEdit
+import io.github.reyvanza.pocketslicer.engine.ObjectSetting
 import io.github.reyvanza.pocketslicer.engine.ProfileInfo
 import io.github.reyvanza.pocketslicer.engine.ProfileOutcome
 import io.github.reyvanza.pocketslicer.engine.SliceStats
@@ -112,6 +113,29 @@ class JobJsonTest {
     }
 
     @Test
+    fun theSwitchForObjectSettingsAndTheirListSurviveTheTrip() {
+        val job = SliceJob(3, "/m.3mf", "/o.gcode", "m.3mf", useObjectSettings = false)
+        assertEquals(job, JobJson.decodeJob(JobJson.encode(job)))
+        assertEquals(false, JobJson.decodeJob(JobJson.encode(job)).placement.useObjectSettings)
+        val request = InspectRequest(9, "/m.3mf", "/p.ini", useObjectSettings = false)
+        assertEquals(request, JobJson.decodeInspectRequest(JobJson.encode(request)))
+        assertEquals(false, request.placement.useObjectSettings)
+        // On unless it is said otherwise, also for a job written before the switch existed.
+        assertTrue(SliceJob(1, "/m", "/g", "m").placement.useObjectSettings)
+        assertTrue(JobJson.decodeJob("""{"id":1,"modelPath":"/m","gcodePath":"/g","displayName":"m"}""").useObjectSettings)
+        assertTrue(JobJson.decodeInspectRequest("""{"id":1,"modelPath":"/m.stl"}""").useObjectSettings)
+
+        val inspection = ModelInspection(
+            ok = true,
+            objectSettings = listOf(
+                ObjectSetting("cube \"A\"", ObjectSetting.HEIGHT_RANGE, "2 to 10 mm", "layer_height", "0.16"),
+                ObjectSetting("tower \u00e9", ObjectSetting.OBJECT, "", "sparse_infill_density", "40%", 7),
+            ),
+        )
+        assertEquals(5L to inspection, JobJson.decodeInspection(JobJson.encodeInspection(5, inspection)))
+    }
+
+    @Test
     fun inspectRequestsAndResultsSurviveTheTrip() {
         val request = InspectRequest(9, "/m.3mf", "/p.ini", 1, true, true, 0.713, "/cache/preview/plate-3.preview")
         assertEquals(request, JobJson.decodeInspectRequest(JobJson.encode(request)))
@@ -124,7 +148,7 @@ class JobJsonTest {
             info = ModelInfo(
                 plates = listOf(PlateInfo(0, "Cubes", 2), PlateInfo(1, "Cylinder \u00e9", 1)),
                 selected = 1,
-                objects = listOf(ObjectSummary("cylinder", 30.0, 30.0, 30.5, 2, 3, 1, false, triangles = 256)),
+                objects = listOf(ObjectSummary("cylinder", 30.0, 30.0, 30.5, 2, 3, 1, false, triangles = 256, index = 2)),
                 fitScale = 2.5,
             ),
         )

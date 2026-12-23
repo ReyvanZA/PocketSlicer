@@ -180,10 +180,25 @@ std::string to_json(const std::vector<Message> &messages)
     return out + "]";
 }
 
+std::string to_json(const std::vector<ObjectSetting> &settings)
+{
+    std::string out = "[";
+    for (size_t i = 0; i < settings.size(); ++i) {
+        const ObjectSetting &s = settings[i];
+        if (i) out += ',';
+        out += "{\"object\":" + json_string(s.object) + ",\"scope\":" + json_string(s.scope) + ",\"name\":" + json_string(s.name) +
+               ",\"key\":" + json_string(s.key) + ",\"value\":" + json_string(s.value) +
+               ",\"objectIndex\":" + std::to_string(s.object_index) + "}";
+    }
+    return out + "]";
+}
+
 std::string to_json(const LoadResult &r)
 {
     return "{\"ok\":" + bool_json(r.ok) + ",\"error\":" + json_string(r.error) +
-           ",\"hasEmbeddedProfile\":" + bool_json(r.has_embedded_profile) + ",\"notices\":" + to_json(r.notices) + "}";
+           ",\"hasEmbeddedProfile\":" + bool_json(r.has_embedded_profile) + ",\"notices\":" + to_json(r.notices) +
+           ",\"noticesWithoutObjectSettings\":" + to_json(r.notices_without_object_settings) +
+           ",\"objectSettings\":" + to_json(r.object_settings) + "}";
 }
 
 std::string to_json(const std::vector<std::string> &strings)
@@ -309,7 +324,8 @@ std::string model_info(const Engine &engine)
                    ",\"sizeY\":" + mm(o.size_y) + ",\"sizeZ\":" + mm(o.size_z) +
                    ",\"instances\":" + std::to_string(o.instances) + ",\"parts\":" + std::to_string(o.parts) +
                    ",\"negativeVolumes\":" + std::to_string(o.negative_volumes) +
-                   ",\"triangles\":" + std::to_string(o.triangles) + ",\"fits\":" + bool_json(o.fits) + "}";
+                   ",\"triangles\":" + std::to_string(o.triangles) + ",\"fits\":" + bool_json(o.fits) +
+                   ",\"index\":" + std::to_string(o.index) + "}";
     }
     return "{\"ok\":true,\"selected\":" + std::to_string(engine.selected_plate()) + ",\"plates\":[" + plates +
            "],\"objects\":[" + objects + "],\"fitScale\":" + json_number(engine.fit_scale()) + "}";
@@ -367,13 +383,15 @@ bool apply_edit(Engine &engine, const std::string &edit)
 
 }
 
-std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, bool center, const std::string &edits)
+std::string place_model(Engine &engine, int plate, bool lay_flat, double scale, bool center, const std::string &edits,
+                        bool object_settings)
 {
     auto result = [](const std::string &error) {
         return "{\"ok\":" + bool_json(error.empty()) + ",\"error\":" + json_string(error) + "}";
     };
     if (!engine.has_model())
         return result("No model loaded");
+    engine.set_use_object_settings(object_settings);
     if (!engine.select_plate(plate))
         return result("The model has no plate " + std::to_string(plate + 1));
     if (engine.objects().empty())

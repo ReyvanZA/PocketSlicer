@@ -32,6 +32,27 @@
     <string name="object_too_big">does not fit the bed</string>
     <string name="use_project_settings">Use this project\'s settings</string>
     <string name="lay_flat">Lay flat</string>
+    <string name="use_object_settings">Use this project\'s object settings</string>
+    <string name="object_settings_none_on_plate">No object on this plate has settings of its own.</string>
+    <string name="object_settings_show">Show them</string>
+    <string name="object_settings_hide">Hide them</string>
+    <string name="object_settings_whole">Whole object</string>
+    <string name="object_settings_part">Part “%1$s”</string>
+    <string name="object_settings_modifier">Modifier “%1$s”</string>
+    <string name="object_settings_range">From %1$s</string>
+    <string name="object_settings_line">%1$s: %2$s = %3$s</string>
+    <string name="own_value_kept">“%1$s” keeps its own %2$s from the project.</string>
+    <string name="own_layer_height">layer height</string>
+    <string name="own_walls">walls</string>
+    <string name="own_supports">supports</string>
+    <plurals name="object_settings_used">
+        <item quantity="one">%1$d setting of an object replaces the profile for that object.</item>
+        <item quantity="other">%1$d settings of the objects replace the profile for those objects.</item>
+    </plurals>
+    <plurals name="object_settings_ignored">
+        <item quantity="one">%1$d setting of an object is ignored: everything is sliced with the profile.</item>
+        <item quantity="other">%1$d settings of the objects are ignored: everything is sliced with the profile.</item>
+    </plurals>
     <string name="scale">Scale</string>
     <string name="scale_inches">Inches → mm</string>
     <string name="scale_cm">cm → mm</string>

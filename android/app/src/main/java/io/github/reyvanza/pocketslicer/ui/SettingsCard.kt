@@ -21,10 +21,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.reyvanza.pocketslicer.R
 import java.util.Locale
 
 @Composable
@@ -37,6 +39,7 @@ fun SettingsCard(
     onRetry: () -> Unit,
     thumbnail: Boolean,
     onThumbnail: (Boolean) -> Unit,
+    ownValues: List<Pair<String, List<ObjectSettings.Quick>>> = emptyList(),
 ) {
     Card(Modifier.fillMaxWidth().testTag("settings")) {
         Column(Modifier.padding(Spacing.cardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.inner)) {
@@ -60,8 +63,28 @@ fun SettingsCard(
                 }
                 is ProfileState.Loaded -> Controls(profile.basics, settings, enabled, onChange)
             }
+            if (ownValues.isNotEmpty()) OwnValues(ownValues)
             SwitchRow("Thumbnail in the G-code", thumbnail, onThumbnail, enabled, tag = "thumbnail")
             Text("A small picture of the part that Mainsail and printer screens show. Marlin printers ignore it.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+// Says which objects of the project do not follow the settings above.
+@Composable
+private fun OwnValues(ownValues: List<Pair<String, List<ObjectSettings.Quick>>>) {
+    Column(Modifier.testTag("ownValues")) {
+        for ((name, quick) in ownValues) {
+            val what = quick.map {
+                stringResource(
+                    when (it) {
+                        ObjectSettings.Quick.LAYER_HEIGHT -> R.string.own_layer_height
+                        ObjectSettings.Quick.WALLS -> R.string.own_walls
+                        ObjectSettings.Quick.SUPPORTS -> R.string.own_supports
+                    },
+                )
+            }
+            Text(stringResource(R.string.own_value_kept, name, what.joinToString(", ")), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

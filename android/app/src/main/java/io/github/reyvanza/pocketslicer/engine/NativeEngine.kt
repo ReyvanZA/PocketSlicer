@@ -15,7 +15,10 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
     override fun modelInfo() = EngineJson.modelInfo(nativeModelInfo(live()))
 
     override fun placeModel(placement: Placement) = EngineJson.placeOutcome(
-        nativePlaceModel(live(), placement.plate, placement.layFlat, placement.scale, placement.centerOnBed, ModelEdit.encode(placement.edits)),
+        nativePlaceModel(
+            live(), placement.plate, placement.layFlat, placement.scale, placement.centerOnBed, ModelEdit.encode(placement.edits),
+            placement.useObjectSettings,
+        ),
     )
 
     override fun writePreview(path: String) = EngineJson.previewOutcome(nativeWritePreview(live(), path))
@@ -75,7 +78,15 @@ class NativeEngine private constructor(handle: Long) : SlicingEngine {
         @JvmStatic external fun nativeLoadModel(handle: Long, path: String): String
         @JvmStatic external fun nativeSettingDefs(): String
         @JvmStatic external fun nativeModelInfo(handle: Long): String
-        @JvmStatic external fun nativePlaceModel(handle: Long, plate: Int, layFlat: Boolean, scale: Double, center: Boolean, edits: String): String
+        @JvmStatic external fun nativePlaceModel(
+            handle: Long,
+            plate: Int,
+            layFlat: Boolean,
+            scale: Double,
+            center: Boolean,
+            edits: String,
+            objectSettings: Boolean,
+        ): String
         @JvmStatic external fun nativeWritePreview(handle: Long, path: String): String
         @JvmStatic external fun nativeSetOptions(handle: Long, options: String): String
         @JvmStatic external fun nativeGetProfileOptions(handle: Long, keys: String): String

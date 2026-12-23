@@ -42,17 +42,18 @@ class SliceJobRunner(
 
         val load = e.loadModel(job.modelPath)
         if (!load.ok) return failed(load.error.ifEmpty { "Could not read the model" }, load.notices)
+        val loadNotices = load.notices(job.useObjectSettings)
         val options = e.setOptions(job.overrides)
         if (!options.ok) {
-            return failed("Setting not accepted: ${options.error.ifEmpty { options.optionKey }}", load.notices)
+            return failed("Setting not accepted: ${options.error.ifEmpty { options.optionKey }}", loadNotices)
         }
         val place = e.placeModel(job.placement)
-        if (!place.ok) return failed(place.error.ifEmpty { "Could not place the model" }, load.notices)
+        if (!place.ok) return failed(place.error.ifEmpty { "Could not place the model" }, loadNotices)
 
         val problems = e.validate()
         val errors = problems.filter { it.severity == EngineMessage.Severity.ERROR }
-        if (errors.isNotEmpty()) return failed(errors.joinToString("\n") { it.text }, load.notices + problems)
-        if (cancelRequested()) return canceled(load.notices)
+        if (errors.isNotEmpty()) return failed(errors.joinToString("\n") { it.text }, loadNotices + problems)
+        if (cancelRequested()) return canceled(loadNotices)
 
         val poller = ProgressPoller(e, onProgress, cancelRequested)
         running = e
@@ -63,7 +64,7 @@ class SliceJobRunner(
             running = null
             poller.finish()
         }
-        val notices = load.notices + problems
+        val notices = loadNotices + problems
         return when {
             outcome.ok -> JobResult(job.id, JobResult.Status.OK, "", notices, outcome.warnings, outcome.stats)
             outcome.canceled || cancelRequested() -> canceled(notices)
@@ -90,16 +91,20 @@ class SliceJobRunner(
         }
         val load = e.loadModel(request.modelPath)
         if (!load.ok) return ModelInspection(false, load.error.ifEmpty { "Could not read the model" }, load.notices)
+        val notices = load.notices(request.useObjectSettings)
         val plate = if (request.plateIndex in e.modelInfo().plates.indices) request.plateIndex else 0
         val place = e.placeModel(request.placement.copy(plate = plate))
-        if (!place.ok) return ModelInspection(false, place.error.ifEmpty { "Could not place the model" }, load.notices)
+        if (!place.ok) return ModelInspection(false, place.error.ifEmpty { "Could not place the model" }, notices)
         val info = e.modelInfo()
-        if (request.previewPath.isEmpty()) return ModelInspection(true, "", load.notices, load.hasEmbeddedProfile, info)
+        if (request.previewPath.isEmpty()) {
+            return ModelInspection(true, "", notices, load.hasEmbeddedProfile, info, objectSettings = load.objectSettings)
+        }
         val preview = e.writePreview(request.previewPath)
         return ModelInspection(
-            true, "", load.notices, load.hasEmbeddedProfile, info,
+            true, "", notices, load.hasEmbeddedProfile, info,
             previewPath = if (preview.ok) request.previewPath else "",
             previewError = if (preview.ok) "" else preview.error.ifEmpty { "Could not prepare the 3D view" },
+            objectSettings = load.objectSettings,
         )
     }
 

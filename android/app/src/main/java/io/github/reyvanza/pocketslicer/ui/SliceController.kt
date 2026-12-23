@@ -2,6 +2,7 @@ package io.github.reyvanza.pocketslicer.ui
 
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.ModelEdit
+import io.github.reyvanza.pocketslicer.engine.ObjectSetting
 import io.github.reyvanza.pocketslicer.engine.Placement
 import io.github.reyvanza.pocketslicer.engine.Progress
 import io.github.reyvanza.pocketslicer.engine.withEdit
@@ -45,11 +46,19 @@ data class UiState(
     val thumbnail: Boolean = true,
     val preview: File? = null,
     val previewError: String? = null,
+    val useObjectSettings: Boolean = true,
 ) {
-    val placement: Placement get() = Placement(plate, layFlat, scale, centerOnBed, edits)
+    val placement: Placement get() = Placement(plate, layFlat, scale, centerOnBed, edits, useObjectSettings)
+
+    // The own settings of the objects on the chosen plate.
+    val objectSettings: List<ObjectSetting>
+        get() = inspection?.let { ObjectSettings.onPlate(it.objectSettings, it.info.objects) }.orEmpty()
 
     fun session(): SavedSession? = model?.let {
-        SavedSession(it.displayName, it.type, it.file.path, it.sizeBytes, plate, centerOnBed, layFlat, scale, settings, advanced, edits, thumbnail)
+        SavedSession(
+            it.displayName, it.type, it.file.path, it.sizeBytes, plate, centerOnBed, layFlat, scale, settings, advanced, edits, thumbnail,
+            useObjectSettings,
+        )
     }
 }
 
@@ -136,6 +145,7 @@ class SliceController(
             UiState(
                 model = session.model(), phase = Phase.Ready, settings = session.settings, advanced = session.advanced, thumbnail = session.thumbnail,
                 plate = session.plate, centerOnBed = session.centerOnBed, layFlat = session.layFlat, scale = session.scale, edits = session.edits,
+                useObjectSettings = session.useObjectSettings,
             )
         }
         val restored = _state.value
@@ -209,6 +219,7 @@ class SliceController(
         val queued = SliceJob(
             nextJobId++, model.file.path, gcode.path, model.displayName, s.advanced, path,
             plateIndex = s.plate, centerOnBed = s.centerOnBed, layFlat = s.layFlat, scale = s.scale, edits = s.edits,
+            useObjectSettings = s.useObjectSettings,
         )
         _state.update { it.copy(phase = Phase.Slicing(0, ""), message = null) }
         running = queued
@@ -492,6 +503,14 @@ class SliceController(
     fun setLayFlat(flat: Boolean) {
         if (busy || _state.value.layFlat == flat || _state.value.model == null) return
         _state.update { it.copy(layFlat = flat, edits = emptyList(), phase = staleResult(it.phase)) }
+        inspect()
+    }
+
+    // Whether the objects of a project keep the settings they carry themselves. Nothing moves, so the
+    // changes made in the 3D view stay.
+    fun setUseObjectSettings(use: Boolean) {
+        if (busy || _state.value.useObjectSettings == use || _state.value.model == null) return
+        _state.update { it.copy(useObjectSettings = use, phase = staleResult(it.phase)) }
         inspect()
     }
 

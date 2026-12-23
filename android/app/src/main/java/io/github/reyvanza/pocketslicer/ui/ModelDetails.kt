@@ -23,10 +23,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -47,6 +49,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.engine.ObjectSetting
 import io.github.reyvanza.pocketslicer.engine.ObjectSummary
 import io.github.reyvanza.pocketslicer.engine.PlateInfo
 import io.github.reyvanza.pocketslicer.model.ModelFiles
@@ -65,6 +68,7 @@ fun ModelDetails(
     onScale: (Double) -> Unit = {},
     onScaleBy: (Double) -> Unit = {},
     onScaleToFit: () -> Unit = {},
+    onUseObjectSettings: (Boolean) -> Unit = {},
 ) {
     val model = state.model ?: return
     val inspection = state.inspection
@@ -105,6 +109,53 @@ fun ModelDetails(
         if (inspection.hasEmbeddedProfile) {
             OutlinedButton(onClick = onUseProjectSettings, enabled = enabled, modifier = Modifier.testTag("useProjectSettings")) {
                 Text(stringResource(R.string.use_project_settings))
+            }
+        }
+        if (inspection.objectSettings.isNotEmpty()) {
+            OwnSettings(state.objectSettings, state.useObjectSettings, enabled, onUseObjectSettings)
+        }
+    }
+}
+
+// The switch for the settings that the project's objects carry themselves, and a list that shows them.
+@Composable
+private fun OwnSettings(settings: List<ObjectSetting>, use: Boolean, enabled: Boolean, onUse: (Boolean) -> Unit) {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    val groups = ObjectSettings.groups(settings)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SwitchRow(stringResource(R.string.use_object_settings), use, onUse, enabled, tag = "useObjectSettings")
+        Text(
+            when {
+                settings.isEmpty() -> stringResource(R.string.object_settings_none_on_plate)
+                use -> pluralStringResource(R.plurals.object_settings_used, settings.size, settings.size)
+                else -> pluralStringResource(R.plurals.object_settings_ignored, settings.size, settings.size)
+            },
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("objectSettingsNote"),
+        )
+        if (settings.isNotEmpty()) {
+            TextButton(onClick = { shown = !shown }, modifier = Modifier.testTag("showObjectSettings")) {
+                Text(stringResource(if (shown) R.string.object_settings_hide else R.string.object_settings_show))
+            }
+        }
+        if (shown) {
+            Column(Modifier.fillMaxWidth().testTag("objectSettings"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (group in groups) {
+                    Text(group.objectName, style = MaterialTheme.typography.bodyMedium)
+                    for (line in group.lines) {
+                        val where = when (line.scope) {
+                            ObjectSetting.PART -> stringResource(R.string.object_settings_part, line.name)
+                            ObjectSetting.MODIFIER -> stringResource(R.string.object_settings_modifier, line.name)
+                            ObjectSetting.HEIGHT_RANGE -> stringResource(R.string.object_settings_range, line.name)
+                            else -> stringResource(R.string.object_settings_whole)
+                        }
+                        Text(
+                            stringResource(R.string.object_settings_line, where, ObjectSettings.words(line.key), line.value),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }

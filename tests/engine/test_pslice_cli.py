@@ -8,6 +8,7 @@ import zipfile
 from pathlib import Path
 
 from tools import gcode_diff
+from tools import make_corpus
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "test-corpus"
@@ -18,6 +19,9 @@ ORCA_GCODE = CORPUS / "orca" / "orca_sliced.gcode"
 TWO_PLATES = CORPUS / "generated" / "project_two_plates.3mf"
 PARTS = CORPUS / "generated" / "project_parts_and_modifiers.3mf"
 EDGE = CORPUS / "generated" / "project_at_bed_edge.3mf"
+OBJECT_SETTINGS = CORPUS / "generated" / "project_object_settings.3mf"
+ODD_SETTINGS = CORPUS / "generated" / "project_odd_object_settings.3mf"
+SETTING_PLACES = CORPUS / "generated" / "project_object_setting_places.3mf"
 PSLICE = os.environ.get("PSLICE")
 
 @unittest.skipUnless(PSLICE, "set PSLICE to the built pslice binary")
@@ -91,9 +95,73 @@ class PsliceCliTests(unittest.TestCase):
     def test_scope_notices_are_printed(self):
         proc = self.run_pslice("--profile", PROJECT, "--objects", PARTS)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("warning: 1 modifier ignored", proc.stderr)
+        self.assertIn('info: Own settings of "block" are used: 3 settings', proc.stderr)
+        self.assertIn("warning: 1 support enforcer or blocker ignored", proc.stderr)
+        self.assertNotIn("modifier ignored", proc.stderr)
         self.assertIn("multi-colour", proc.stderr)
         self.assertIn("block\t40 x 30 x 20 mm\t2 part(s)\t1 negative", proc.stdout)
+
+    def test_object_settings_are_listed(self):
+        proc = self.run_pslice("--list-object-settings", OBJECT_SETTINGS)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines(), [
+            "wide walls\tobject\t\touter_wall_line_width\t0.8",
+            "tower\tpart\ttower\tinner_wall_line_width\t0.7",
+            "tower\tmodifier\twide infill\tsparse_infill_line_width\t0.9",
+            "tower\theight range\t20 to 30 mm\tlayer_height\t0.16",
+        ])
+        self.assertIn('info: Own settings of "wide walls", "tower" are used: 4 settings', proc.stderr)
+        # A setting is listed only where OrcaSlicer applies it: no layer height of a part, no brim of a modifier.
+        proc = self.run_pslice("--list-object-settings", SETTING_PLACES)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines(), [
+            "shifted\tpart\tshifted\twall_loops\t4",
+            "shifted\tmodifier\tband\tsparse_infill_density\t60%",
+            "shifted\theight range\t6 to 10 mm\tlayer_height\t0.12",
+            "shifted\theight range\t6 to 10 mm\twall_loops\t2",
+            "twin\tobject\t\twall_loops\t5",
+        ])
+        self.assertIn("1 modifier ignored: it has no setting that a modifier can change", proc.stderr)
+        for model in (CUBE, TWO_PLATES):
+            with self.subTest(model=model):
+                proc = self.run_pslice("--list-object-settings", model)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(proc.stdout, "")
+
+    def test_without_its_object_settings_a_project_slices_like_one_that_has_none(self):
+        box = make_corpus.centered_box
+        plain = Path(self.tmp.name, "plain.3mf")
+        make_corpus.write_project(plain, [
+            {"name": "wide walls", "x": 50, "y": 110, "settings": {"extruder": "1"},
+             "parts": [("wide walls", "normal_part", box(20, 20, 10), {"extruder": "1"})]},
+            {"name": "tower", "x": 160, "y": 110, "settings": {"extruder": "1"},
+             "parts": [("tower", "normal_part", box(20, 20, 30), {"extruder": "1"})]},
+        ], [("", [0, 1])])
+        off, same, on = (Path(self.tmp.name, name) for name in ("off.gcode", "plain.gcode", "on.gcode"))
+        for args in (("--no-object-settings", OBJECT_SETTINGS, "-o", off), (plain, "-o", same), (OBJECT_SETTINGS, "-o", on)):
+            proc = self.run_pslice("--quiet", "--profile", PROJECT, *args)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+        want = same.read_text(encoding="utf-8").splitlines()
+        report, total, _ = gcode_diff.diff(want, off.read_text(encoding="utf-8").splitlines(), 10, 0)
+        self.assertEqual(total, 0, "".join(report))
+        _, total, _ = gcode_diff.diff(want, on.read_text(encoding="utf-8").splitlines(), 10, 0)
+        self.assertGreater(total, 0)
+        self.assertIn(";HEIGHT:0.16", on.read_text(encoding="utf-8"))
+        self.assertNotIn(";HEIGHT:0.16", off.read_text(encoding="utf-8"))
+
+    def test_an_object_setting_the_profile_cannot_print_fails_the_slice_by_name(self):
+        proc = self.run_pslice("--quiet", "--profile", PROJECT, "--plate", "2", ODD_SETTINGS, "-o", self.out)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn('"too thick": its own layer height of 0.9 mm cannot be printed with this profile', proc.stderr)
+        self.assertFalse(self.out.exists())
+        proc = self.run_pslice("--quiet", "--profile", PROJECT, "--plate", "2", "--no-object-settings", ODD_SETTINGS, "-o", self.out)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("ignored: PocketSlicer slices everything with one profile", proc.stderr)
+        self.assertNotIn("are used", proc.stderr)
+        proc = self.run_pslice("--quiet", "--profile", PROJECT, ODD_SETTINGS, "-o", self.out)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("1 modifier ignored: it has no setting that a modifier can change", proc.stderr)
+        self.assertIn("3 height ranges ignored", proc.stderr)
 
     def test_center_fixes_a_skirt_off_the_bed(self):
         proc = self.run_pslice("--quiet", "--profile", PROJECT, EDGE, "-o", self.out)

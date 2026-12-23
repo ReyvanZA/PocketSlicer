@@ -148,6 +148,21 @@ MODEL_NS = ('xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
             'xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" '
             'xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p"')
 
+def layer_ranges_xml(objects):
+    """Height ranges as OrcaSlicer saves them: per object (counted from 1), a span in mm with its own settings."""
+    out = ['<?xml version="1.0" encoding="utf-8"?>\n<objects>\n']
+    for number, obj in enumerate(objects, start=1):
+        if not obj.get("ranges"):
+            continue
+        out.append(f' <object id="{number}">\n')
+        for low, high, settings in obj["ranges"]:
+            out.append(f'  <range min_z="{low:g}" max_z="{high:g}">\n')
+            out.extend(f'   <option opt_key="{k}">{v}</option>\n' for k, v in settings.items())
+            out.append('  </range>\n')
+        out.append(' </object>\n')
+    out.append('</objects>\n')
+    return "".join(out)
+
 def write_project(path, objects, plates, filaments=1):
     sub_objects, components, build, config_objects = [], [], [], []
     next_id = 1
@@ -159,8 +174,10 @@ def write_project(path, objects, plates, filaments=1):
             comps.append(f'    <component p:path="/3D/Objects/object_1.model" objectid="{next_id}" '
                          'transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n')
             meta = "".join(f'      <metadata key="{k}" value="{v}"/>\n' for k, v in settings.items())
+            # A part's own place in its object, row by row; OrcaSlicer saves the mesh where it shows.
+            dx, dy, dz = obj.get("moved", {}).get(name, (0, 0, 0))
             parts_xml.append(f'    <part id="{next_id}" subtype="{subtype}">\n      <metadata key="name" value="{name}"/>\n'
-                             '      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>\n'
+                             f'      <metadata key="matrix" value="1 0 0 {dx:g} 0 1 0 {dy:g} 0 0 1 {dz:g} 0 0 0 1"/>\n'
                              f'{meta}    </part>\n')
             next_id += 1
         components.append(f'  <object id="{parent}" type="model">\n   <components>\n{"".join(comps)}   </components>\n  </object>\n')
@@ -216,6 +233,8 @@ def write_project(path, objects, plates, filaments=1):
         add("3D/Objects/object_1.model", sub)
         add("Metadata/project_settings.config", project_settings)
         add("Metadata/model_settings.config", model_settings)
+        if any(obj.get("ranges") for obj in objects):
+            add("Metadata/layer_config_ranges.xml", layer_ranges_xml(objects))
         for n, _ in enumerate(plates, start=1):
             add(f"Metadata/plate_{n}.png", png(32, 32, (40 * n, 120, 200)))
 
@@ -240,6 +259,66 @@ def parts_and_modifiers(path):
         ],
     }], [("", [0])], filaments=2)
 
+def object_settings(path):
+    """Two objects that carry settings of their own, as OrcaSlicer saves them: on the object, on a
+    part, in a modifier and in a height range. Each setting shows in the G-code's comments."""
+    write_project(path, [
+        {"name": "wide walls", "x": 50, "y": 110, "settings": {"extruder": "1", "outer_wall_line_width": "0.8"},
+         "parts": [("wide walls", "normal_part", centered_box(20, 20, 10), {"extruder": "1"})]},
+        {"name": "tower", "x": 160, "y": 110, "settings": {"extruder": "1"},
+         "parts": [
+             ("tower", "normal_part", centered_box(20, 20, 30), {"extruder": "1", "inner_wall_line_width": "0.7"}),
+             ("wide infill", "modifier_part", translate(centered_box(20, 20, 6), 0, 0, 8),
+              {"extruder": "0", "sparse_infill_line_width": "0.9"}),
+         ],
+         "ranges": [(20, 30, {"extruder": "0", "layer_height": "0.16"})]},
+    ], [("", [0, 1])])
+
+def odd_object_settings(path):
+    """Object settings a careful reader must drop or refuse. Plate 1: a modifier that only chooses a
+    filament, height ranges without a layer height or a span, a printer setting and an empty list on
+    an object. Plate 2: layer heights of its own that the profile's nozzle cannot print, and a speed
+    without a number, which OrcaSlicer reads as 0 (a list of switches without a value is read as
+    an empty list, a list of numbers as one 0)."""
+    plate2 = BED * PLATE_GAP
+    write_project(path, [
+        {"name": "odd", "x": 110, "y": 110,
+         "settings": {"extruder": "1", "skirt_loops": "7", "enable_overhang_speed": "", "wall_loops": "2"},
+         "parts": [
+             ("odd", "normal_part", centered_box(20, 20, 20), {"extruder": "1"}),
+             ("other filament", "modifier_part", translate(centered_box(20, 20, 4), 0, 0, 4), {"extruder": "2"}),
+         ],
+         "ranges": [(2, 6, {"extruder": "0"}), (12, 8, {"extruder": "0", "layer_height": "0.16"}),
+                    (14, 18, {"extruder": "0", "layer_height": "0"})]},
+        {"name": "too thick", "x": plate2 + 50, "y": 110, "settings": {"extruder": "1", "layer_height": "0.9"},
+         "parts": [("too thick", "normal_part", centered_box(20, 20, 20), {"extruder": "1"})],
+         "ranges": [(2, 6, {"extruder": "0", "layer_height": "0.01"})]},
+        {"name": "no speed", "x": plate2 + 160, "y": 110, "settings": {"extruder": "1", "outer_wall_speed": ""},
+         "parts": [("no speed", "normal_part", centered_box(20, 20, 20), {"extruder": "1"})]},
+    ], [("Dropped", [0]), ("Refused", [1, 2])], filaments=2)
+
+def object_setting_places(path):
+    """Settings in places where OrcaSlicer does not apply them, a part with a place of its own in its
+    object, and two objects of one name. Plate 1: a part and a modifier carry object settings (layer
+    height, supports, brim) beside ones they may carry, a modifier carries nothing else, and a height
+    range carries a brim. Plate 2: of two objects called "twin" only the second has a setting."""
+    plate2 = BED * PLATE_GAP
+    write_project(path, [
+        {"name": "shifted", "x": 110, "y": 110, "settings": {"extruder": "1"}, "moved": {"shifted": (15, 0, 0)},
+         "parts": [
+             ("shifted", "normal_part", centered_box(20, 20, 10),
+              {"extruder": "1", "layer_height": "0.9", "enable_support": "1", "wall_loops": "4"}),
+             ("band", "modifier_part", translate(centered_box(20, 20, 4), 0, 0, 2),
+              {"extruder": "0", "sparse_infill_density": "60%", "brim_width": "5"}),
+             ("supports only", "modifier_part", translate(centered_box(10, 10, 4), 0, 0, 2), {"extruder": "0", "enable_support": "1"}),
+         ],
+         "ranges": [(6, 10, {"extruder": "0", "layer_height": "0.12", "brim_width": "5", "wall_loops": "2"})]},
+        {"name": "twin", "x": plate2 + 80, "y": 110, "settings": {"extruder": "1"},
+         "parts": [("twin", "normal_part", centered_box(20, 20, 20), {"extruder": "1"})]},
+        {"name": "twin", "x": plate2 + 140, "y": 110, "settings": {"extruder": "1", "wall_loops": "5"},
+         "parts": [("twin", "normal_part", centered_box(20, 20, 20), {"extruder": "1"})]},
+    ], [("Moved part", [0]), ("Twins", [1, 2])])
+
 def at_bed_edge(path):
     write_project(path, [{"name": "edge cube", "x": 12, "y": 110,
                           "parts": [("edge cube", "normal_part", centered_box(20, 20, 20), {})]}], [("", [0])])
@@ -255,6 +334,9 @@ PROJECTS = {
     "project_parts_and_modifiers.3mf": parts_and_modifiers,
     "project_at_bed_edge.3mf": at_bed_edge,
     "project_copies.3mf": copies_on_two_plates,
+    "project_object_settings.3mf": object_settings,
+    "project_odd_object_settings.3mf": odd_object_settings,
+    "project_object_setting_places.3mf": object_setting_places,
 }
 
 def main():

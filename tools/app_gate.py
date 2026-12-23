@@ -21,7 +21,8 @@ instrumentation tests in android/app/src/androidTest:
 - SliceSettingsTest: the quick settings (layer height, walls, supports) reach
   the G-code, and the next slice goes back to the profile;
 - PlatesTest: project plates are listed and sliced on their own, out-of-scope
-  parts are dropped with notices, and centring fixes a skirt off the bed;
+  parts are dropped with notices (modifiers only with the object settings
+  switched off), and centring fixes a skirt off the bed;
 - AdvancedSettingsTest: the All settings list and every profile value cross
   from the engine process, a changed setting reaches the G-code, and the
   result reports the filament cost and its file name;
@@ -40,6 +41,8 @@ instrumentation tests in android/app/src/androidTest:
   panes on every destination, and a narrow window keeps the bar.
 - RotationTest: turning the phone keeps a running slice, an open sheet, the
   viewing angle and the chosen layer.
+- ObjectSettingsTest: a project's own object settings are listed and used by
+  the engine process, shown on the model card, and left out with its switch.
 
 The screen is kept awake and unlocked for the run (the phone's stay-on setting is
 restored afterwards), because a sleeping phone fails UI tests.

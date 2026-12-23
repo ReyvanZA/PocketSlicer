@@ -18,7 +18,9 @@ void usage(std::ostream &out)
     out << "usage: pslice [--profile FILE] [--plate N] [--set KEY=VALUE]... [--repeat N]\n"
            "              [--resources DIR] [--quiet] [--time]\n"
            "              MODEL -o OUT.gcode\n"
+           "              [--no-object-settings]\n"
            "       pslice --list-plates MODEL\n"
+           "       pslice --list-object-settings MODEL\n"
            "       pslice --profile FILE [--plate N] [--lay-flat] [--scale PERCENT | --fit]\n"
            "              [--center] --objects MODEL\n"
            "       pslice --profile FILE [--profile-info] [--save-profile OUT.ini]\n"
@@ -65,7 +67,7 @@ try {
     std::vector<std::pair<std::string, std::string>> settings;
     int                                              plate = 1, repeat = 1;
     bool list_plates = false, quiet = false, timing = false, profile_info = false, list_objects = false, center = false,
-         lay_flat = false, fit = false;
+         lay_flat = false, fit = false, list_object_settings = false, object_settings = true;
     double scale_percent = 0.;
 
     for (int i = 1; i < argc; ++i) {
@@ -133,6 +135,10 @@ try {
             }
         } else if (arg == "--list-plates") {
             list_plates = true;
+        } else if (arg == "--list-object-settings") {
+            list_object_settings = true;
+        } else if (arg == "--no-object-settings") {
+            object_settings = false;
         } else if (arg == "--quiet") {
             quiet = true;
         } else if (arg == "--time") {
@@ -149,7 +155,7 @@ try {
         }
     }
     const bool profile_only = (profile_info || !save_profile_path.empty()) && model_path.empty();
-    if (profile_only ? profile_path.empty() : (model_path.empty() || (!list_plates && !list_objects && out_path.empty()))) {
+    if (profile_only ? profile_path.empty() : (model_path.empty() || (!list_plates && !list_objects && !list_object_settings && out_path.empty()))) {
         usage(std::cerr);
         return 2;
     }
@@ -197,9 +203,16 @@ try {
         std::cerr << "pslice: model: " << loaded.error << "\n";
         return 2;
     }
-    for (const auto &notice : loaded.notices)
+    for (const auto &notice : object_settings ? loaded.notices : loaded.notices_without_object_settings)
         std::cerr << severity_name(notice.severity) << ": " << notice.text << "\n";
 
+    engine.set_use_object_settings(object_settings);
+    if (list_object_settings) {
+        // One line per setting: object, where in it, the part's or modifier's name or the range, key, value.
+        for (const auto &s : loaded.object_settings)
+            std::cout << s.object << "\t" << s.scope << "\t" << s.name << "\t" << s.key << "\t" << s.value << "\n";
+        return 0;
+    }
     if (list_plates) {
         for (const auto &p : engine.plates())
             std::cout << (p.index + 1) << "\t" << p.object_count << " object(s)\t" << p.name << "\n";
