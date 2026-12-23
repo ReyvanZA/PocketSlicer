@@ -191,6 +191,11 @@
     <string name="tool_undo">Ongedaan maken</string>
     <string name="tool_reset_edits">Alles ongedaan maken</string>
     <string name="tool_auto_orient">Automatisch oriënteren</string>
+    <string name="tool_duplicate">Dupliceren</string>
+    <string name="tool_remove_copy">Kopie verwijderen</string>
+    <string name="tool_arrange">Schikken</string>
+    <string name="calibration_single">Een kalibratieprint is één object en kan niet worden gekopieerd of geschikt.</string>
+    <string name="edits_no_room">Daar was geen plek voor op het printbed. De wijziging is teruggedraaid.</string>
     <string name="auto_orient_done">Gedraaid voor minder ondersteuning: overhang %1$d%% → %2$d%%. Met \"Ongedaan maken\" ga je terug.</string>
     <string name="auto_orient_best">Een betere stand is niet gevonden.</string>
     <string name="auto_orient_refused">Er zijn al te veel wijzigingen gemaakt; maak er eerst een paar ongedaan.</string>

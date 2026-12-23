@@ -1136,6 +1136,48 @@ class SliceControllerTest {
     }
 
     @Test
+    fun aDuplicateSelectsTheNewCopyAndOneWithoutRoomTakesOnlyItselfBack() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        val move = ModelEdit.Move(0, 0, 5.0, 0.0)
+        assertTrue(c.edit(move))
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.Duplicate(0, 0)))
+        advanceUntilIdle()
+        assertEquals(CopyRef(0, 1), c.state.value.selectedCopy)
+        assertEquals("d,0,0", ModelEdit.encode(client.placements.last().edits.takeLast(1)))
+        assertTrue(c.edit(ModelEdit.Remove(0, 1)))
+        advanceUntilIdle()
+        assertEquals(CopyRef(0, 0), c.state.value.selectedCopy)
+        c.undoEdit()
+        advanceUntilIdle()
+        c.undoEdit()
+        advanceUntilIdle()
+        assertEquals(listOf<ModelEdit>(move), c.state.value.edits)
+
+        client.failWhenEdited = true
+        assertTrue(c.edit(ModelEdit.Duplicate(0, 0)))
+        advanceUntilIdle()
+        assertEquals(listOf<ModelEdit>(move), c.state.value.edits)
+        assertEquals(CopyRef(0, 0), c.state.value.selectedCopy)
+        assertEquals(true, c.state.value.message?.contains("no room"))
+        assertEquals(false, c.state.value.inspecting)
+    }
+
+    @Test
+    fun arrangingTwiceInARowIsOneEdit() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.Arrange))
+        advanceUntilIdle()
+        assertEquals(false, c.edit(ModelEdit.Arrange))
+        assertEquals(listOf<ModelEdit>(ModelEdit.Arrange), c.state.value.edits)
+        assertEquals("a,0,0", ModelEdit.encode(c.state.value.edits))
+    }
+
+    @Test
     fun anEditThatIsNotTakenReportsItAndTheCapShowsAMessage() = runTest {
         val c = controller()
         c.import { model() }

@@ -12,14 +12,33 @@ sealed interface ModelEdit {
 
     data class Move(override val objectIndex: Int, override val copy: Int, val dx: Double, val dy: Double) : ModelEdit
 
+    // One more copy of this one, put in a free place; it becomes the last copy of its object on the plate.
+    data class Duplicate(override val objectIndex: Int, override val copy: Int) : ModelEdit
+
+    // Takes this copy away; an object keeps at least one copy.
+    data class Remove(override val objectIndex: Int, override val copy: Int) : ModelEdit
+
+    // Places every copy on the plate apart from the others, as OrcaSlicer's Arrange does.
+    data object Arrange : ModelEdit {
+        override val objectIndex = 0
+        override val copy = 0
+    }
+
+    // These can fail for lack of room on the plate, which the other edits cannot.
+    val needsRoom: Boolean get() = this is Duplicate || this is Arrange
+
     companion object {
         const val MAX_EDITS = 200
+        const val MAX_COPIES = 64
 
         fun encode(edits: List<ModelEdit>): String = edits.joinToString(";") { e ->
             when (e) {
                 is LayOnFace -> "f,${e.objectIndex},${e.copy},${num(e.nx)},${num(e.ny)},${num(e.nz)}"
                 is Rotate -> "r,${e.objectIndex},${e.copy},${num(e.degrees)}"
                 is Move -> "m,${e.objectIndex},${e.copy},${num(e.dx)},${num(e.dy)}"
+                is Duplicate -> "d,${e.objectIndex},${e.copy}"
+                is Remove -> "x,${e.objectIndex},${e.copy}"
+                Arrange -> "a,0,0"
             }
         }
 
@@ -36,6 +55,9 @@ sealed interface ModelEdit {
                         "f" -> { require(v.size == 3); LayOnFace(o, c, v[0], v[1], v[2]) }
                         "r" -> { require(v.size == 1); Rotate(o, c, v[0]) }
                         "m" -> { require(v.size == 2); Move(o, c, v[0], v[1]) }
+                        "d" -> { require(v.isEmpty()); Duplicate(o, c) }
+                        "x" -> { require(v.isEmpty()); Remove(o, c) }
+                        "a" -> { require(v.isEmpty() && o == 0 && c == 0); Arrange }
                         else -> throw IllegalArgumentException("Unknown edit")
                     }
                 }
@@ -48,6 +70,7 @@ sealed interface ModelEdit {
             is LayOnFace -> e.nx.isFinite() && e.ny.isFinite() && e.nz.isFinite() && abs(e.nx) + abs(e.ny) + abs(e.nz) > 1e-9
             is Rotate -> e.degrees.isFinite()
             is Move -> e.dx.isFinite() && e.dy.isFinite()
+            is Duplicate, is Remove, Arrange -> true
         }
 
         private fun num(v: Double): String = java.math.BigDecimal(v).round(java.math.MathContext(9)).stripTrailingZeros().toPlainString()
@@ -61,6 +84,7 @@ fun List<ModelEdit>.withEdit(edit: ModelEdit): List<ModelEdit> {
         if (last is ModelEdit.Move && edit is ModelEdit.Move) return dropLast(1).append(ModelEdit.Move(edit.objectIndex, edit.copy, last.dx + edit.dx, last.dy + edit.dy))
         if (last is ModelEdit.Rotate && edit is ModelEdit.Rotate) return dropLast(1).append(ModelEdit.Rotate(edit.objectIndex, edit.copy, last.degrees + edit.degrees))
     }
+    if (last == ModelEdit.Arrange && edit == ModelEdit.Arrange) return this
     if (size >= ModelEdit.MAX_EDITS) return this
     return append(edit)
 }

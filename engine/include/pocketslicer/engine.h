@@ -191,6 +191,17 @@ public:
     bool rotate_z(size_t object, size_t copy, double degrees);
     bool move_copy(size_t object, size_t copy, double dx, double dy);
     bool scale(double factor);
+
+    // More copies of what is on the selected plate. duplicate_copy() adds a copy of copy `copy` of
+    // object `object` (numbered as in move_copy) in the nearest free place, and it becomes the last
+    // copy of that object on the plate. remove_copy() takes one away; the last copy of an object
+    // cannot be removed. arrange() places every copy on the plate as OrcaSlicer's Arrange does,
+    // with the gaps its checks need, and without turning any. All three say in `error` why not,
+    // for instance that there is no room, and leave the plate as it was.
+    bool duplicate_copy(size_t object, size_t copy, std::string *error = nullptr);
+    bool remove_copy(size_t object, size_t copy, std::string *error = nullptr);
+    bool arrange(std::string *error = nullptr);
+    static constexpr size_t MAX_COPIES = 64;
     static constexpr double MIN_SCALE = 0.001;
     static constexpr double MAX_SCALE = 1000.;
     double fit_scale() const;

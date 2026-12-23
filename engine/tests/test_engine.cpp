@@ -2375,3 +2375,135 @@ TEST_CASE("an OBJ needs a temporary folder, as a 3MF does")
     CHECK(r.error.find("an OBJ") != std::string::npos);
     CHECK(engine.load_model(CUBE).ok);
 }
+
+}
+
+TEST_CASE("a copy is added next to the first, on the bed, and the plate counts it")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.set_option("print_sequence", "by layer"));
+    REQUIRE(engine.center_on_bed());
+    std::string error = "left over";
+    REQUIRE(engine.duplicate_copy(0, 0, &error));
+    CHECK(error.empty());
+    auto objects = engine.objects();
+    REQUIRE(objects.size() == 1);
+    CHECK(objects[0].instances == 2);
+    CHECK(objects[0].fits);
+    TempFile out("copies_two.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    const Extents e = extrusion_extents(out.str());
+    const double  width  = e.max_x - e.min_x;
+    const double  height = e.max_y - e.min_y;
+    // Two 20 mm cubes that do not touch: one direction is more than 40 mm wide.
+    CHECK(std::max(width, height) > 40.5);
+
+    // The second copy can be moved and removed again like any copy; the first stays.
+    REQUIRE(engine.move_copy(0, 1, 5., 0.));
+    REQUIRE(engine.remove_copy(0, 1, &error));
+    CHECK(engine.objects()[0].instances == 1);
+    CHECK_FALSE(engine.remove_copy(0, 0, &error));
+    CHECK(error.find("last copy") != std::string::npos);
+    CHECK(engine.objects()[0].instances == 1);
+}
+
+TEST_CASE("arrange puts every copy on the plate apart from the others")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.set_option("print_sequence", "by layer"));
+    REQUIRE(engine.center_on_bed());
+    for (int i = 0; i < 4; ++i)
+        REQUIRE(engine.duplicate_copy(0, 0));
+    // Pile them all on top of each other, then let arrange sort them out.
+    for (size_t copy = 1; copy < 5; ++copy)
+        REQUIRE(engine.move_copy(0, copy, -2. * double(copy), 0.));
+    std::string error;
+    REQUIRE(engine.arrange(&error));
+    CHECK(error.empty());
+    const auto objects = engine.objects();
+    REQUIRE(objects.size() == 1);
+    CHECK(objects[0].instances == 5);
+    CHECK(objects[0].fits);
+    TempFile out("copies_arranged.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    const Extents e = extrusion_extents(out.str());
+    // Five cubes of 20 mm side by side need more than 100 mm in one direction or a 2 x 3 block.
+    CHECK(((e.max_x - e.min_x) * (e.max_y - e.min_y)) > 5. * 20. * 20.);
+    // Arranging an arranged plate keeps everything on it.
+    REQUIRE(engine.arrange());
+    CHECK(engine.objects()[0].fits);
+}
+
+TEST_CASE("copies are refused when there is no room, and the plate stays as it was")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.set_option("print_sequence", "by layer"));
+    REQUIRE(engine.scale(4.));
+    REQUIRE(engine.center_on_bed());
+    std::string error;
+    int         added = 0;
+    while (added < int(Engine::MAX_COPIES) && engine.duplicate_copy(0, 0, &error))
+        ++added;
+    CHECK(added < int(Engine::MAX_COPIES));
+    CHECK_FALSE(error.empty());
+    CHECK(engine.objects()[0].instances == added + 1);
+    CHECK(engine.objects()[0].fits);
+
+    Engine none;
+    CHECK_FALSE(none.duplicate_copy(0, 0, &error));
+    CHECK_FALSE(none.remove_copy(0, 0, &error));
+    CHECK_FALSE(none.arrange(&error));
+    CHECK_FALSE(engine.duplicate_copy(3, 0, &error));
+    CHECK_FALSE(engine.remove_copy(0, 99, &error));
+}
+
+TEST_CASE("copies keep the project's object settings in a slice")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(OBJECT_SETTINGS_3MF).ok);
+    REQUIRE(engine.set_option("print_sequence", "by layer"));
+    REQUIRE(engine.use_object_settings());
+    REQUIRE(engine.duplicate_copy(1, 0));
+    auto objects = engine.objects();
+    REQUIRE(objects.size() >= 2);
+    CHECK(objects[1].instances == 2);
+    TempFile out("copies_object_settings.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    INFO(s.error);
+    REQUIRE(s.ok);
+    int fine = 0;
+    for (const Extruded &e : extruded(read_file(out.str())))
+        if (e.object == "tower" && is_wall(e) && e.z > 20.3 && e.z < 29.2 && near(e.height, 0.16, 0.001))
+            ++fine;
+    CHECK(fine > 100);
+}
+
+TEST_CASE("the bridge duplicates, arranges and removes copies as edits")
+{
+    namespace bridge = pocketslicer::bridge;
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.set_option("print_sequence", "by layer"));
+    CHECK(bridge::place_model(engine, 0, false, 1., true, "d,0,0;d,0,0;a,0,0") == "{\"ok\":true,\"error\":\"\"}");
+    CHECK(engine.objects()[0].instances == 3);
+    CHECK(engine.objects()[0].fits);
+    REQUIRE(engine.load_model(CUBE).ok);
+    CHECK(bridge::place_model(engine, 0, false, 1., true, "d,0,0;x,0,1") == "{\"ok\":true,\"error\":\"\"}");
+    CHECK(engine.objects()[0].instances == 1);
+    REQUIRE(engine.load_model(CUBE).ok);
+    const std::string json = bridge::place_model(engine, 0, false, 1., true, "x,0,0");
+    CHECK(json.find("\"ok\":false") != std::string::npos);
+    CHECK(json.find("last copy") != std::string::npos);
+}
