@@ -78,8 +78,8 @@ class DeviceRunnerTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0)
             self.assertEqual(out.read_text(encoding="utf-8"), GOLDEN)
         argv = shlex.split(fake.shell_commands()[0])
-        self.assertEqual(argv[:4], [f"TMPDIR={ag.REMOTE}/tmp", ag.REMOTE + "/pslice", "--resources",
-                                    ag.REMOTE + "/resources"])
+        self.assertEqual(argv[:6], [f"TMPDIR={ag.REMOTE}/tmp", ag.REMOTE + "/pslice", "--resources",
+                                    ag.REMOTE + "/resources", "--calibration-models", ag.REMOTE + "/calib"])
         self.assertIn(ag.REMOTE + "/corpus/golden/cube.gcode", argv)
         self.assertIn(ag.REMOTE + "/corpus/generated/cube_20mm.stl", argv)
         self.assertEqual(argv[argv.index("-o") + 1], ag.REMOTE + "/out/cube.gcode")
@@ -125,6 +125,9 @@ class MainTests(unittest.TestCase):
         pushes = [c for c in fake.calls if "push" in c]
         self.assertIn(str(self.pslice), pushes[0])
         self.assertIn(["adb", "push", str(ag.CORPUS), ag.REMOTE + "/corpus"], pushes)
+        # The calibration models go into a folder of their own, which the push makes.
+        self.assertIn(["adb", "push", str(ag.CALIBRATION), ag.REMOTE + "/calib"], pushes)
+        self.assertTrue((ag.CALIBRATION / "temperature_tower.mesh").is_file())
         self.assertEqual(fake.shell_commands()[-1], f"rm -rf {ag.REMOTE}")
 
     def test_slow_phone_fails(self):
@@ -177,6 +180,7 @@ class MainTests(unittest.TestCase):
         self.assertTrue(run.endswith(ag.REMOTE + "/engine_tests"))
         self.assertIn(f"PS_CORPUS_DIR={ag.REMOTE}/corpus", run)
         self.assertIn(f"PS_RESOURCES_DIR={ag.REMOTE}/resources", run)
+        self.assertIn(f"PS_CALIBRATION_DIR={ag.REMOTE}/calib", run)
         fake = FakeAdb()
         fake.tests_rc = 1
         self.assertEqual(self.main(fake, "--skip-speed", "--skip-golden", "--engine-tests", str(tests)), 1)

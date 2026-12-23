@@ -151,9 +151,11 @@ class ModelFilesTest {
 
     @Test
     fun everyModelTypeHasItsOwnFileEnding() {
-        assertEquals(listOf("stl", "3mf", "obj"), ModelType.entries.map { it.extension })
+        assertEquals(listOf("stl", "3mf", "obj", "pscal"), ModelType.entries.map { it.extension })
+        // The last one is the app's own note of a calibration print, never a file that is opened.
+        assertEquals(listOf("stl", "3mf", "obj"), ModelType.entries.filter { it.opened }.map { it.extension })
         assertTrue(ModelFiles.NOT_A_MODEL.contains("STL, OBJ or 3MF"))
-        for (type in ModelType.entries) assertTrue(ModelDownloader.isModelName("Part.${type.extension.uppercase()}"))
+        for (type in ModelType.entries) assertEquals(type.opened, ModelDownloader.isModelName("Part.${type.extension.uppercase()}"))
     }
 
     @Test

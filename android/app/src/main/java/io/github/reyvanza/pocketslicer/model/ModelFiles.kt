@@ -5,7 +5,15 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
-enum class ModelType(val extension: String) { STL("stl"), THREE_MF("3mf"), OBJ("obj") }
+enum class ModelType(val extension: String) {
+    STL("stl"), THREE_MF("3mf"), OBJ("obj"),
+
+    /** A calibration print, which the app describes to the engine itself. Never a file that is opened. */
+    CALIBRATION(CalibrationPrint.FILE_EXTENSION);
+
+    /** A kind of file that can be opened, shared or downloaded. */
+    val opened: Boolean get() = this != CALIBRATION
+}
 
 object ModelFiles {
     fun clearOldModels(dir: java.io.File, keep: java.io.File) {

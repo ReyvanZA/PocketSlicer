@@ -3,6 +3,8 @@ package io.github.reyvanza.pocketslicer.ui
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.engine.Progress
 import io.github.reyvanza.pocketslicer.engine.SliceStats
+import io.github.reyvanza.pocketslicer.model.CalibrationPrint
+import io.github.reyvanza.pocketslicer.model.CalibrationTest
 import io.github.reyvanza.pocketslicer.model.ImportedModel
 import io.github.reyvanza.pocketslicer.model.ModelType
 import io.github.reyvanza.pocketslicer.engine.ModelInfo
@@ -1406,5 +1408,73 @@ class SliceControllerTest {
         assertEquals(listOf(""), client.previewPaths)
         assertNull(c.state.value.preview)
         assertNull(c.state.value.previewError)
+    }
+
+    private fun tower(print: CalibrationPrint = CalibrationPrint(CalibrationTest.RETRACTION, 0.0, 2.0, 0.1)) =
+        ImportedModel(print.test.modelName, ModelType.CALIBRATION, tmp.newFile().apply { writeText(print.toJson()) }, print.toJson().length.toLong(), print)
+
+    @Test
+    fun aCalibrationPrintIsSlicedLikeAModelAndComesBackAsOne() = runTest {
+        val c = controller()
+        val model = tower()
+        c.import { model }
+        advanceUntilIdle()
+        assertEquals(Phase.Ready, c.state.value.phase)
+        assertEquals(model.calibration, c.state.value.model!!.calibration)
+        val session = c.state.value.session()!!
+        assertEquals(model.calibration, session.calibration)
+        assertEquals(ModelType.CALIBRATION, session.modelType)
+        c.slice()
+        advanceUntilIdle()
+        assertEquals(model.file.path, client.jobs.single().modelPath)
+        client.reply.complete(JobResult(client.jobs.single().id, JobResult.Status.CANCELED))
+        advanceUntilIdle()
+
+        val again = controller()
+        assertTrue(again.restore(SavedSession.fromJson(session.toJson())!!))
+        advanceUntilIdle()
+        assertEquals(model.calibration, again.state.value.model!!.calibration)
+    }
+
+    @Test
+    fun aCalibrationPrintKeepsItsSizeAndStandsUpright() = runTest {
+        val c = controller()
+        c.import { tower() }
+        advanceUntilIdle()
+        val inspections = client.inspections.size
+        c.setLayFlat(true)
+        c.setScale(2.0)
+        c.scaleBy(0.5)
+        c.scaleToFit()
+        advanceUntilIdle()
+        assertFalse(c.state.value.layFlat)
+        assertEquals(1.0, c.state.value.scale, 0.0)
+        assertFalse(c.edit(ModelEdit.LayOnFace(0, 0, 0.0, 1.0, 0.0)))
+        assertTrue(c.state.value.message!!.contains("upright"))
+        assertEquals(inspections, client.inspections.size)
+        // It can be moved and turned.
+        assertTrue(c.edit(ModelEdit.Move(0, 0, 10.0, -5.0)))
+        advanceUntilIdle()
+        assertTrue(c.edit(ModelEdit.Rotate(0, 0, 90.0)))
+        advanceUntilIdle()
+        assertEquals(2, c.state.value.edits.size)
+
+        // The next model is a model again.
+        c.import { model() }
+        advanceUntilIdle()
+        c.setScale(2.0)
+        advanceUntilIdle()
+        assertEquals(2.0, c.state.value.scale, 0.0)
+    }
+
+    @Test
+    fun theFormsReadTheActiveProfilesValuesOrNothing() = runTest {
+        val c = controller()
+        profilePath = "/files/profiles/mine.ini"
+        client.values = { mapOf("filament_type" to "PETG") }
+        assertEquals(mapOf("filament_type" to "PETG"), c.profileValues(listOf("filament_type")))
+        assertEquals("/files/profiles/mine.ini", client.profilePathsRead.last())
+        client.values = { throw IllegalStateException("Could not start the slicing engine") }
+        assertNull(c.profileValues(listOf("filament_type")))
     }
 }

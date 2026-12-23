@@ -68,6 +68,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.model.CalibrationPrint
+import io.github.reyvanza.pocketslicer.model.CalibrationResult
 import io.github.reyvanza.pocketslicer.profile.PresetKind
 import io.github.reyvanza.pocketslicer.engine.EngineMessage
 import io.github.reyvanza.pocketslicer.printer.WebcamClient
@@ -89,6 +91,8 @@ fun SliceScreen(
     onEditProfile: (String) -> Unit = {},
     onSaveToProfile: (Map<PresetKind, String>?) -> Unit = {},
     onAdvanced: () -> Unit = {},
+    onCalibrate: (CalibrationPrint) -> Unit = {},
+    onSaveCalibration: (changes: Map<String, String>, newNames: Map<PresetKind, String>?) -> Unit = { _, _ -> },
     onAbout: () -> Unit = {},
     onLog: () -> Unit = {},
     printer: PrinterController,
@@ -173,6 +177,47 @@ fun SliceScreen(
     val printConfirms = rememberPrintConfirms()
     var modelOpen by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var saveOpen by rememberSaveable { mutableStateOf(false) }
+    var calibrationOpen by rememberSaveable { mutableStateOf(false) }
+    var calibrationResultOpen by rememberSaveable { mutableStateOf(false) }
+    // The settings a calibration result changes, while the question where to save them is open.
+    var calibrationChanges by rememberSaveable { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val profileValues: suspend () -> Map<String, String>? = { controller.profileValues(CalibrationResult.KEYS) }
+    val calibration = state.model?.calibration
+    if (calibrationOpen) {
+        CalibrationDialog(
+            profileValues = profileValues,
+            onCreate = { print ->
+                calibrationOpen = false
+                onCalibrate(print)
+                onDestination(Destination.PREPARE)
+            },
+            onDismiss = { calibrationOpen = false },
+        )
+    }
+    if (calibrationResultOpen && calibration != null) {
+        CalibrationResultDialog(
+            print = calibration,
+            profileValues = profileValues,
+            onSave = { changes ->
+                calibrationResultOpen = false
+                calibrationChanges = changes
+            },
+            onDismiss = { calibrationResultOpen = false },
+        )
+    }
+    // Without its print the question is gone too, and must not come back with the next print.
+    LaunchedEffect(calibration == null) { if (calibration == null) calibrationResultOpen = false }
+    if (calibrationChanges.isNotEmpty()) {
+        SaveSettingsDialog(
+            changes = calibrationChanges,
+            active = profileState.active,
+            onSave = { names ->
+                onSaveCalibration(calibrationChanges, names)
+                calibrationChanges = emptyMap()
+            },
+            onDismiss = { calibrationChanges = emptyMap() },
+        )
+    }
     val editActions = remember(controller) { ModelEditActions(controller::edit, controller::undoEdit, controller::resetEdits, controller::selectCopy) }
 
     val menu: @Composable () -> Unit = {
@@ -183,6 +228,7 @@ fun SliceScreen(
             onAbout = onAbout,
             onPrinterSettings = onPrinterSettings,
             onManageProfiles = { profiles.showKind(PresetKind.PRINTER); onProfiles() },
+            onCalibration = { calibrationOpen = true },
         )
     }
     val pinnedRow: @Composable () -> Unit = {
@@ -304,6 +350,7 @@ fun SliceScreen(
                             ModelPanel(
                                 state, profileState, controller, busy, onUseProjectSettings,
                                 open = modelOpen ?: false, onOpen = { modelOpen = it }, scrollsInside = true,
+                                onCalibrationResult = { calibrationResultOpen = true },
                             )
                         }
                     }
@@ -355,6 +402,7 @@ fun SliceScreen(
                                             ModelPanel(
                                                 state, profileState, controller, busy, onUseProjectSettings,
                                                 open = modelOpen ?: true, onOpen = { modelOpen = it }, scrollsInside = false,
+                                                onCalibrationResult = { calibrationResultOpen = true },
                                             )
                                         }
                                     }
@@ -431,6 +479,7 @@ private fun OverflowMenu(
     onAbout: () -> Unit,
     onPrinterSettings: () -> Unit,
     onManageProfiles: () -> Unit,
+    onCalibration: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val moreLabel = stringResource(R.string.more_options)
@@ -460,6 +509,12 @@ private fun OverflowMenu(
                 enabled = !busy && !uploading,
                 onClick = { menuOpen = false; onManageProfiles() },
                 modifier = Modifier.testTag("manageProfiles"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.calibration_menu)) },
+                enabled = !busy && !uploading,
+                onClick = { menuOpen = false; onCalibration() },
+                modifier = Modifier.testTag("calibration"),
             )
         }
     }
@@ -507,6 +562,7 @@ private fun ModelPanel(
     open: Boolean,
     onOpen: (Boolean) -> Unit,
     scrollsInside: Boolean,
+    onCalibrationResult: () -> Unit,
 ) {
     val model = state.model ?: return
     Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.inner)) {
@@ -518,7 +574,8 @@ private fun ModelPanel(
                 Column(Modifier.weight(1f)) {
                     Text(model.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Text("${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}" + if (ModelNotices.needAttention(state.notices)) " · ⚠" else "",
+                    val kind = if (model.calibration != null) stringResource(R.string.calibration_model) else "${model.type.extension.uppercase()} · ${Format.size(model.sizeBytes)}"
+                    Text(kind + if (ModelNotices.needAttention(state.notices)) " · ⚠" else "",
                         style = MaterialTheme.typography.bodySmall)
                 }
                 Text(if (open) "▴" else "▾", style = MaterialTheme.typography.titleLarge)
@@ -540,6 +597,7 @@ private fun ModelPanel(
                         onScaleBy = controller::scaleBy,
                         onScaleToFit = controller::scaleToFit,
                         onUseObjectSettings = controller::setUseObjectSettings,
+                        onCalibrationResult = onCalibrationResult,
                     )
                     Messages(state.notices)
                 }

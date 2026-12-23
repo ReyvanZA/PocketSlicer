@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.reyvanza.pocketslicer.model.CalibrationPrint
 import io.github.reyvanza.pocketslicer.model.ModelFiles
 import io.github.reyvanza.pocketslicer.model.ModelDownloader
 import io.github.reyvanza.pocketslicer.model.ModelImporter
@@ -67,6 +68,16 @@ class SliceViewModel(app: Application, private val saved: androidx.lifecycle.Sav
     }
 
     fun open(uri: Uri) = controller.import { importer.import(uri) }
+
+    /** Loads a calibration print in place of a model. */
+    fun calibrate(print: CalibrationPrint) = controller.import { importer.calibration(print) }
+
+    /** Saves what a calibration print's result changes into the active profiles, or into new ones. */
+    fun saveCalibration(changes: Map<String, String>, newNames: Map<PresetKind, String>?) {
+        if (changes.isEmpty()) return
+        val types = advanced.state.value.defs.associate { it.key to it.type }
+        profiles.saveOverrides(changes, types, newNames)
+    }
 
     val sharedLink = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 

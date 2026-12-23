@@ -151,7 +151,7 @@ class ModelDownloader(
         private val PAGE_TYPES = setOf("text/html", "application/xhtml+xml", "application/json")
 
         fun isModelName(name: String?): Boolean =
-            name != null && name.substringAfterLast('.', "").lowercase().let { ext -> ModelType.entries.any { it.extension == ext } }
+            name != null && name.substringAfterLast('.', "").lowercase().let { ext -> ModelType.entries.any { it.opened && it.extension == ext } }
 
         fun fileNameFrom(header: String?): String? {
             if (header == null) return null

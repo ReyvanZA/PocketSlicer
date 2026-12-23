@@ -118,6 +118,33 @@ decisions the code depends on.
   OctoPrint plug-ins, several saved printers, OctoPrint's own slicing and file management, and
   uploads to the printer's SD card.
 
+- Calibration prints (Rey, 2026-12-22): "Calibration prints" in the ⋮ menu makes one of five test
+  prints in place of a model: temperature tower, flow rate pass 1 and pass 2, pressure advance
+  tower, retraction tower. They are OrcaSlicer's tests: its models, and its set-up of the model and
+  the settings, which on the desktop is window code and is done again in `engine/src/calibration.cpp`
+  with the same steps; the values that change with the height are written by the engine library
+  itself (`Print::set_calib_params`). The form starts with the desktop's ranges (temperature by the
+  active material's type, pressure advance by the printer's kind of extruder) and refuses what the
+  desktop's dialogs refuse. The print is then sliced, saved, sent and printed like any model, with
+  the active profiles; it can be moved and turned, not scaled or laid down. While it is loaded the
+  test's own settings go before the user's, and leave with it. "Save result…" on the model card
+  takes the value read off the print (the best block's temperature, the number on the best tile,
+  the pressure advance or the retraction length), shows the settings it changes with their old and
+  new values, and then asks into which profile to save them, as "Save to profile" does (a built-in
+  profile gets a copy). A retraction result goes into the material when the material has a length
+  of its own, otherwise into the printer. The app starts no print by itself.
+  Differences from the desktop, each deliberate: the flow rate tiles are printed "by layer" also
+  when the profile prints by object (the desktop then refuses the tiles as too close together); a
+  warning when the temperature tower is sliced with supports on (the desktop says nothing); a
+  pressure advance range of more than 10000 steps or above 1000, and a retraction range of more than
+  the tower's 80 steps, are refused (the desktop takes the first and prints the second only as far as the
+  tower goes). The engine is built without Draco, the format of the desktop's tower models, so the
+  three towers are in `engine/resources/calib` decoded once to a plain list of triangles
+  (`tools/calib/drc_to_mesh.cpp`, Draco 1.5.7); `tools/check_calib_models.py` and
+  `engine/resources/calib/SOURCES.tsv` hold them to the pinned source's files, and CI decodes them
+  again and compares. Not included: the pressure advance line and pattern tests, max flow rate
+  ("YOLO"), VFA, input shaping, cornering, and anything that measures or decides by itself.
+
 - G-code preview (Rey, 2026-12-19): after a slice, the 3D view shows the G-code's extrusions
   layer by layer, coloured by OrcaSlicer's feature types (walls, infill, supports, ...), with a
   layer slider, "only this layer" and a colour key. Travel moves are not shown. Read in the app

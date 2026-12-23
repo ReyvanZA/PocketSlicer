@@ -70,6 +70,8 @@ JNIEXPORT void JNICALL Java_io_github_reyvanza_pocketslicer_engine_NativeEngine_
     const std::string res = from_java(env, resources), tmp = from_java(env, temporary);
     bridge::guarded([&] {
         pocketslicer::set_resources_dir(res);
+        // The app unpacks the calibration models next to the engine's other files.
+        pocketslicer::set_calibration_dir(res + "/calib");
         pocketslicer::set_temporary_dir(tmp);
         return std::string();
     });

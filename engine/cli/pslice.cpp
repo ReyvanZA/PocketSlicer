@@ -19,6 +19,10 @@ void usage(std::ostream &out)
            "              [--resources DIR] [--quiet] [--time]\n"
            "              MODEL -o OUT.gcode\n"
            "              [--no-object-settings]\n"
+           "       pslice --profile FILE [--set KEY=VALUE]... [--calibration-models DIR]\n"
+           "              --calibration TEST[:START:END:STEP] -o OUT.gcode\n"
+           "              TEST: pressure-advance, temperature, retraction (with a range),\n"
+           "                    flow-rate-1, flow-rate-2 (without)\n"
            "       pslice --list-plates MODEL\n"
            "       pslice --list-object-settings MODEL\n"
            "       pslice --profile FILE [--plate N] [--lay-flat] [--scale PERCENT | --fit]\n"
@@ -48,6 +52,26 @@ const char *severity_name(pocketslicer::Severity s)
     return "?";
 }
 
+// TEST or TEST:START:END:STEP
+bool parse_calibration(const std::string &text, pocketslicer::Calibration &out)
+{
+    std::vector<std::string> parts;
+    size_t                   from = 0;
+    for (size_t colon; (colon = text.find(':', from)) != std::string::npos; from = colon + 1)
+        parts.push_back(text.substr(from, colon - from));
+    parts.push_back(text.substr(from));
+    if ((parts.size() != 1 && parts.size() != 4) || !pocketslicer::calibration_kind(parts[0], out.kind))
+        return false;
+    double *values[] = {&out.start, &out.end, &out.step};
+    for (size_t i = 1; i < parts.size(); ++i) {
+        char *end        = nullptr;
+        *values[i - 1]   = std::strtod(parts[i].c_str(), &end);
+        if (parts[i].empty() || end != parts[i].c_str() + parts[i].size())
+            return false;
+    }
+    return true;
+}
+
 bool parse_int(const char *text, int &out)
 {
     char *end = nullptr;
@@ -64,6 +88,9 @@ int main(int argc, char **argv)
 try {
     std::string                                      model_path, out_path, profile_path, save_profile_path;
     std::string                                      resources = PS_DEFAULT_RESOURCES_DIR;
+    std::string                                      calibration_models = PS_DEFAULT_CALIBRATION_DIR;
+    pocketslicer::Calibration                        calibration;
+    bool                                             calibrate = false;
     std::vector<std::pair<std::string, std::string>> settings;
     int                                              plate = 1, repeat = 1;
     bool list_plates = false, quiet = false, timing = false, profile_info = false, list_objects = false, center = false,
@@ -91,6 +118,15 @@ try {
             return 0;
         } else if (arg == "--resources") {
             resources = next("a folder");
+        } else if (arg == "--calibration-models") {
+            calibration_models = next("a folder");
+        } else if (arg == "--calibration") {
+            const std::string test = next("a test");
+            if (!parse_calibration(test, calibration)) {
+                std::cerr << "pslice: --calibration needs TEST or TEST:START:END:STEP, got " << test << "\n";
+                return 2;
+            }
+            calibrate = true;
         } else if (arg == "--profile") {
             profile_path = next("a file");
         } else if (arg == "-o" || arg == "--output") {
@@ -154,8 +190,13 @@ try {
             return 2;
         }
     }
-    const bool profile_only = (profile_info || !save_profile_path.empty()) && model_path.empty();
-    if (profile_only ? profile_path.empty() : (model_path.empty() || (!list_plates && !list_objects && !list_object_settings && out_path.empty()))) {
+    if (calibrate && !model_path.empty()) {
+        std::cerr << "pslice: --calibration takes the place of a model\n";
+        return 2;
+    }
+    const bool profile_only = (profile_info || !save_profile_path.empty()) && model_path.empty() && !calibrate;
+    if (profile_only ? profile_path.empty()
+                     : ((model_path.empty() && !calibrate) || (!list_plates && !list_objects && !list_object_settings && out_path.empty()))) {
         usage(std::cerr);
         return 2;
     }
@@ -167,6 +208,7 @@ try {
     };
 
     pocketslicer::set_resources_dir(resources);
+    pocketslicer::set_calibration_dir(calibration_models);
     pocketslicer::Engine engine;
     if (!profile_path.empty()) {
         auto profile = engine.load_profile(profile_path);
@@ -198,9 +240,9 @@ try {
         if (profile_only)
             return 0;
     }
-    auto loaded = engine.load_model(model_path);
+    auto loaded = calibrate ? engine.load_calibration(calibration) : engine.load_model(model_path);
     if (!loaded.ok) {
-        std::cerr << "pslice: model: " << loaded.error << "\n";
+        std::cerr << "pslice: " << (calibrate ? "calibration" : "model") << ": " << loaded.error << "\n";
         return 2;
     }
     for (const auto &notice : object_settings ? loaded.notices : loaded.notices_without_object_settings)

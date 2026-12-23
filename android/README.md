@@ -13,6 +13,7 @@ layer height, the number of walls and the supports on top of the profile.
 | Window layout | `ui/WindowLayout.kt`, `ui/PreviewViewState.kt` | One rule from the window's size: narrow keeps the bottom bar and one column; from 600 dp wide a rail and two panes per destination (the G-code preview beside the result from 700 dp high). The activity is rebuilt when the phone turns, so what was chosen in the 3D view, open sheets and open questions are held above the panes and saved |
 | Flow | `ui/SliceController.kt` | Import, slice, cancel, save. No Android types, so JVM-tested |
 | Object settings | `ui/ObjectSettings.kt`, `ui/ModelDetails.kt` | The settings a project's objects carry themselves come with every model check (`ModelInspection.objectSettings`). The model card has the switch (`Placement.useObjectSettings`, saved with the session, on for a new model) and a read-only list for the chosen plate; the Slice screen names the objects that keep their own layer height, walls or supports |
+| Calibration prints | `model/Calibration.kt`, `ui/CalibrationDialogs.kt` | "Calibration prints" in the ⋮ menu: a form with the test and its range (`CalibrationPrint`, the desktop's first ranges and rules). The print reaches the engine as a one-line `.pscal` file in the model's place (`ModelImporter.calibration`, `ModelType.CALIBRATION`), so jobs, checks, preview and the saved session work as for a model; scale and lay flat are off for it. "Save result…" on the model card turns the value read off the print into setting changes (`CalibrationResult.changes`, old and new shown) and saves them through `ProfilesController.saveOverrides`. The tower models are packed from `engine/resources/calib` into the assets beside the engine's other files |
 | Profiles | `profile/ProfileStore.kt`, `ui/ProfilesController.kt`, `ui/ProfilesScreen.kt` | Import from an OrcaSlicer project 3MF or G-code, choose, rename, duplicate, delete |
 | Engine client | `service/EngineClient.kt` | Binds to the engine process, starts jobs and profile imports, turns its death into an error |
 | Engine process | `service/SliceService.kt` | Foreground service in the `:engine` process, with a progress notification and Cancel |
@@ -152,6 +153,8 @@ screen out in windows the size of a tablet and of a phone on its side, and `Rota
 during a slice, with a sheet open and with the 3D view turned. `ObjectSettingsTest` slices a project with
 and without its objects' own settings and works the switch on the model card. `OctoPrintTest` sets the
 printer up as OctoPrint against a fake one on the phone (the connection test finds the type), then
-prints, pauses, resumes and cancels. CI builds the APKs on every pull request (artifact `pocketslicer-apks`).
+prints, pauses, resumes and cancels. `CalibrationPrintsTest` has the engine make all five calibration
+prints from the models in the app, and makes a retraction tower from the menu, slices it and saves its
+result into a copy of the material. CI builds the APKs on every pull request (artifact `pocketslicer-apks`).
 
 The debug build carries LeakCanary, which also shows its own launcher icon on the phone.

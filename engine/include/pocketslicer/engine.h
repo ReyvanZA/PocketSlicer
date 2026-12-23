@@ -15,6 +15,34 @@ void set_resources_dir(const std::string &path);
 
 void set_temporary_dir(const std::string &path);
 
+// The folder with the calibration models (engine/resources/calib).
+void set_calibration_dir(const std::string &path);
+std::string calibration_dir();
+
+// The calibration prints of OrcaSlicer's Calibration menu that PocketSlicer makes.
+enum class CalibrationKind { PressureAdvance, Temperature, Retraction, FlowRatePass1, FlowRatePass2 };
+
+struct Calibration
+{
+    CalibrationKind kind = CalibrationKind::Temperature;
+    // The values the print steps through from its bottom to its top, as in OrcaSlicer's dialogs:
+    // pressure advance, °C (in steps of 5, the hottest first) or mm of retraction. The flow rate
+    // tests have none: their steps are in the model.
+    double start = 0.;
+    double end   = 0.;
+    double step  = 0.;
+};
+
+// A test's name on the command line, in the app and in a calibration file: "pressure-advance",
+// "temperature", "retraction", "flow-rate-1", "flow-rate-2".
+std::string calibration_id(CalibrationKind kind);
+bool        calibration_kind(const std::string &id, CalibrationKind &kind);
+
+// A calibration print can stand where a model file does: Engine::load_model() reads a file with this
+// ending and this text, {"test":"temperature","start":230,"end":190,"step":5}, as load_calibration().
+constexpr const char *CALIBRATION_FILE_SUFFIX = ".pscal";
+std::string           calibration_file_text(const Calibration &calibration);
+
 enum class Severity { Info, Warning, Error };
 
 struct Message
@@ -129,6 +157,15 @@ public:
 
     LoadResult load_model(const std::string &path);
     bool       has_model() const;
+
+    // Loads a calibration print in place of a model: the test model, cut to the range, and the
+    // settings OrcaSlicer's desktop program gives it. Needs a loaded profile, because the model and
+    // the settings are made from the printer's nozzle and the filament's limits; when the profile or
+    // an option changes those, the model is made again and loses how it was moved or turned. The
+    // test's settings go over the profile's and the options' for as long as it is loaded.
+    LoadResult  load_calibration(const Calibration &calibration);
+    bool        has_calibration() const;
+    Calibration calibration() const;
 
     // A project's objects, parts, modifiers and height ranges can carry settings of their own. They
     // are used in a slice unless switched off; a newly loaded model starts with them switched on.

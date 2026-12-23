@@ -109,6 +109,11 @@ abstract class EngineAssetsTask : Sync() {
 val prepareEngineAssets by tasks.registering(EngineAssetsTask::class) {
     from(orcaResources.dir("info")) { into("engine/resources/info") }
     from(orcaResources.dir("flush")) { into("engine/resources/flush") }
+    // The models of the calibration prints, which are in this repository (engine/resources/calib/SOURCES.tsv says where from).
+    from(repoRoot.dir("engine/resources/calib")) {
+        into("engine/resources/calib")
+        exclude("SOURCES.tsv")
+    }
     from(builtInProfile) { into("engine"); rename { "builtin_profile.3mf" } }
     from(repoRoot.file("LICENSE")) { into("legal") }
     from(repoRoot.file("THIRD_PARTY_NOTICES.md")) { into("legal") }

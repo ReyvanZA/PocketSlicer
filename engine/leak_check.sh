@@ -43,6 +43,9 @@ done
 run project "$PROFILE"
 run project_object_settings --profile "$PROFILE" "$CORPUS/generated/project_object_settings.3mf"
 run foreign_3mf --profile "$PROFILE" "$CORPUS/orca/printables_or_prusa.3mf"
+for test in pressure_advance temperature retraction flow_rate_1 flow_rate_2; do
+    run "calibration_$test" --profile "$PROFILE" "$CORPUS/generated/calibration_$test.pscal"
+done
 run m_test_supports --profile "$CORPUS/golden/m_test_supports.gcode" "$CORPUS/orca/m_test_supports.3mf"
 
 exit $failed

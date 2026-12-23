@@ -22,6 +22,15 @@ the engine does not need OCCT, OpenCV, Assimp, Draco or OpenVDB. Lost: STEP, SVG
 texture colours and SLA hollowing. None is in v1 scope (STL, OBJ and 3MF as one-filament models, FFF
 printers only). FFF slicing code is unchanged.
 
+Without Draco the engine cannot read the desktop's calibration towers (`resources/calib/*/*.drc`).
+`resources/calib` in this folder holds the three that are used, decoded once to a plain list of
+corners and triangles (`PSMESH1`, read by `read_tower_mesh` in `src/calibration.cpp`), and the two
+flow rate projects as they are upstream. `resources/calib/SOURCES.tsv` names each file's upstream
+file and both checksums. `python3 tools/check_calib_models.py --orca engine/third_party/OrcaSlicer`
+checks the files against it and the pinned source; with `--converter "$(tools/calib/build_converter.sh DIR)"`
+it also builds `tools/calib/drc_to_mesh.cpp` against Draco 1.5.7, decodes the towers again and
+expects the same bytes (CI does both). After a change of the pin, run the converter and update the table.
+
 An OBJ is read from a scratch copy without its `mtllib` lines (`src/obj_input.cpp`), because
 upstream's reader opens any path such a line names, and the texture files named in there. The copy
 also ends the last line, which the reader would otherwise skip, and drops a byte order mark, which
@@ -125,7 +134,19 @@ pslice --profile p.3mf --lay-flat --scale 2540 inch_model.stl -o out.gcode  # la
 pslice --profile p.3mf --fit too_big.stl -o out.gcode              # scale to fit the bed, centred
 pslice --profile project.3mf --profile-info --save-profile mine.ini  # what a profile holds; store it
 pslice --profile p.3mf --set layer_height=0.28 model.stl -o out.gcode
+pslice --profile p.3mf --calibration temperature:230:190:5 -o tower.gcode   # a calibration print, no model
+pslice --profile p.3mf --calibration flow-rate-1 -o tiles.gcode
 ```
+
+`--calibration` makes one of OrcaSlicer's calibration prints in place of a model: `temperature`,
+`pressure-advance` and `retraction` with `START:END:STEP` (the values from the bottom of the print to
+its top), `flow-rate-1` and `flow-rate-2` without. It needs `--profile` (not a project's own
+settings), and reads the models from `engine/resources/calib` or the folder given with
+`--calibration-models`. The same print can be named by a file that stands where a model would, which
+is how the app asks for one: a `.pscal` file with one line such as
+`{"test":"temperature","start":230,"end":190,"step":5}`. The set-up follows the desktop's
+(`src/calibration.cpp` names the function each step comes from). While the print is loaded its own
+settings go before `--set` and the profile; a range the desktop's dialog refuses is an error.
 
 ## Fuzzing the file readers
 

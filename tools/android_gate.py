@@ -41,6 +41,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "test-corpus"
 RESOURCES = ROOT / "engine" / "third_party" / "OrcaSlicer" / "resources"
+# The models of the calibration prints, which are in this repository.
+CALIBRATION = ROOT / "engine" / "resources" / "calib"
 
 RESOURCE_SUBDIRS = ("info", "flush")
 REMOTE = "/data/local/tmp/pocketslicer"
@@ -113,7 +115,8 @@ def device_env(cxx_shared):
 
 def pslice_prefix(cxx_shared):
     return device_env(cxx_shared) + [posixpath.join(REMOTE, "pslice"), "--resources",
-                                     posixpath.join(REMOTE, "resources")]
+                                     posixpath.join(REMOTE, "resources"),
+                                     "--calibration-models", posixpath.join(REMOTE, "calib")]
 
 def quote_command(args):
     return shlex.join(str(a) for a in args)
@@ -162,12 +165,12 @@ def push_bundle(adb, pslice, resources, corpus, cxx_shared=None, engine_tests=No
     adb.shell(f"chmod 755 {REMOTE}/pslice" + (f" {REMOTE}/engine_tests" if engine_tests else ""))
     for sub in RESOURCE_SUBDIRS:
         adb.push(Path(resources) / sub, posixpath.join(REMOTE, "resources"))
-
+    adb.push(CALIBRATION, posixpath.join(REMOTE, "calib"))
     adb.push(corpus, posixpath.join(REMOTE, "corpus"))
 
 def engine_tests_run(adb, cxx_shared=False):
     cmd = quote_command(device_env(cxx_shared) + [
-        f"PS_CORPUS_DIR={REMOTE}/corpus", f"PS_RESOURCES_DIR={REMOTE}/resources",
+        f"PS_CORPUS_DIR={REMOTE}/corpus", f"PS_RESOURCES_DIR={REMOTE}/resources", f"PS_CALIBRATION_DIR={REMOTE}/calib",
         posixpath.join(REMOTE, "engine_tests")])
     proc = adb.shell(cmd, check=False)
     lines = [l for l in (proc.stdout + proc.stderr).strip().splitlines() if l.strip()]
