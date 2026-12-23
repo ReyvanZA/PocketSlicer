@@ -97,6 +97,7 @@ class SliceControllerTest {
         var previewError: String? = null
         var failWhenEdited = false
         var failureText = "Could not apply edit 1"
+        var failOnlyWithCopies = false
 
         // What the engine says while it reads a model that takes long, and how often it was told to stop.
         var reading: ((Progress) -> Unit)? = null
@@ -117,7 +118,7 @@ class SliceControllerTest {
         }
         override suspend fun inspect(modelPath: String, profilePath: String, placement: Placement, previewPath: String): ModelInspection {
             inspections += placement.plate to placement.centerOnBed
-            if (failWhenEdited && placement.edits.isNotEmpty()) {
+            if (failWhenEdited && placement.edits.any { !failOnlyWithCopies || it.needsRoom }) {
                 placements += placement
                 return ModelInspection(false, failureText)
             }
@@ -1170,6 +1171,7 @@ class SliceControllerTest {
         advanceUntilIdle()
         client.failWhenEdited = true
         client.failureText = "There is no room on the plate for this"
+        client.failOnlyWithCopies = true
         assertTrue(c.edit(ModelEdit.Duplicate(0, 0)))
         advanceUntilIdle()
         assertEquals(listOf<ModelEdit>(move), c.state.value.edits)
