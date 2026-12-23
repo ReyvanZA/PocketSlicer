@@ -13,6 +13,13 @@ data class WindowLayout(
     /** There is room to show the G-code preview under the slice result, in the right pane of Slice. */
     val previewBesideResult: Boolean,
 ) {
+    /**
+     * How far above the bottom a short message is shown, so that it does not cover the pinned button and
+     * take its taps. The bottom bar of the narrow layout holds the button, and messages stay above that bar already.
+     */
+    fun messageLiftDp(pinnedShown: Boolean, pinnedHeightDp: Float): Float =
+        if (wide && pinnedShown && pinnedHeightDp.isFinite()) pinnedHeightDp.coerceAtLeast(0f) else 0f
+
     companion object {
         const val WIDE_FROM_DP = 600f
 

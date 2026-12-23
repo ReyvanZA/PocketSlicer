@@ -1,9 +1,11 @@
 package io.github.reyvanza.pocketslicer
 
+import android.Manifest
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.SystemClock
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import io.github.reyvanza.pocketslicer.ui.MainActivity
@@ -36,6 +39,11 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RotationTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    // The first slice asks to show notifications. That question would stand over the app.
+    @get:Rule val notifications: GrantPermissionRule =
+        if (Build.VERSION.SDK_INT >= 33) GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+        else GrantPermissionRule.grant()
 
     private fun launch(model: String, type: String): ActivityScenario<MainActivity> {
         val uri = TestModels.contentUri(model)
@@ -57,7 +65,8 @@ class RotationTest {
 
     private fun ActivityScenario<MainActivity>.upright() {
         turn(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
-        waitFor("onePane")
+        // A tablet is wide enough for the rail when it is held upright too.
+        compose.waitUntil(30_000) { runCatching { shows("onePane") || shows("navRail") }.getOrDefault(false) }
     }
 
     /**
@@ -102,7 +111,7 @@ class RotationTest {
             compose.onNodeWithTag("navSlice").performClick()
             compose.waitUntil(60_000) { runCatching { compose.onNodeWithTag("slice").assertIsEnabled() }.isSuccess }
             compose.onNodeWithTag("slice").performClick()
-            waitFor("progress", 30_000)
+            compose.waitForTheSliceToStart()
 
             scenario.onItsSide()
             assertTrue("the slice is neither running nor done after the turn", shows("progress") || shows("result"))
@@ -159,8 +168,8 @@ class RotationTest {
 
             compose.onNodeWithTag("navSlice").performClick()
             compose.onNodeWithTag("slice").performClick()
-            waitFor("previewGcode", 120_000)
-            compose.onNodeWithTag("previewGcode").performScrollTo().performClick()
+            compose.waitForTheResult()
+            compose.showTheGcodeOnPrepare()
             waitFor("layerSlider")
             compose.onNodeWithTag("layerSlider").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
             compose.waitUntil(5_000) { layerIs("Layer 1 of 100") }

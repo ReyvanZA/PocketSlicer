@@ -79,6 +79,16 @@ class WindowLayoutTest {
         }
     }
 
+    @Test fun aMessageStaysAboveThePinnedButtonOfAWideWindow() {
+        for (layout in listOf(low, tablet)) {
+            assertEquals(64f, layout.messageLiftDp(pinnedShown = true, pinnedHeightDp = 64f), 0f)
+            assertEquals(0f, layout.messageLiftDp(pinnedShown = false, pinnedHeightDp = 64f), 0f) // Print has no pinned button
+            assertEquals(0f, layout.messageLiftDp(pinnedShown = true, pinnedHeightDp = 0f), 0f) // not measured yet
+            for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, -1f)) assertEquals(0f, layout.messageLiftDp(true, bad), 0f)
+        }
+        assertEquals(0f, phone.messageLiftDp(pinnedShown = true, pinnedHeightDp = 64f), 0f) // the bar lifts it already
+    }
+
     @Test fun sizesThatAreNotSizesFallBackToThePhoneLayout() {
         for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -1f, 0f)) {
             assertEquals(bad.toString(), phone, WindowLayout.of(bad, 800f))

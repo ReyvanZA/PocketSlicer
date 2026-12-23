@@ -16,12 +16,15 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class PresetComposeTest {
+    @get:Rule val onScreen = OnScreen()
+
     private lateinit var client: EngineClient
     private val context get() = TestModels.target
     private val dir get() = File(context.cacheDir, "preset-test")

@@ -1,6 +1,8 @@
 package io.github.reyvanza.pocketslicer
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import io.github.reyvanza.pocketslicer.printer.PrinterAddress
 import io.github.reyvanza.pocketslicer.printer.PrinterConfig
 import io.github.reyvanza.pocketslicer.printer.PrinterStore
@@ -24,6 +27,11 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PinnedActionsTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    // The first slice asks to show notifications. That question would stand over the app.
+    @get:Rule val notifications: GrantPermissionRule =
+        if (Build.VERSION.SDK_INT >= 33) GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+        else GrantPermissionRule.grant()
 
     private val printerFile = File(TestModels.target.filesDir, "printer.json")
     private var saved: ByteArray? = null

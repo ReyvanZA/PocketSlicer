@@ -134,6 +134,32 @@ def keep_awake(adb):
 def restore_awake(adb, previous):
     adb.shell(f"settings put global stay_on_while_plugged_in {previous}", check=False)
 
+# For the run: a phone in someone's hand does not turn in the middle of a test (RotationTest turns the
+# screen itself, which this allows), and one that is reached over Wi-Fi, so not plugged in, stays on.
+# user_rotation is where the screen goes once it no longer follows the hand, so it comes first.
+HELD = (("user_rotation", "0"), ("accelerometer_rotation", "0"), ("screen_off_timeout", "2147483647"))
+
+def hold_still(adb, previous):
+    """Sets HELD. What each setting was goes into `previous` before it is changed; None for one that was not set."""
+    for name, value in HELD:
+        said = adb.shell(f"settings get system {name}", check=False)
+        was = said.stdout.strip()
+        if said.returncode != 0 or not re.fullmatch(r"-?\d+|null", was):
+            print(f"warning: {name} could not be read and is left as it is", file=sys.stderr)
+            continue
+        if name == "screen_off_timeout" and was == value:
+            print("warning: an earlier run was cut off before it put this phone back. After this run, check its auto-rotate and "
+                  "screen timeout settings by hand", file=sys.stderr)
+        previous[name] = None if was == "null" else was
+        adb.shell(f"settings put system {name} {value}", check=False)
+
+def release(adb, previous):
+    # The other way round: the screen follows the hand again before its resting place changes.
+    for name, value in reversed(previous.items()):
+        back = f"settings delete system {name}" if value is None else f"settings put system {name} {value}"
+        if adb.shell(back, check=False).returncode != 0:
+            print(f"warning: the phone's {name} was not put back. By hand: adb shell {back}", file=sys.stderr)
+
 def speak_english(adb):
     """The languages set for the app itself, before English is set for the tests (Android 13 and newer)."""
     said = adb.shell(f"cmd locale get-app-locales {PACKAGE}", check=False).stdout
@@ -162,9 +188,11 @@ def main(argv=None, adb_factory=Adb):
     adb = adb_factory(args.adb, args.serial)
     had_app = True
     awake = None
+    held = {}
     language = None
     try:
         awake = keep_awake(adb)
+        hold_still(adb, held)
         listed = adb.shell(f"pm list packages {PACKAGE}").stdout.splitlines()
         had_app = f"package:{PACKAGE}" in (line.strip() for line in listed)
         adb.run("install", "-r", "-t", str(args.apk))
@@ -183,6 +211,7 @@ def main(argv=None, adb_factory=Adb):
     finally:
         if awake is not None:
             restore_awake(adb, awake)
+        release(adb, held)
         if language is not None:
             restore_language(adb, language)
         if not args.keep_installed:
@@ -202,10 +231,16 @@ def main(argv=None, adb_factory=Adb):
         print(proc.stdout.strip())
     return 0 if ok else 1
 
+STOPS = [getattr(signal, name) for name in ("SIGTERM", "SIGINT", "SIGHUP") if hasattr(signal, name)]  # Windows has no SIGHUP
+
 def stop(signum, _frame):
     """A run cut short (by `timeout`, for one) still puts the phone's settings back: see main's finally."""
+    # `timeout` can signal twice, and the second must not cut that short.
+    for again in STOPS:
+        signal.signal(again, signal.SIG_IGN)
     sys.exit(128 + signum)
 
 if __name__ == "__main__":
-    signal.signal(signal.SIGTERM, stop)
+    for asked in STOPS:
+        signal.signal(asked, stop)
     sys.exit(main())

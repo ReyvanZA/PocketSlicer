@@ -37,7 +37,7 @@ class OpenWithTest {
         launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "model/stl")).use {
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("cube_20mm.stl").assertExists()
-            compose.onNodeWithTag("modelName").performClick()
+            compose.openModelCard()
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("navSlice").performClick()
             compose.onNodeWithText("Powered by the OrcaSlicer engine").performScrollTo().assertExists()
@@ -59,7 +59,7 @@ class OpenWithTest {
         launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "model/obj")).use {
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("cube_20mm_quads.obj").assertExists()
-            compose.onNodeWithTag("modelName").performClick()
+            compose.openModelCard()
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
             org.junit.Assert.assertTrue(compose.onAllNodes(hasText("20 × 20 × 20 mm", substring = true)).fetchSemanticsNodes().isNotEmpty())
             compose.onNodeWithTag("navSlice").performClick()
@@ -82,7 +82,7 @@ class OpenWithTest {
         launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream")).use {
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("assembly.step").assertExists()
-            compose.onNodeWithTag("modelName").performClick()
+            compose.openModelCard()
             compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
             org.junit.Assert.assertTrue(compose.onAllNodes(hasText("30 × 20 × 16 mm", substring = true)).fetchSemanticsNodes().isNotEmpty())
             org.junit.Assert.assertTrue(compose.onAllNodes(hasText("2 parts", substring = true)).fetchSemanticsNodes().isNotEmpty())
@@ -107,7 +107,7 @@ class OpenWithTest {
         launch(Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, uri)).use {
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("cylinder.stp").assertExists()
-            compose.onNodeWithTag("modelName").performClick()
+            compose.openModelCard()
             compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
             org.junit.Assert.assertTrue(compose.onAllNodes(hasText("20 × 20 × 15 mm", substring = true)).fetchSemanticsNodes().isNotEmpty())
         }
@@ -126,7 +126,7 @@ class OpenWithTest {
         val uri = TestModels.contentUri("box.step")
         launch(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream")).use {
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("modelName").performClick()
+            compose.openModelCard()
             compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
             org.junit.Assert.assertTrue(compose.onAllNodes(hasText("20 × 20 × 10 mm", substring = true)).fetchSemanticsNodes().isNotEmpty())
         }

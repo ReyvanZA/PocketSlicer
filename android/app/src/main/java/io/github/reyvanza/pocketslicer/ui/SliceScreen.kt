@@ -315,8 +315,13 @@ fun SliceScreen(
             // In one column the progress and the result sit above the settings: bring them into view.
             if (statusKey != null && destination == Destination.SLICE && !layout.wide) sliceScroll.animateScrollTo(0)
         }
+        val measuredPinnedRow: @Composable () -> Unit = {
+            Box(Modifier.onSizeChanged { pinnedHeight = with(density) { it.height.toDp() } }) { pinnedRow() }
+        }
         Scaffold(
-            snackbarHost = { SnackbarHost(snackbar) },
+            snackbarHost = {
+                SnackbarHost(snackbar, Modifier.padding(bottom = layout.messageLiftDp(pinned != null, pinnedHeight.value).dp).testTag("message"))
+            },
             // Without bars of its own the wide layout keeps clear of the system's bars and the camera cut-out
             // itself. The keyboard is left to the panes that have fields.
             contentWindowInsets = if (layout.wide) WindowInsets.systemBars.union(WindowInsets.displayCutout) else ScaffoldDefaults.contentWindowInsets,
@@ -431,7 +436,7 @@ fun SliceScreen(
                                             )
                                         }
                                     }
-                                    Box(Modifier.onSizeChanged { pinnedHeight = with(density) { it.height.toDp() } }) { pinnedRow() }
+                                    measuredPinnedRow()
                                 }
                             },
                         )
@@ -463,7 +468,7 @@ fun SliceScreen(
                                             SliceStatus(state, controller, onSave, onShare, onPreviewGcode = { onDestination(Destination.PREPARE) })
                                         }
                                     }
-                                    pinnedRow()
+                                    measuredPinnedRow()
                                 }
                             }
                         }

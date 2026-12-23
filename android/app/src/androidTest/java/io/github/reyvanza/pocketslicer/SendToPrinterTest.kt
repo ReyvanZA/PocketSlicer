@@ -103,7 +103,7 @@ class SendToPrinterTest {
             .setClass(TestModels.target, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("modelName").performClick()
+            compose.openModelCard()
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("navSlice").performClick()
             compose.onNodeWithTag("slice").assertIsEnabled().performClick()

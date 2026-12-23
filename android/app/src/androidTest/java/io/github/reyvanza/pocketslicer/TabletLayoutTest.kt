@@ -1,6 +1,7 @@
 package io.github.reyvanza.pocketslicer
 
 import android.Manifest
+import android.net.Uri
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
@@ -260,6 +261,28 @@ class TabletLayoutTest {
         waitFor("layerSlider")
         inPane("leftPane", "previewView")
         inPane("rightPane", "layerSlider")
+    }
+
+    /** A message is up for a few seconds, and the button under it must stay in reach all that time. */
+    private fun aMessageLeaves(tag: String) {
+        compose.runOnUiThread { model.open(Uri.fromFile(File(TestModels.target.cacheDir, "no_such_file.stl"))) }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("message")).fetchSemanticsNodes().any { it.boundsInRoot.height > 0f } }
+        val message = bounds("message")
+        val button = bounds(tag)
+        assertTrue("the message $message covers $tag $button", message.bottom <= button.top + 1)
+        compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag("message")).fetchSemanticsNodes().none { it.boundsInRoot.height > 0f } }
+    }
+
+    @Test
+    fun aMessageDoesNotCoverTheButton() {
+        show(600, 960)
+        openTheCube()
+        aMessageLeaves("openModel")
+        goTo("navSlice")
+        aMessageLeaves("slice")
+        window = DpSize(360.dp, 780.dp)
+        waitFor("onePane")
+        aMessageLeaves("slice")
     }
 
     @Test

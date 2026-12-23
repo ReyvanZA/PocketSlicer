@@ -13,12 +13,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class EngineCrashTest {
+    @get:Rule val onScreen = OnScreen()
+
     private val context get() = TestModels.target
 
     @Test

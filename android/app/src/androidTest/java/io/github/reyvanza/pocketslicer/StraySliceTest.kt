@@ -16,12 +16,15 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class StraySliceTest {
+    @get:Rule val onScreen = OnScreen()
+
     private val context get() = TestModels.target
     private val slow = mapOf("layer_height" to "0.12", "sparse_infill_density" to "60%", "wall_loops" to "6")
 

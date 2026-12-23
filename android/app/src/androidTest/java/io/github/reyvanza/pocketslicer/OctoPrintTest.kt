@@ -136,7 +136,7 @@ class OctoPrintTest {
             .setClass(TestModels.target, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
             waitFor("modelName")
-            compose.onNodeWithTag("modelName").performClick()
+            compose.openModelCard()
             waitFor("object")
 
             // The setup starts as Klipper. The test finds OctoPrint at the address and changes the type.

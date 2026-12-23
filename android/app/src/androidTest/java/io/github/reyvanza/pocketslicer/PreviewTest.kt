@@ -1,28 +1,31 @@
 package io.github.reyvanza.pocketslicer
 
+import android.Manifest
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import io.github.reyvanza.pocketslicer.engine.ModelEdit
 import io.github.reyvanza.pocketslicer.engine.Placement
+import io.github.reyvanza.pocketslicer.model.ModelImporter
 import io.github.reyvanza.pocketslicer.preview.FacePicker
 import io.github.reyvanza.pocketslicer.preview.OrbitCamera
-import io.github.reyvanza.pocketslicer.preview.ViewEdits
-import io.github.reyvanza.pocketslicer.model.ModelImporter
 import io.github.reyvanza.pocketslicer.preview.PlatePreview
+import io.github.reyvanza.pocketslicer.preview.ViewEdits
 import io.github.reyvanza.pocketslicer.service.EngineClient
 import io.github.reyvanza.pocketslicer.ui.MainActivity
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -32,11 +35,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class PreviewTest {
+    @get:Rule val onScreen = OnScreen()
+
     @get:Rule val compose = createEmptyComposeRule()
+
+    // The first slice asks to show notifications. That question would stand over the app.
+    @get:Rule val notifications: GrantPermissionRule =
+        if (Build.VERSION.SDK_INT >= 33) GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+        else GrantPermissionRule.grant()
 
     private val context get() = TestModels.target
 
@@ -119,7 +128,7 @@ class PreviewTest {
             .setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("modelName").performClick()
+            compose.openModelCard()
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
             compose.waitUntil(30_000) {
                 compose.onAllNodes(hasTestTag("previewView")).fetchSemanticsNodes().isNotEmpty() ||
@@ -141,12 +150,12 @@ class PreviewTest {
             .setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(intent).use {
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("modelName")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("modelName").performClick()
+            compose.openModelCard()
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("object")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("navSlice").performClick()
             compose.onNodeWithTag("slice").performClick()
-            compose.waitUntil(120_000) { compose.onAllNodes(hasTestTag("previewGcode")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("previewGcode").performScrollTo().performClick()
+            compose.waitForTheResult()
+            compose.showTheGcodeOnPrepare()
 
             compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("layerLabel")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("layerLabel").assertTextContains("Layer 100 of 100", substring = true)
