@@ -39,6 +39,8 @@ import java.io.File
 // used in the slice, and switched off from the model card.
 @RunWith(AndroidJUnit4::class)
 class ObjectSettingsTest {
+    @get:Rule val onScreen = OnScreen()
+
     @get:Rule val compose = createEmptyComposeRule()
 
     @get:Rule val notifications: GrantPermissionRule =

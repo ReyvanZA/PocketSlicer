@@ -39,6 +39,8 @@ import java.io.File
 // the menu, and their result saved into a profile.
 @RunWith(AndroidJUnit4::class)
 class CalibrationPrintsTest {
+    @get:Rule val onScreen = OnScreen()
+
     @get:Rule val compose = createEmptyComposeRule()
 
     @get:Rule val notifications: GrantPermissionRule =

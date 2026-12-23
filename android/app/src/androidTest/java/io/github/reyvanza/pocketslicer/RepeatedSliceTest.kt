@@ -23,7 +23,10 @@ import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class RepeatedSliceTest {
-    @get:Rule val leaks = DetectLeaksAfterTestSuccess()
+    @get:Rule(order = 0) val leaks = DetectLeaksAfterTestSuccess()
+
+    // Inside the leak check, so that the empty screen is gone when that looks.
+    @get:Rule(order = 1) val onScreen = OnScreen()
 
     private lateinit var client: EngineClient
     private val context get() = TestModels.target

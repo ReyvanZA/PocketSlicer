@@ -38,6 +38,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PreviewTest {
+    @get:Rule val onScreen = OnScreen()
+
     @get:Rule val compose = createEmptyComposeRule()
 
     // The first slice asks to show notifications. That question would stand over the app.
