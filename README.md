@@ -165,7 +165,7 @@ we learn from your feedback.
 | 3 | Print monitoring from Mainsail: progress, temperatures and state of the print started from the app (pause and cancel are not included) | Done |
 | 4 | G-code thumbnail (PNG) embedded for Mainsail | Done |
 | 5 | Import OBJ models (opened as a one-colour model; faces need three or four corners) | Done |
-| 6 | Lay a tapped face on the bed, and move and rotate objects in the 3D view (automatic arrange of several objects is not part of this) | Done |
+| 6 | Lay a tapped face on the bed, and move and rotate objects in the 3D view (copies and automatic arrange came later, row 34) | Done |
 | 7 | Several saved Orca profiles, with quick switching from the main screen | Done |
 | 8 | Nightly soak test on an emulator | On hold |
 | 9 | Per-object settings from a 3MF: the settings that a project's objects, parts, modifiers and height ranges carry themselves are used in the slice and listed on the model card, with a switch to slice everything with the one profile instead (they are not edited on the phone) | Done |
@@ -193,6 +193,7 @@ we learn from your feedback.
 | 31 | Tidier repository and a README in the app's six languages: the repository root holds only the README, licence and top-level folders (test corpus is now `tests/corpus`, the third-party notices are in `docs/`), and the README exists in English, German, French, Spanish, Dutch and Simplified Chinese ([docs/readme](docs/readme)) with a language switcher at the top. The translations were checked by an AI translation back to English made without the original | Done |
 | 32 | Beta 6: the release that carries the seven new features (OBJ, per-object settings, tablet layout, OctoPrint, calibration prints, STEP, translations). Published as v0.9.0-beta.6 on 2026-12-23 | Done |
 | 33 | Print order on the Slice screen: print all objects layer by layer, or one object after the other (OrcaSlicer's "print sequence"), with a note that objects need room around them when printed one by one | Done |
+| 34 | Duplicate objects and arrange them: Duplicate adds a copy of the chosen object in the nearest free place, Remove copy takes one away (an object keeps one), and Arrange places every copy on the plate apart from the others with the gaps OrcaSlicer's own Arrange keeps (more room when printing object by object). Copies keep the object's settings, undo works, a copy that does not fit is taken back with a notice | In progress |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, sending to PrusaLink, and Play Store or F-Droid distribution.
