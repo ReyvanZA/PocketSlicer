@@ -531,6 +531,11 @@
     <string name="settings_fewer_walls">Minder wanden</string>
     <string name="settings_more_walls">Meer wanden</string>
     <string name="settings_plate_only">Alleen vanaf het printbed</string>
+    <string name="settings_print_order">Printvolgorde</string>
+    <string name="print_order_layer">Laag voor laag</string>
+    <string name="print_order_object">Object voor object</string>
+    <string name="print_order_layer_help">Alle objecten groeien samen, laag voor laag. Het snelst en de gebruikelijke keuze.</string>
+    <string name="print_order_object_help">Een object wordt afgemaakt voordat het volgende begint. De objecten hebben ruimte om zich heen nodig en elk moet lager zijn dan de vrije ruimte van de printkop, anders stopt het slicen met een fout.</string>
     <string name="settings_value_profile">%1$s (profiel)</string>
     <string name="settings_wall_thickness">Wanddikte ongeveer %1$s mm</string>
     <string name="settings_wall_thickness_profile">Wanddikte ongeveer %1$s mm (profiel)</string>

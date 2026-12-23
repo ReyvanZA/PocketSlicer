@@ -541,6 +541,11 @@
     <string name="settings_fewer_walls">Menos perímetros</string>
     <string name="settings_more_walls">Más perímetros</string>
     <string name="settings_plate_only">Solo desde la cama</string>
+    <string name="settings_print_order">Orden de impresión</string>
+    <string name="print_order_layer">Capa por capa</string>
+    <string name="print_order_object">Objeto por objeto</string>
+    <string name="print_order_layer_help">Todos los objetos crecen juntos, capa por capa. Es lo más rápido y la opción habitual.</string>
+    <string name="print_order_object_help">Un objeto se termina antes de que empiece el siguiente. Los objetos necesitan espacio alrededor y cada uno debe ser más bajo que la holgura del cabezal, o el laminado se detiene con un error.</string>
     <string name="settings_value_profile">%1$s (perfil)</string>
     <string name="settings_wall_thickness">Grosor de pared de unos %1$s mm</string>
     <string name="settings_wall_thickness_profile">Grosor de pared de unos %1$s mm (perfil)</string>

@@ -663,6 +663,7 @@ class SliceController(
         walls = q.walls?.coerceIn(QuickSettings.MIN_WALLS, QuickSettings.MAX_WALLS)?.takeUnless { it == p.walls },
         support = q.support?.takeUnless { it == p.support },
         buildPlateOnly = q.buildPlateOnly?.takeUnless { it == p.buildPlateOnly },
+        printByObject = q.printByObject?.takeUnless { it == p.printByObject },
     )
 
     fun messageShown() = _state.update { it.copy(message = null) }

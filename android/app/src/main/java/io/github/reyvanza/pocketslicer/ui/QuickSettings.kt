@@ -38,17 +38,19 @@ data class ProfileBasics(
     val supportSpacing: Double? = null,
     val checked: Map<String, String> = emptyMap(),
     val manualSupport: Boolean = false,
+    val printByObject: Boolean = false,
 ) {
     companion object {
         val KEYS = listOf(
             "layer_height", "min_layer_height", "max_layer_height", "nozzle_diameter",
             "line_width", "outer_wall_line_width", "inner_wall_line_width", "wall_loops",
             "enable_support", "support_type", "support_style", "support_on_build_plate_only",
-            "support_base_pattern_spacing",
+            "support_base_pattern_spacing", "print_sequence",
         ) + SettingChecks.KEYS.filter { it != "layer_height" }
 
         val OWNED_KEYS = setOf(
             "layer_height", "wall_loops", "enable_support", "support_type", "support_style", "support_on_build_plate_only",
+            "print_sequence",
         )
 
         const val DENSE_SPACING = 1.0
@@ -88,6 +90,7 @@ data class ProfileBasics(
                 supportSpacing = text("support_base_pattern_spacing").substringBefore(',').toDoubleOrNull(),
                 checked = SettingChecks.KEYS.mapNotNull { k -> values[k]?.let { k to it } }.toMap(),
                 manualSupport = text("support_type").endsWith(MANUAL),
+                printByObject = text("print_sequence") == BY_OBJECT,
             )
         }
 
@@ -104,6 +107,8 @@ data class ProfileBasics(
 
         private const val AUTO_WIDTH = 1.05
         private const val MANUAL = "(manual)"
+        const val BY_OBJECT = "by object"
+        const val BY_LAYER = "by layer"
     }
 }
 
@@ -112,11 +117,13 @@ data class QuickSettings(
     val walls: Int? = null,
     val support: SupportChoice? = null,
     val buildPlateOnly: Boolean? = null,
+    val printByObject: Boolean? = null,
 ) {
     fun layerHeight(p: ProfileBasics) = layerHeight ?: p.layerHeight
     fun walls(p: ProfileBasics) = walls ?: p.walls
     fun support(p: ProfileBasics) = support ?: p.support
     fun buildPlateOnly(p: ProfileBasics) = buildPlateOnly ?: p.buildPlateOnly
+    fun printByObject(p: ProfileBasics) = printByObject ?: p.printByObject
 
     fun overrides(p: ProfileBasics): Map<String, String> {
         val out = linkedMapOf<String, String>()
@@ -134,6 +141,9 @@ data class QuickSettings(
         }
         if (support != SupportChoice.OFF && buildPlateOnly(p) != p.buildPlateOnly) {
             out["support_on_build_plate_only"] = if (buildPlateOnly(p)) "1" else "0"
+        }
+        if (printByObject(p) != p.printByObject) {
+            out["print_sequence"] = if (printByObject(p)) ProfileBasics.BY_OBJECT else ProfileBasics.BY_LAYER
         }
         return out
     }

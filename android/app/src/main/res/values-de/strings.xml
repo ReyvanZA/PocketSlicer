@@ -531,6 +531,11 @@
     <string name="settings_fewer_walls">Weniger Wände</string>
     <string name="settings_more_walls">Mehr Wände</string>
     <string name="settings_plate_only">Nur vom Druckbett aus</string>
+    <string name="settings_print_order">Druckreihenfolge</string>
+    <string name="print_order_layer">Schicht für Schicht</string>
+    <string name="print_order_object">Objekt für Objekt</string>
+    <string name="print_order_layer_help">Alle Objekte wachsen gemeinsam Schicht für Schicht. Am schnellsten und die übliche Wahl.</string>
+    <string name="print_order_object_help">Ein Objekt wird fertig gedruckt, bevor das nächste beginnt. Die Objekte brauchen Abstand und jedes muss niedriger als die Freiheit des Druckkopfs sein, sonst bricht das Slicen mit einem Fehler ab.</string>
     <string name="settings_value_profile">%1$s (Profil)</string>
     <string name="settings_wall_thickness">Wandstärke etwa %1$s mm</string>
     <string name="settings_wall_thickness_profile">Wandstärke etwa %1$s mm (Profil)</string>

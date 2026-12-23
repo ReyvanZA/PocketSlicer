@@ -521,6 +521,11 @@
     <string name="settings_fewer_walls">减少墙层数</string>
     <string name="settings_more_walls">增加墙层数</string>
     <string name="settings_plate_only">仅从热床开始</string>
+    <string name="settings_print_order">打印顺序</string>
+    <string name="print_order_layer">逐层打印</string>
+    <string name="print_order_object">逐个对象打印</string>
+    <string name="print_order_layer_help">所有对象一起逐层增高。速度最快，也是常用的选择。</string>
+    <string name="print_order_object_help">先完成一个对象，再开始下一个。对象之间需要留出空间，且每个对象都必须低于打印头的净空高度，否则切片会因错误而停止。</string>
     <string name="settings_value_profile">%1$s（配置）</string>
     <string name="settings_wall_thickness">墙厚约 %1$s mm</string>
     <string name="settings_wall_thickness_profile">墙厚约 %1$s mm（配置）</string>

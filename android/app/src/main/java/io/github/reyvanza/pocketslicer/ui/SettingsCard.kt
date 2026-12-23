@@ -169,6 +169,25 @@ private fun Controls(
             tag = "buildPlateOnly",
         )
     }
+
+    Label(stringResource(R.string.settings_print_order), changed = settings.printByObject != null)
+    val byObject = settings.printByObject(p)
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        listOf(false to R.string.print_order_layer, true to R.string.print_order_object).forEachIndexed { i, (value, label) ->
+            SegmentedButton(
+                selected = byObject == value,
+                onClick = { onChange { it.copy(printByObject = value) } },
+                enabled = enabled,
+                shape = SegmentedButtonDefaults.itemShape(i, 2),
+                modifier = Modifier.testTag(if (value) "order_object" else "order_layer"),
+            ) { Text(stringResource(label)) }
+        }
+    }
+    Text(
+        stringResource(if (byObject) R.string.print_order_object_help else R.string.print_order_layer_help),
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag("printOrderHelp"),
+    )
 }
 
 @Composable
