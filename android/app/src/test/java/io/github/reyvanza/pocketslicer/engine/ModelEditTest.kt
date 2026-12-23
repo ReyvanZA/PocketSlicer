@@ -65,6 +65,11 @@ class ModelEditTest {
         assertEquals(listOf<ModelEdit>(ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, 5.0)), edits)
         edits = edits.withEdit(ModelEdit.SetObject(0, ModelEdit.Knob.INFILL, 10.0)).withEdit(ModelEdit.SetObject(1, ModelEdit.Knob.INFILL, 10.0))
         assertEquals(3, edits.size)
+        // Not next to each other: the old one goes, the same value again changes nothing.
+        edits = edits.withEdit(ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, 2.0))
+        assertEquals(3, edits.size)
+        assertEquals(ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, 2.0), edits.last())
+        assertEquals(edits, edits.withEdit(ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, 2.0)))
     }
 
     @Test

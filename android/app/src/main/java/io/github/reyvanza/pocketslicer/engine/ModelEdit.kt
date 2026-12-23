@@ -104,8 +104,12 @@ fun List<ModelEdit>.withEdit(edit: ModelEdit): List<ModelEdit> {
         if (last is ModelEdit.Rotate && edit is ModelEdit.Rotate) return dropLast(1).append(ModelEdit.Rotate(edit.objectIndex, edit.copy, last.degrees + edit.degrees))
     }
     if (last == ModelEdit.Arrange && edit == ModelEdit.Arrange) return this
-    if (last is ModelEdit.SetObject && edit is ModelEdit.SetObject && last.objectIndex == edit.objectIndex && last.knob == edit.knob) {
-        return dropLast(1).append(edit)
+    if (edit is ModelEdit.SetObject) {
+        val same = filter { it is ModelEdit.SetObject && it.objectIndex == edit.objectIndex && it.knob == edit.knob }
+        if (same.isNotEmpty()) {
+            if (same.last() == edit) return this
+            return filter { it !in same }.append(edit)
+        }
     }
     if (size >= ModelEdit.MAX_EDITS) return this
     return append(edit)
