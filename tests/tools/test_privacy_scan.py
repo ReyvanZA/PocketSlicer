@@ -50,6 +50,13 @@ class ScanBytesTest(unittest.TestCase):
         self.assertEqual(set(), rules("android/app/src/test/java/X.kt", data))
         self.assertTrue(rules("android/app/src/main/java/X.kt", data))
 
+    def test_the_corpus_is_scanned_with_every_rule(self):
+        data = b'; host = 192.168.7.23\n; apikey = "abcdef1234567890"\n; mail = jo@somewhere.org\n'
+        self.assertEqual(rules("orca/a.gcode", data), rules("tests/corpus/orca/a.gcode", data))
+        self.assertIn("private network address", rules("tests/corpus/orca/a.gcode", data))
+        self.assertIn("secret assignment", rules("tests/corpus/orca/a.gcode", data))
+        self.assertIn("e-mail address", rules("tests/corpus/orca/a.gcode", data))
+
     def test_keystores_flagged_except_the_public_debug_key(self):
         self.assertIn("keystore or key file", rules("release.jks", b"x"))
         self.assertIn("keystore or key file", rules("local.properties", b"x"))
