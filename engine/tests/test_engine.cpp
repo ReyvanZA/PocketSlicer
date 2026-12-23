@@ -19,6 +19,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <tuple>
 #include <limits>
 #include <map>
 #include <sstream>
@@ -2504,4 +2505,83 @@ TEST_CASE("the bridge duplicates, arranges and removes copies as edits")
     const std::string json = bridge::place_model(engine, 0, false, 1., true, "x,0,0");
     CHECK(json.find("\"ok\":false") != std::string::npos);
     CHECK(json.find("last copy") != std::string::npos);
+}
+
+TEST_CASE("settings given to an object by hand reach the slice, and loading the model again drops them")
+{
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.set_option("print_sequence", "by layer"));
+    TempFile plain("hand_plain.gcode"), fine("hand_fine.gcode"), hollow("hand_hollow.gcode"), again("hand_again.gcode");
+    auto     base = engine.slice_to_file(plain.str());
+    INFO(base.error);
+    REQUIRE(base.ok);
+    CHECK(read_file(plain.str()).find(";TYPE:Sparse infill") != std::string::npos);
+
+    std::string error = "left over";
+    REQUIRE(engine.set_object_setting(0, Engine::OBJECT_LAYER_HEIGHT, 0.1, &error));
+    CHECK(error.empty());
+    auto thin = engine.slice_to_file(fine.str());
+    INFO(thin.error);
+    REQUIRE(thin.ok);
+    CHECK(thin.layer_count > base.layer_count * 3 / 2);
+
+    // The last value of a setting counts; infill 0 leaves no sparse infill.
+    REQUIRE(engine.set_object_setting(0, Engine::OBJECT_LAYER_HEIGHT, 0.2));
+    REQUIRE(engine.set_object_setting(0, Engine::OBJECT_INFILL, 0.));
+    REQUIRE(engine.set_object_setting(0, Engine::OBJECT_WALLS, 4.));
+    REQUIRE(engine.set_object_setting(0, Engine::OBJECT_SUPPORTS, 2.));
+    auto none = engine.slice_to_file(hollow.str());
+    INFO(none.error);
+    REQUIRE(none.ok);
+    CHECK(none.layer_count == base.layer_count);
+    CHECK(read_file(hollow.str()).find(";TYPE:Sparse infill") == std::string::npos);
+
+    REQUIRE(engine.load_model(CUBE).ok);
+    auto back = engine.slice_to_file(again.str());
+    INFO(back.error);
+    REQUIRE(back.ok);
+    CHECK(without_timestamp(read_file(again.str())) == without_timestamp(read_file(plain.str())));
+}
+
+TEST_CASE("settings for an object refuse what makes no sense and leave the object as it was")
+{
+    Engine none;
+    std::string error;
+    CHECK_FALSE(none.set_object_setting(0, Engine::OBJECT_WALLS, 3., &error));
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    for (const auto &bad : std::vector<std::tuple<size_t, int, double>>{
+             {1, Engine::OBJECT_WALLS, 3.}, {0, 0, 3.}, {0, 9, 3.}, {0, Engine::OBJECT_LAYER_HEIGHT, 0.},
+             {0, Engine::OBJECT_LAYER_HEIGHT, std::nan("")}, {0, Engine::OBJECT_WALLS, 2.5}, {0, Engine::OBJECT_WALLS, -1.},
+             {0, Engine::OBJECT_INFILL, 101.}, {0, Engine::OBJECT_SUPPORTS, 3.}}) {
+        error.clear();
+        INFO(std::get<1>(bad) << " " << std::get<2>(bad));
+        CHECK_FALSE(engine.set_object_setting(std::get<0>(bad), std::get<1>(bad), std::get<2>(bad), &error));
+        CHECK_FALSE(error.empty());
+    }
+    // A layer height the printer cannot make is refused when the slice starts, with the object named.
+    REQUIRE(engine.set_object_setting(0, Engine::OBJECT_LAYER_HEIGHT, 5.));
+    TempFile out("hand_too_thick.gcode");
+    auto     s = engine.slice_to_file(out.str());
+    CHECK_FALSE(s.ok);
+    CHECK(s.error.find("layer height") != std::string::npos);
+}
+
+TEST_CASE("the bridge sets object settings as edits")
+{
+    namespace bridge = pocketslicer::bridge;
+    Engine engine;
+    REQUIRE(engine.load_profile(PROJECT).ok);
+    REQUIRE(engine.load_model(CUBE).ok);
+    REQUIRE(engine.set_option("print_sequence", "by layer"));
+    CHECK(bridge::place_model(engine, 0, false, 1., true, "s,0,0,1,0.1;s,0,0,2,3;s,0,0,3,20;s,0,0,4,1") == "{\"ok\":true,\"error\":\"\"}");
+    for (const char *bad : {"s,0,1,1,0.1", "s,0,0,9,1", "s,0,0,1", "s,0,0,1,0.1,5", "s,2,0,1,0.1"}) {
+        REQUIRE(engine.load_model(CUBE).ok);
+        const std::string json = bridge::place_model(engine, 0, false, 1., true, bad);
+        INFO(bad);
+        CHECK(json.find("\"ok\":false") != std::string::npos);
+    }
 }

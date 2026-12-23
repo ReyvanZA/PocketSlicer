@@ -39,13 +39,14 @@ data class ProfileBasics(
     val checked: Map<String, String> = emptyMap(),
     val manualSupport: Boolean = false,
     val printByObject: Boolean = false,
+    val infill: Double = DEFAULT_INFILL,
 ) {
     companion object {
         val KEYS = listOf(
             "layer_height", "min_layer_height", "max_layer_height", "nozzle_diameter",
             "line_width", "outer_wall_line_width", "inner_wall_line_width", "wall_loops",
             "enable_support", "support_type", "support_style", "support_on_build_plate_only",
-            "support_base_pattern_spacing", "print_sequence",
+            "support_base_pattern_spacing", "print_sequence", "sparse_infill_density",
         ) + SettingChecks.KEYS.filter { it != "layer_height" }
 
         val OWNED_KEYS = setOf(
@@ -91,6 +92,7 @@ data class ProfileBasics(
                 checked = SettingChecks.KEYS.mapNotNull { k -> values[k]?.let { k to it } }.toMap(),
                 manualSupport = text("support_type").endsWith(MANUAL),
                 printByObject = text("print_sequence") == BY_OBJECT,
+                infill = text("sparse_infill_density").removeSuffix("%").trim().toDoubleOrNull()?.takeIf { it in 0.0..100.0 } ?: DEFAULT_INFILL,
             )
         }
 
@@ -107,6 +109,7 @@ data class ProfileBasics(
 
         private const val AUTO_WIDTH = 1.05
         private const val MANUAL = "(manual)"
+        const val DEFAULT_INFILL = 15.0
         const val BY_OBJECT = "by object"
         const val BY_LAYER = "by layer"
     }

@@ -194,6 +194,12 @@
     <string name="tool_duplicate">Duplizieren</string>
     <string name="tool_remove_copy">Kopie entfernen</string>
     <string name="tool_arrange">Anordnen</string>
+    <string name="object_edit_title">Einstellungen für %1$s</string>
+    <string name="object_edit_help">Sie gelten für dieses Objekt und alle seine Kopien, vor dem Profil und vor den Einstellungen, die sein Projekt ihm gab.</string>
+    <string name="object_edit_infill">Füllung</string>
+    <string name="object_edit_apply">Anwenden</string>
+    <string name="object_edit_button">Einstellungen</string>
+    <string name="object_edit_changed">Hier eigene Einstellungen</string>
     <string name="calibration_single">Ein Kalibrierdruck ist ein einzelnes Objekt und kann nicht kopiert oder angeordnet werden.</string>
     <string name="edits_no_room">Dafür war auf dem Druckbett kein Platz. Die Änderung wurde zurückgenommen.</string>
     <string name="auto_orient_done">Für weniger Stützen gedreht: Überhang %1$d %% → %2$d %%. „Rückgängig“ stellt die vorherige Lage wieder her.</string>

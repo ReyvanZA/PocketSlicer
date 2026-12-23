@@ -168,7 +168,7 @@ we learn from your feedback.
 | 6 | Lay a tapped face on the bed, and move and rotate objects in the 3D view (copies and automatic arrange came later, row 34) | Done |
 | 7 | Several saved Orca profiles, with quick switching from the main screen | Done |
 | 8 | Nightly soak test on an emulator | On hold |
-| 9 | Per-object settings from a 3MF: the settings that a project's objects, parts, modifiers and height ranges carry themselves are used in the slice and listed on the model card, with a switch to slice everything with the one profile instead (they are not edited on the phone) | Done |
+| 9 | Per-object settings from a 3MF: the settings that a project's objects, parts, modifiers and height ranges carry themselves are used in the slice and listed on the model card, with a switch to slice everything with the one profile instead (editing them on the phone came later, row 35) | Done |
 | 10 | Import STEP models (.step and .stp, meshed with OrcaSlicer's CAD kernel at its usual detail; an assembly opens as one object with a part for each solid; a progress line with Cancel while the file is read. No detail setting, no STEP export) | Done |
 | 11 | Travel moves in the G-code preview: a "Show travel moves" box under the layer slider draws the moves where the nozzle does not print, as thin blue lines, for the layers that are shown | Done |
 | 12 | Pause, resume and cancel a print from the phone, with a confirmation before cancel (on the Print screen) | Done |
@@ -194,6 +194,7 @@ we learn from your feedback.
 | 32 | Beta 6: the release that carries the seven new features (OBJ, per-object settings, tablet layout, OctoPrint, calibration prints, STEP, translations). Published as v0.9.0-beta.6 on 2026-12-23 | Done |
 | 33 | Print order on the Slice screen: print all objects layer by layer, or one object after the other (OrcaSlicer's "print sequence"), with a note that objects need room around them when printed one by one | Done |
 | 34 | Duplicate objects and arrange them: Duplicate adds a copy of the chosen object in the nearest free place, Remove copy takes one away (an object keeps one), and Arrange places every copy on the plate apart from the others with the gaps OrcaSlicer's own Arrange keeps (more room when printing object by object). Copies keep the object's settings, undo works, a copy that does not fit is taken back with a notice | In progress |
+| 35 | Edit an object's settings on the phone: a Settings button on each object of the model card opens layer height, walls, infill and supports for that object (all of its copies), over the profile and over what its project gave it; applied together, undone with Undo, kept with the session. Other settings, parts, modifiers and height ranges are still read-only | In progress |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, sending to PrusaLink, and Play Store or F-Droid distribution.

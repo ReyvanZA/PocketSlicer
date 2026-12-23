@@ -24,6 +24,19 @@ sealed interface ModelEdit {
         override val copy = 0
     }
 
+    // A setting that the person gives one object (all of its copies), over the profile and over what a
+    // project's object carries. The engine reads the value in the unit of its knob.
+    data class SetObject(override val objectIndex: Int, val knob: Knob, val value: Double) : ModelEdit {
+        override val copy: Int get() = 0
+    }
+
+    enum class Knob(val id: Int, val min: Double, val max: Double, val whole: Boolean) {
+        LAYER_HEIGHT(1, 0.01, 10.0, false),
+        WALLS(2, 0.0, 50.0, true),
+        INFILL(3, 0.0, 100.0, false),
+        SUPPORTS(4, 0.0, 2.0, true),
+    }
+
     // These can fail for lack of room on the plate, which the other edits cannot.
     val needsRoom: Boolean get() = this is Duplicate || this is Arrange
 
@@ -39,6 +52,7 @@ sealed interface ModelEdit {
                 is Duplicate -> "d,${e.objectIndex},${e.copy}"
                 is Remove -> "x,${e.objectIndex},${e.copy}"
                 Arrange -> "a,0,0"
+                is SetObject -> "s,${e.objectIndex},0,${e.knob.id},${num(e.value)}"
             }
         }
 
@@ -58,6 +72,10 @@ sealed interface ModelEdit {
                         "d" -> { require(v.isEmpty()); Duplicate(o, c) }
                         "x" -> { require(v.isEmpty()); Remove(o, c) }
                         "a" -> { require(v.isEmpty() && o == 0 && c == 0); Arrange }
+                        "s" -> {
+                            require(v.size == 2 && c == 0)
+                            SetObject(o, Knob.entries.first { it.id.toDouble() == v[0] }, v[1])
+                        }
                         else -> throw IllegalArgumentException("Unknown edit")
                     }
                 }
@@ -71,6 +89,7 @@ sealed interface ModelEdit {
             is Rotate -> e.degrees.isFinite()
             is Move -> e.dx.isFinite() && e.dy.isFinite()
             is Duplicate, is Remove, Arrange -> true
+            is SetObject -> e.copy == 0 && e.value.isFinite() && e.value in e.knob.min..e.knob.max && (!e.knob.whole || e.value == Math.floor(e.value))
         }
 
         private fun num(v: Double): String = java.math.BigDecimal(v).round(java.math.MathContext(9)).stripTrailingZeros().toPlainString()
@@ -85,6 +104,9 @@ fun List<ModelEdit>.withEdit(edit: ModelEdit): List<ModelEdit> {
         if (last is ModelEdit.Rotate && edit is ModelEdit.Rotate) return dropLast(1).append(ModelEdit.Rotate(edit.objectIndex, edit.copy, last.degrees + edit.degrees))
     }
     if (last == ModelEdit.Arrange && edit == ModelEdit.Arrange) return this
+    if (last is ModelEdit.SetObject && edit is ModelEdit.SetObject && last.objectIndex == edit.objectIndex && last.knob == edit.knob) {
+        return dropLast(1).append(edit)
+    }
     if (size >= ModelEdit.MAX_EDITS) return this
     return append(edit)
 }

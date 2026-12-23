@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.reyvanza.pocketslicer.R
+import io.github.reyvanza.pocketslicer.engine.ModelEdit
 import io.github.reyvanza.pocketslicer.engine.ObjectSetting
 import io.github.reyvanza.pocketslicer.engine.ObjectSummary
 import io.github.reyvanza.pocketslicer.engine.PlateInfo
@@ -70,6 +71,7 @@ fun ModelDetails(
     onScaleToFit: () -> Unit = {},
     onUseObjectSettings: (Boolean) -> Unit = {},
     onCalibrationResult: () -> Unit = {},
+    onObjectEdits: (List<ModelEdit>) -> Unit = {},
 ) {
     val model = state.model ?: return
     val inspection = state.inspection
@@ -93,7 +95,33 @@ fun ModelDetails(
                 }
             }
         }
-        for (o in inspection.info.objects) ObjectLine(o)
+        val basics = (state.profile as? ProfileState.Loaded)?.basics
+        var editing by rememberSaveable { mutableStateOf<Int?>(null) }
+        inspection.info.objects.forEachIndexed { place, o ->
+            ObjectLine(
+                o,
+                edited = place in ObjectEdits.edited(state.edits),
+                onEdit = if (basics != null && model.calibration == null && enabled) ({ editing = place }) else null,
+            )
+        }
+        val target = editing?.let { place -> inspection.info.objects.getOrNull(place)?.let { place to it } }
+        if (target != null && basics != null) {
+            val (place, o) = target
+            val start = ObjectEdits.current(
+                basics, state.settings, if (state.useObjectSettings) state.objectSettings else emptyList(),
+                inspection.info.objects, place, state.edits,
+            )
+            ObjectEditDialog(
+                name = o.name,
+                basics = basics,
+                start = start,
+                onApply = { chosen ->
+                    editing = null
+                    onObjectEdits(ObjectEdits.changes(place, start, chosen))
+                },
+                onDismiss = { editing = null },
+            )
+        }
         val totalRam = totalMemory()
         if (LargeModel.isLarge(inspection.info.objects, totalRam)) {
             Text(
@@ -204,7 +232,7 @@ private fun PlateChoice(plate: PlateInfo, thumbnail: ImageBitmap?, selected: Boo
 }
 
 @Composable
-private fun ObjectLine(o: ObjectSummary) {
+private fun ObjectLine(o: ObjectSummary, edited: Boolean = false, onEdit: (() -> Unit)? = null) {
     val details = buildList {
         add(Format.dimensions(o.sizeX, o.sizeY, o.sizeZ))
         if (o.parts > 1) add(pluralStringResource(R.plurals.object_parts, o.parts, o.parts))
@@ -212,13 +240,19 @@ private fun ObjectLine(o: ObjectSummary) {
         if (o.instances > 1) add(pluralStringResource(R.plurals.object_copies, o.instances, o.instances))
         add(stringResource(if (o.fits) R.string.object_fits else R.string.object_too_big))
     }
-    Column(Modifier.fillMaxWidth().testTag("object")) {
-        Text(o.name, style = MaterialTheme.typography.bodyMedium)
-        Text(
-            details.joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (o.fits) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-        )
+    Row(Modifier.fillMaxWidth().testTag("object"), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(o.name, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                details.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (o.fits) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+            )
+            if (edited) Text(stringResource(R.string.object_edit_changed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        }
+        if (onEdit != null) {
+            TextButton(onClick = onEdit, modifier = Modifier.testTag("editObject")) { Text(stringResource(R.string.object_edit_button)) }
+        }
     }
 }
 

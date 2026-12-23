@@ -49,8 +49,8 @@ decisions the code depends on.
   with the settings; a slice takes the placement from the first and the settings from the second
   (`engine/src/engine.cpp`: `reduce_to_scope`, `model_for_print`). A switch on the model card,
   "Use this project's object settings" (on for every newly opened project), slices with the one
-  profile instead, exactly as before this feature. The card lists the settings read-only; they are
-  not edited on the phone. A setting the chosen profile cannot print (for example an object's own
+  profile instead, exactly as before this feature. The card lists the settings read-only; editing a few of them on the phone
+  was added on 2026-12-23, see below. A setting the chosen profile cannot print (for example an object's own
   layer height above the nozzle size) fails the slice with an error that names the object.
 
 - Print order (Rey, 2026-12-23): the settings card on Slice has "Layer by layer" and "Object by
@@ -72,6 +72,16 @@ decisions the code depends on.
   new copy among the others, Arrange moves them all. Up to 64 copies on a plate. A copy or an arrangement
   that does not fit fails the preview, and the app takes back only that edit with a notice. The
   project's own object settings follow the copies. Calibration prints cannot be copied.
+
+- Editing an object's settings on the phone (Rey, 2026-12-23): each object on the model card has a
+  Settings button with layer height, walls, sparse infill and supports (off, normal, tree). A choice is
+  one more edit in the list that the 3D view tools use (`s,<object>,0,<setting>,<value>`, undo and
+  session saving come with it), so it is replayed after the model is loaded. The engine puts it on the
+  object's own config over the profile and over the project's own value (`Engine::set_object_setting`),
+  also when the project's settings are switched off, and checks it like a project's value (a layer
+  height the nozzle cannot make fails the slice with the object's name). It applies to all copies
+  of the object. Settings for parts, modifiers and height ranges stay read-only. Changing plate, lay
+  flat, scale or centring clears these edits with the others.
 
 - Tablet and landscape layout (Rey, 2026-12-22): a narrow window (a phone held upright, a narrow
   split screen) keeps the layout above. From 600 dp wide (a tablet, an unfolded foldable, a phone on

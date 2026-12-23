@@ -34,6 +34,7 @@
 #include <exception>
 #include <filesystem>
 #include <istream>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -1070,8 +1071,25 @@ struct Engine::Impl
     std::string sync_calibration();
     void        show_calibration(Model built, const detail::CalibrationShape &shape);
 
-    // The model to slice: `model`, or the project's own with the copies placed as in `model`.
+    // What the person set for an object by hand (Engine::set_object_setting), by the object's place in
+    // the model. It goes over the profile and over the project's own.
+    std::map<size_t, DynamicPrintConfig> object_edits;
+
     Model model_for_print() const
+    {
+        Model out = model_for_print_without_edits();
+        for (const auto &[index, edited] : object_edits) {
+            if (index >= out.objects.size())
+                continue;
+            DynamicPrintConfig merged = out.objects[index]->config.get();
+            merged.apply(edited, true);
+            out.objects[index]->config.assign_config(std::move(merged));
+        }
+        return out;
+    }
+
+    // The model to slice: `model`, or the project's own with the copies placed as in `model`.
+    Model model_for_print_without_edits() const
     {
         if (!slices_object_settings() || project->objects.size() != model.objects.size())
             return model;
@@ -1110,6 +1128,7 @@ struct Engine::Impl
 
     void reset_model()
     {
+        object_edits.clear();
         model.clear_objects();
         model.clear_materials();
         model_loaded = false;
@@ -1829,6 +1848,60 @@ bool Engine::arrange(std::string *error)
     return true;
 }
 
+bool Engine::set_object_setting(size_t object, int setting, double value, std::string *error)
+{
+    Impl &d = *m_impl;
+    if (error)
+        error->clear();
+    if (!d.model_loaded || d.calibration)
+        return report(error, "There is no model to change");
+    if (!std::isfinite(value))
+        return report(error, "That is not a number");
+    ModelObject *found = nullptr;
+    size_t       i     = 0;
+    if (!find_plate_copy(d, object, 0, found, i))
+        return report(error, "There is no such object");
+    const size_t index = size_t(std::find(d.model.objects.begin(), d.model.objects.end(), found) - d.model.objects.begin());
+    std::vector<std::pair<std::string, std::string>> set;
+    auto number = [](double v, int digits) {
+        char text[64];
+        std::snprintf(text, sizeof text, "%.*f", digits, v);
+        return std::string(text);
+    };
+    switch (setting) {
+    case OBJECT_LAYER_HEIGHT:
+        if (value < 0.01 || value > 10.)
+            return report(error, "The layer height must be between 0.01 and 10 mm");
+        set.emplace_back("layer_height", number(value, 4));
+        break;
+    case OBJECT_WALLS:
+        if (value < 0. || value > 50. || value != std::floor(value))
+            return report(error, "The number of walls must be a whole number from 0 to 50");
+        set.emplace_back("wall_loops", number(value, 0));
+        break;
+    case OBJECT_INFILL:
+        if (value < 0. || value > 100.)
+            return report(error, "The infill must be between 0 and 100 percent");
+        set.emplace_back("sparse_infill_density", number(value, 2) + "%");
+        break;
+    case OBJECT_SUPPORTS:
+        if (value != 0. && value != 1. && value != 2.)
+            return report(error, "Supports are 0 (off), 1 (normal) or 2 (tree)");
+        set.emplace_back("enable_support", value == 0. ? "0" : "1");
+        if (value != 0.)
+            set.emplace_back("support_type", value == 1. ? "normal(auto)" : "tree(auto)");
+        break;
+    default: return report(error, "Unknown setting");
+    }
+    DynamicPrintConfig edited = d.object_edits.count(index) ? d.object_edits[index] : DynamicPrintConfig();
+    ConfigSubstitutionContext ctx(ForwardCompatibilitySubstitutionRule::Disable);
+    for (const auto &[key, text] : set)
+        if (!is_kept_setting(key, SettingsOf::Object) || !edited.set_deserialize_nothrow(key, text, ctx))
+            return report(error, "Invalid value for " + key + ": " + text);
+    d.object_edits[index] = std::move(edited);
+    return true;
+}
+
 bool Engine::scale(double factor)
 {
     Impl &d = *m_impl;
@@ -2304,7 +2377,7 @@ std::optional<std::string> Engine::Impl::prepare_print(Print &print, Model &mode
     const bool own_settings = d.slices_object_settings();
     // A project's settings were made for another profile and are checked against this one. A
     // calibration print's are made from this one.
-    if (own_settings && !d.calibration) {
+    if ((own_settings || !d.object_edits.empty()) && !d.calibration) {
         d.check_object_settings(model, config, messages);
         if (!messages.empty())
             return messages.front().text;

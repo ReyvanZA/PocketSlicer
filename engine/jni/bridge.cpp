@@ -380,6 +380,7 @@ bool apply_edit(Engine &engine, const std::string &edit, std::string &why)
     case 'd': return v.empty() && engine.duplicate_copy(o, c, &why);
     case 'x': return v.empty() && engine.remove_copy(o, c, &why);
     case 'a': return v.empty() && engine.arrange(&why);
+    case 's': return v.size() == 2 && c == 0 && engine.set_object_setting(o, int(v[0]), v[1], &why);
     default: return false;
     }
 }

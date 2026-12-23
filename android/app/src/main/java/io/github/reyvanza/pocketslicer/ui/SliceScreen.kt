@@ -628,6 +628,7 @@ private fun ModelPanel(
                         onScaleToFit = controller::scaleToFit,
                         onUseObjectSettings = controller::setUseObjectSettings,
                         onCalibrationResult = onCalibrationResult,
+                        onObjectEdits = { controller.editAll(it) },
                     )
                     Messages(state.notices)
                 }

@@ -583,10 +583,25 @@ class SliceController(
         val selected = when (edit) {
             is ModelEdit.Duplicate -> CopyRef(edit.objectIndex, s.inspection?.info?.objects?.getOrNull(edit.objectIndex)?.instances ?: (edit.copy + 1))
             is ModelEdit.Remove -> CopyRef(edit.objectIndex, maxOf(0, edit.copy - 1))
-            ModelEdit.Arrange -> s.selectedCopy
+            ModelEdit.Arrange, is ModelEdit.SetObject -> s.selectedCopy
             else -> CopyRef(edit.objectIndex, edit.copy)
         }
         _state.update { it.copy(edits = next, selectedCopy = selected, phase = staleResult(it.phase)) }
+        inspect()
+        return true
+    }
+
+    // Several edits made together, such as the settings of one object from its dialog, with one new view.
+    fun editAll(edits: List<ModelEdit>): Boolean {
+        val s = _state.value
+        if (busy || s.model == null || s.inspecting || edits.isEmpty() || isCalibration) return false
+        var next = s.edits
+        for (e in edits) next = next.withEdit(e)
+        if (next == s.edits) {
+            if (next.size >= ModelEdit.MAX_EDITS) _state.update { it.copy(message = Texts.of(R.string.edits_too_many)) }
+            return false
+        }
+        _state.update { it.copy(edits = next, phase = staleResult(it.phase)) }
         inspect()
         return true
     }

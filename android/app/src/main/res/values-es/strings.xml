@@ -202,6 +202,12 @@
     <string name="tool_duplicate">Duplicar</string>
     <string name="tool_remove_copy">Quitar copia</string>
     <string name="tool_arrange">Organizar</string>
+    <string name="object_edit_title">Ajustes de %1$s</string>
+    <string name="object_edit_help">Se aplican a este objeto y a todas sus copias, por encima del perfil y de los ajustes que le dio su proyecto.</string>
+    <string name="object_edit_infill">Relleno</string>
+    <string name="object_edit_apply">Aplicar</string>
+    <string name="object_edit_button">Ajustes</string>
+    <string name="object_edit_changed">Ajustes propios definidos aquí</string>
     <string name="calibration_single">Una impresión de calibración es un solo objeto y no se puede copiar ni organizar.</string>
     <string name="edits_no_room">No había sitio en la cama para eso. Se deshizo el cambio.</string>
     <string name="auto_orient_done">Girado para usar menos soportes: voladizo %1$d %% → %2$d %%. «Deshacer» lo revierte.</string>
