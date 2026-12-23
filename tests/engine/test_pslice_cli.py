@@ -12,7 +12,7 @@ from tools import gcode_diff
 from tools import make_corpus
 
 ROOT = Path(__file__).resolve().parents[2]
-CORPUS = ROOT / "test-corpus"
+CORPUS = ROOT / "tests/corpus"
 CUBE = CORPUS / "generated" / "cube_20mm.stl"
 OVERSIZED = CORPUS / "generated" / "oversized_300mm.stl"
 PROJECT = CORPUS / "orca" / "ender3pro_profile.3mf"

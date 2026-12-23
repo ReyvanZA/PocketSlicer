@@ -6,7 +6,7 @@ add_executable(engine_tests test_engine.cpp test_stdlib_compat.cpp test_bridge.c
 target_include_directories(engine_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../compat" "${CMAKE_CURRENT_SOURCE_DIR}/../src")
 target_link_libraries(engine_tests PRIVATE pocketslicer_engine pocketslicer_bridge Catch2::Catch2WithMain)
 target_compile_definitions(engine_tests PRIVATE
-    PS_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../test-corpus"
+    PS_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../tests/corpus"
     PS_RESOURCES_DIR="${SLIC3R_RESOURCES_DIR}"
     PS_CALIBRATION_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../resources/calib")
 add_test(NAME engine_tests COMMAND engine_tests)

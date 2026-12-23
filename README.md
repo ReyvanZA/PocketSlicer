@@ -8,6 +8,8 @@
 
 No computer, no cloud, no account. Open an STL, OBJ, STEP or 3MF, tap Slice, and send the G-code to your printer.
 
+**English** · [Deutsch](docs/readme/README.de.md) · [Français](docs/readme/README.fr.md) · [Español](docs/readme/README.es.md) · [Nederlands](docs/readme/README.nl.md) · [简体中文](docs/readme/README.zh-CN.md)
+
 [![Download the beta](https://img.shields.io/github/v/release/ReyvanZA/PocketSlicer?include_prereleases&label=download%20beta&color=1F6F5C)](https://github.com/ReyvanZA/PocketSlicer/releases)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-1F6F5C)
 [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-1F6F5C)](LICENSE)
@@ -121,11 +123,11 @@ adb install -r PocketSlicer-<version>.apk
 
 1. **Bring your settings over (once).** In OrcaSlicer on your computer, open a project that prints
    well on your printer and save it (**File → Save Project**, a `.3mf`), or keep any G-code it sliced.
-   Copy that file to the phone, then in PocketSlicer tap **Change → Import from OrcaSlicer** and pick it.
+   Copy that file to the phone, then in PocketSlicer open **⋮ → Manage profiles**, tap **Import from OrcaSlicer** and pick it.
    PocketSlicer comes with an Ender 3 Pro profile, so you can also try it straight away.
 2. **Open a model.** Tap **Open model**, or open an STL, OBJ, STEP or 3MF from your downloads with PocketSlicer.
 3. **Check the plate.** Too big or drawn in inches? One tap fixes it: **Scale to fit** or **Inches → mm**.
-   Open the **3D view** tab on Prepare to see it on the bed.
+   The 3D view on **Prepare** shows it on the bed.
 4. **Slice.** Tap **Slice** at the bottom, then **Preview** to go through the G-code layer by layer, coloured by
    feature (walls, infill, supports). Then **Save G-code** or **Share G-code** to put it on the
    printer's SD card, a USB stick or your printer's web interface, or send it to a Klipper printer
@@ -188,6 +190,7 @@ we learn from your feedback.
 | 28 | Calibration prints: temperature tower, flow rate pass 1 and 2, pressure advance tower and retraction tower from the ⋮ menu, made by the engine from OrcaSlicer's own models and rules, sliced and sent like any model; "Save result…" writes the value read off the print into the material or printer profile, after showing old and new | Done |
 | 29 | Translations: German, French, Spanish, Dutch and Simplified Chinese next to English, following the phone's language or a language chosen for the app (Android 13 and newer); setting names, help texts and choices come from OrcaSlicer's own translations. The app's own texts are AI translations, checked by an AI translation back to English made without the original; no native speaker has read them yet | Done |
 | 30 | Clear button in the Log screen: empties the log view, crash reports included, so only what happens from then on is shown until the app is closed (Refresh keeps it that way) | Done |
+| 31 | Tidier repository and a README in the app's six languages: the repository root holds only the README, licence and top-level folders (test corpus is now `tests/corpus`, the third-party notices are in `docs/`), and the README exists in English, German, French, Spanish, Dutch and Simplified Chinese ([docs/readme](docs/readme)) with a language switcher at the top. The translations were checked by an AI translation back to English made without the original | Done |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, sending to PrusaLink, and Play Store or F-Droid distribution.
@@ -209,7 +212,7 @@ tested on a real phone.
 ## Licence
 
 PocketSlicer is free software under the GNU Affero General Public License v3.0, the same as
-OrcaSlicer. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+OrcaSlicer. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).
 
 PocketSlicer is powered by the OrcaSlicer engine. It is not affiliated with or endorsed by the
 OrcaSlicer project.

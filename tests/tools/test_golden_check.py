@@ -62,13 +62,13 @@ class ManifestTests(unittest.TestCase):
             gc.read_manifest(self.write("a\tm\t-\tg\na\tn\t-\th\n"))
 
     def test_repository_manifest_is_valid(self):
-        entries = gc.read_manifest(ROOT / "test-corpus" / "golden" / "manifest.tsv")
+        entries = gc.read_manifest(ROOT / "tests/corpus" / "golden" / "manifest.tsv")
         self.assertTrue(entries)
         for _, model, profile, golden, _mode in entries:
-            self.assertTrue((ROOT / "test-corpus" / model).exists(), model)
-            self.assertTrue((ROOT / "test-corpus" / golden).exists(), golden)
+            self.assertTrue((ROOT / "tests/corpus" / model).exists(), model)
+            self.assertTrue((ROOT / "tests/corpus" / golden).exists(), golden)
             if profile:
-                self.assertTrue((ROOT / "test-corpus" / profile).exists(), profile)
+                self.assertTrue((ROOT / "tests/corpus" / profile).exists(), profile)
 
 class CheckTests(unittest.TestCase):
     def setUp(self):

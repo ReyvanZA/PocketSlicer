@@ -1,7 +1,7 @@
 # PocketSlicer Android app
 
 Kotlin and Jetpack Compose. Open an STL, OBJ, STEP or 3MF, slice it with a profile, save or share the G-code.
-The built-in profile is Rey's Ender 3 Pro desktop project (`test-corpus/orca/ender3pro_profile.3mf`);
+The built-in profile is Rey's Ender 3 Pro desktop project (`tests/corpus/orca/ender3pro_profile.3mf`);
 more are imported from OrcaSlicer desktop files (Phase 4). Quick settings (from Phase 7) change the
 layer height, the number of walls and the supports on top of the profile.
 
@@ -97,7 +97,7 @@ owner says otherwise.
 ### About, licence and crash reports
 
 The About screen (from the main screen) shows the version and the commit it was built from, the
-"Powered by the OrcaSlicer engine" credit, the AGPL-3.0 licence and `THIRD_PARTY_NOTICES.md`
+"Powered by the OrcaSlicer engine" credit, the AGPL-3.0 licence and `docs/THIRD_PARTY_NOTICES.md`
 (both packed from the repository root), and a link to the source. Crash reports are off by default;
 when the user turns them on, crashes of either process and the process ends Android records
 (native engine crashes, out of memory) are kept as text files on the phone, at most ten, and leave

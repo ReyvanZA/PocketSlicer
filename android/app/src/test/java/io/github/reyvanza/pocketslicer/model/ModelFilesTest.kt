@@ -23,7 +23,7 @@ class ModelFilesTest {
         it[83] = ((triangles shr 24) and 0xFF).toByte()
     }
 
-    private val corpus = File("../../test-corpus/generated")
+    private val corpus = File("../../tests/corpus/generated")
 
     @Test
     fun detectsTheCorpusStls() {
@@ -35,7 +35,7 @@ class ModelFilesTest {
 
     @Test
     fun detectsTheCorpus3mf() {
-        val f = File("../../test-corpus/orca/ender3pro_profile.3mf")
+        val f = File("../../tests/corpus/orca/ender3pro_profile.3mf")
         val header = f.readBytes().copyOf(ModelFiles.HEADER_BYTES)
         assertEquals(ModelType.THREE_MF, ModelFiles.detect(f.name, header, f.length()))
         assertEquals(ModelType.THREE_MF, ModelFiles.detect(null, header, f.length()))
@@ -283,7 +283,7 @@ class ModelFilesTest {
 
     @Test
     fun plateThumbnailsComeFromTheProject() {
-        val project = File("../../test-corpus/generated/project_two_plates.3mf")
+        val project = File("../../tests/corpus/generated/project_two_plates.3mf")
         val second = ModelFiles.plateThumbnail(project, 1)!!
         assertArrayEquals(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte()), second.copyOf(4))
         assertNull(ModelFiles.plateThumbnail(project, 2))
@@ -292,7 +292,7 @@ class ModelFilesTest {
 
     @Test
     fun filesWithoutThumbnailsGiveNone() {
-        assertNull(ModelFiles.plateThumbnail(File("../../test-corpus/generated/cube_20mm.stl"), 0))
+        assertNull(ModelFiles.plateThumbnail(File("../../tests/corpus/generated/cube_20mm.stl"), 0))
         assertNull(ModelFiles.plateThumbnail(File(tmp.root, "missing.3mf"), 0))
         val zip = tmp.newFile("empty.3mf")
         java.util.zip.ZipOutputStream(zip.outputStream()).use { it.putNextEntry(java.util.zip.ZipEntry("3D/3dmodel.model")); it.write(1) }

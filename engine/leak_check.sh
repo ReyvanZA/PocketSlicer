@@ -3,7 +3,7 @@ set -euo pipefail
 
 PSLICE=$(realpath "$1")
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-CORPUS="$ROOT/test-corpus"
+CORPUS="$ROOT/tests/corpus"
 PROFILE="$CORPUS/orca/ender3pro_profile.3mf"
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT

@@ -70,7 +70,8 @@ UNQUOTED_SECRET = re.compile(
     rb"(?![\$\{<(%@\"'#\r\n])[^\s,;]{8,}[ \t]*$")
 CONFIG_FILE = re.compile(r"(?i)(?:\.(?:properties|env|ya?ml|ini|cfg|conf|toml|sh)|(?:^|/)\.env[\w.]*)$")
 # Tests and test sources use made-up addresses and keys on purpose (they test the log redaction).
-TEST_SOURCE = re.compile(r"(?:^|/)(?:src/(?:test|androidTest)|tests)/")
+# The corpus holds real projects and G-code, so every rule applies there.
+TEST_SOURCE = re.compile(r"(?:^|/)(?:src/(?:test|androidTest)|tests(?!/corpus/))/")
 TEST_OK_RULES = {"secret assignment", "private key", "e-mail address", "private network address", "local hostname", "credentials in a URL"}
 KEYSTORE_NAMES = re.compile(r"(?i)\.(?:jks|p12|pfx|pem|keystore|key|ppk)$|(?:^|/)(?:\.env|id_rsa|id_ed25519|google-services\.json|local\.properties)$")
 

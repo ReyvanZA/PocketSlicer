@@ -14,4 +14,4 @@
   reviewed suppression file with a comment explaining each entry.
 - Never use "Orca" in the app name or branding. Credit: "Powered by the OrcaSlicer engine".
 - Test models: generated ones come from `tools/make_corpus.py`. Real Orca/Bambu 3MFs live in
-  `test-corpus/orca/`.
+  `tests/corpus/orca/`.

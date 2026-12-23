@@ -4,7 +4,7 @@
 Usage:
     python3 tools/golden_check.py --pslice build/engine/pslice [--only NAME] [--keep DIR]
 
-The manifest is test-corpus/golden/manifest.tsv. Each row names a model, an
+The manifest is tests/corpus/golden/manifest.tsv. Each row names a model, an
 optional profile ("-" means the model's own project settings) and the golden
 G-code exported by OrcaSlicer desktop. Exit status: 0 when every model matches,
 1 when any differs or fails to slice, 2 on a usage error.
@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CORPUS = ROOT / "test-corpus"
+CORPUS = ROOT / "tests/corpus"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gcode_close
 import gcode_diff
