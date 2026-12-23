@@ -71,10 +71,11 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(gate.memory_lines(logcat), ["cycle 1: engine pid 9 rss 100 KiB"])
 
 class FakeAdb:
-    def __init__(self, installed=False, instrument=None, app_locales=""):
+    def __init__(self, installed=False, instrument=None, app_locales="", system=None):
         self.calls = []
         self.installed = installed
         self.app_locales = app_locales
+        self.system = system or {}
         self.instrument = instrument or "\n".join(status_block(CLS, "a", 0) + FINISHED)
 
     def __call__(self, cmd, capture_output, text):
@@ -89,6 +90,8 @@ class FakeAdb:
             out = self.instrument
         elif args[0] == "shell" and args[1].startswith("cmd locale get-app-locales"):
             out = self.app_locales
+        elif args[0] == "shell" and args[1].startswith("settings get system "):
+            out = self.system.get(args[1].split()[-1], "null") + "\n"
         return subprocess.CompletedProcess(cmd, 0, out, "")
 
 class MainTests(unittest.TestCase):
@@ -137,6 +140,20 @@ class MainTests(unittest.TestCase):
         self.assertLess(fake.calls.index(["adb", "shell", "svc power stayon true"]),
                         fake.calls.index(["adb", "shell", f"am instrument -w -r {gate.RUNNER}"]))
 
+    def test_the_phone_does_not_turn_or_go_dark_during_the_run(self):
+        run = ["adb", "shell", f"am instrument -w -r {gate.RUNNER}"]
+        for said, after in (({"accelerometer_rotation": "1", "screen_off_timeout": "30000"},
+                             ["settings put system accelerometer_rotation 1", "settings put system screen_off_timeout 30000"]),
+                            ({"accelerometer_rotation": "null", "screen_off_timeout": ""},
+                             ["settings delete system accelerometer_rotation", "settings delete system screen_off_timeout"])):
+            with self.subTest(said):
+                fake = FakeAdb(installed=True, system=said)
+                self.main(fake)
+                for held in ("settings put system accelerometer_rotation 0", "settings put system screen_off_timeout 1800000"):
+                    self.assertLess(fake.calls.index(["adb", "shell", held]), fake.calls.index(run))
+                for back in after:
+                    self.assertLess(fake.calls.index(run), fake.calls.index(["adb", "shell", back]))
+
     def test_the_app_speaks_english_for_the_run_and_then_its_own_language_again(self):
         run = ["adb", "shell", f"am instrument -w -r {gate.RUNNER}"]
         english = ["adb", "shell", f"cmd locale set-app-locales {gate.PACKAGE} --locales en"]
@@ -158,6 +175,7 @@ class MainTests(unittest.TestCase):
 echo "$*" >> '{log}'
 case "$*" in
   *get-app-locales*) echo 'are [de-DE]' ;;
+  *"get system accelerometer_rotation"*) echo 1 ;;
   *"am instrument"*) exec sleep 60 ;;
 esac
 """)
@@ -174,6 +192,7 @@ esac
         after = log.read_text().split("am instrument", 1)[1]
         self.assertIn(f"set-app-locales {gate.PACKAGE} --locales de-DE", after)
         self.assertIn("stay_on_while_plugged_in", after)
+        self.assertIn("settings put system accelerometer_rotation 1", after)
 
     def test_failing_test_fails_the_gate(self):
         fake = FakeAdb(instrument="\n".join(status_block(CLS, "a", -2, "boom") + FINISHED))

@@ -134,6 +134,23 @@ def keep_awake(adb):
 def restore_awake(adb, previous):
     adb.shell(f"settings put global stay_on_while_plugged_in {previous}", check=False)
 
+# For the run: a phone in someone's hand does not turn in the middle of a test (RotationTest turns the
+# screen itself, which this allows), and one that is reached over Wi-Fi, so not plugged in, stays on.
+HELD = {"accelerometer_rotation": "0", "screen_off_timeout": "1800000"}
+
+def hold_still(adb):
+    """Sets HELD and gives back what those settings were; None for one that was not set."""
+    previous = {}
+    for name, value in HELD.items():
+        said = adb.shell(f"settings get system {name}", check=False).stdout.strip()
+        previous[name] = said if said.isdigit() else None
+        adb.shell(f"settings put system {name} {value}", check=False)
+    return previous
+
+def release(adb, previous):
+    for name, value in previous.items():
+        adb.shell(f"settings delete system {name}" if value is None else f"settings put system {name} {value}", check=False)
+
 def speak_english(adb):
     """The languages set for the app itself, before English is set for the tests (Android 13 and newer)."""
     said = adb.shell(f"cmd locale get-app-locales {PACKAGE}", check=False).stdout
@@ -162,9 +179,11 @@ def main(argv=None, adb_factory=Adb):
     adb = adb_factory(args.adb, args.serial)
     had_app = True
     awake = None
+    held = None
     language = None
     try:
         awake = keep_awake(adb)
+        held = hold_still(adb)
         listed = adb.shell(f"pm list packages {PACKAGE}").stdout.splitlines()
         had_app = f"package:{PACKAGE}" in (line.strip() for line in listed)
         adb.run("install", "-r", "-t", str(args.apk))
@@ -183,6 +202,8 @@ def main(argv=None, adb_factory=Adb):
     finally:
         if awake is not None:
             restore_awake(adb, awake)
+        if held is not None:
+            release(adb, held)
         if language is not None:
             restore_language(adb, language)
         if not args.keep_installed:

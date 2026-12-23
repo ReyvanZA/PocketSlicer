@@ -111,7 +111,7 @@ class RotationTest {
             compose.onNodeWithTag("navSlice").performClick()
             compose.waitUntil(60_000) { runCatching { compose.onNodeWithTag("slice").assertIsEnabled() }.isSuccess }
             compose.onNodeWithTag("slice").performClick()
-            waitFor("progress", 30_000)
+            compose.waitForTheSliceToStart()
 
             scenario.onItsSide()
             assertTrue("the slice is neither running nor done after the turn", shows("progress") || shows("result"))
