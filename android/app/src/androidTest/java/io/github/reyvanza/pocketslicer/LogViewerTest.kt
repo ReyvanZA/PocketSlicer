@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.reyvanza.pocketslicer.log.LogClearMark
 import io.github.reyvanza.pocketslicer.ui.MainActivity
 import org.junit.Rule
 import org.junit.Test
@@ -39,6 +40,7 @@ class LogViewerTest {
     @Test
     fun clearEmptiesTheLogUntilNewLinesArrive() {
         Log.i("LogViewerTest", "before-clear-line")
+        LogClearMark.reset()
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.onNodeWithTag("menu").performClick()
             compose.onNodeWithTag("log").performClick()
@@ -46,8 +48,7 @@ class LogViewerTest {
             compose.onNodeWithTag("logText").performScrollToNode(hasText("before-clear-line", substring = true))
             Thread.sleep(50)
             compose.onNodeWithTag("logClear").performClick()
-            compose.waitUntil(10_000) { compose.onAllNodes(hasText("Loading…")).fetchSemanticsNodes().isEmpty() }
-            compose.onNode(hasText("before-clear-line", substring = true)).assertDoesNotExist()
+            compose.waitUntil(10_000) { compose.onAllNodes(hasText("before-clear-line", substring = true)).fetchSemanticsNodes().isEmpty() }
         }
     }
 }

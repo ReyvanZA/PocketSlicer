@@ -185,7 +185,7 @@ we learn from your feedback.
 | 27 | Send to OctoPrint, next to Mainsail: the printer setup has a type (Klipper or OctoPrint) that "Test connection" can find by itself; send, print, progress, pause, resume, cancel and the camera lookup work through OctoPrint's API with an API key. Tested against OctoPrint 1.11.8 and 2.0.3 with their virtual printer | Done |
 | 28 | Calibration prints (temperature tower, flow rate, pressure advance, retraction) | Planned |
 | 29 | Translations | Planned |
-| 30 | Clear button in the Log screen (PR 84): empties the view so only what happens from then on is shown (Refresh keeps it that way) | In progress |
+| 30 | Clear button in the Log screen : empties the log view, crash reports included, so only what happens from then on is shown until the app is closed (Refresh keeps it that way) | In progress |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, sending to PrusaLink, and Play Store or F-Droid distribution.

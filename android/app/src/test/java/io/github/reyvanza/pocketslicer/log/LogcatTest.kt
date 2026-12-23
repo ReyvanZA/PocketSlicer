@@ -39,4 +39,22 @@ class LogcatTest {
         val command = Logcat.commandFor(1_735_000_000_123L, utc)
         assertEquals(listOf("logcat", "-d", "-t", "12-24 00:26:40.123", "-v", "threadtime"), command)
     }
+
+    @Test
+    fun theMarkRemembersTheClearTimeUntilReset() {
+        LogClearMark.reset()
+        assertEquals(null, LogClearMark.clearedAt)
+        LogClearMark.clear(42L)
+        assertEquals(42L, LogClearMark.clearedAt)
+        LogClearMark.reset()
+        assertEquals(null, LogClearMark.clearedAt)
+    }
+
+    @Test
+    fun aLongReadKeepsOnlyTheNewestLines() {
+        assumeTrue(File("/usr/bin/seq").canExecute() || File("/bin/seq").canExecute())
+        val lines = Logcat(listOf("seq", "1", "5000")).read().lines().filter { it.isNotEmpty() }
+        assertEquals(Logcat.LINES, lines.size)
+        assertEquals("5000", lines.last())
+    }
 }
