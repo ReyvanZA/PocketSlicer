@@ -10,8 +10,8 @@ import java.io.File
 import java.nio.ByteOrder
 
 class GcodePreviewTest {
-    private fun parse(text: String, max: Int = GcodePreview.MAX_SEGMENTS) =
-        GcodePreview.parse(text.trimIndent().byteInputStream(), max)
+    private fun parse(text: String, max: Int = GcodePreview.MAX_SEGMENTS, maxTravel: Int = GcodePreview.MAX_TRAVEL_SEGMENTS) =
+        GcodePreview.parse(text.trimIndent().byteInputStream(), max, maxTravel)
 
     private fun GcodePreview.segment(i: Int): FloatArray {
         val b = vertices.duplicate().order(ByteOrder.nativeOrder())
@@ -153,6 +153,7 @@ class GcodePreviewTest {
             M83
             ;LAYER_CHANGE
             ;Z:0.2
+            G92 X0 Y0 Z0 E0
             G1 X10 Y10 Z0.2 F3000    ; travel
             G1 X20 Y10 E0.5
             G1 E-0.8                 ; retract: not a move
@@ -180,9 +181,31 @@ class GcodePreviewTest {
     @Test
     fun travelMovesDoNotCountAgainstTheLimitOfThePicture() {
         val moves = (1..50).joinToString("\n") { "G1 X$it Y0" }
-        val g = parse(";LAYER_CHANGE\n;Z:0.2\nG1 X1 Y1 Z0.2\nG1 X5 Y1 E0.1\n$moves", maxSegments = 2)
+        val g = parse(";LAYER_CHANGE\n;Z:0.2\nG92 X0 Y0 Z0\nG1 X1 Y1 Z0.2\nG1 X5 Y1 E0.1\n$moves", maxSegments = 2)
         assertEquals(1, g.segmentCount)
         assertEquals(51, g.travelCount)
+    }
+
+    @Test
+    fun theFirstMoveOfAFileWithoutAKnownPositionDrawsNoLineFromTheOrigin() {
+        val g = parse(";LAYER_CHANGE\n;Z:0.2\nG1 X10 Y10 Z0.2\nG1 X20 Y10\nG1 X20 Y20 E0.5\n")
+        assertEquals(1, g.travelCount)
+    }
+
+    @Test
+    fun travelBeyondTheLimitIsLeftOutAndSaidSo() {
+        val g = parse(";LAYER_CHANGE\n;Z:0.2\nG92 X0 Y0 Z0\nG1 X1\nG1 X2\nG1 X3\nG1 X4 E0.1\n;LAYER_CHANGE\n;Z:0.4\nG1 X5\nG1 X6\n", maxTravel = 2)
+        assertEquals(2, g.travelCount)
+        assertEquals(true, g.travelTruncated)
+        assertEquals(listOf(2), g.travelEnd.toList())
+    }
+
+    @Test
+    fun travelInALastLayerWithoutExtrusionJoinsTheLayerBefore() {
+        val g = parse(";LAYER_CHANGE\n;Z:0.2\nG92 X0 Y0 Z0\nG1 X5 E0.1\nG1 X9\n;LAYER_CHANGE\n;Z:0.4\nG1 X20\nG1 X30\n")
+        assertEquals(1, g.layerCount)
+        assertEquals(3, g.travelCount)
+        assertEquals(listOf(3), g.travelEnd.toList())
     }
 
     @Test
