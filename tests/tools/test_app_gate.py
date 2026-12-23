@@ -170,6 +170,12 @@ class MainTests(unittest.TestCase):
                 self.assertFalse([c for c in self.shell_calls(fake) if "screen_off_timeout" in c and "get" not in c])
                 self.assertIn("screen_off_timeout", err.getvalue())
 
+    def test_a_phone_that_an_earlier_run_left_held_is_reported(self):
+        for timeout, warned in (("2147483647", True), ("30000", False)):
+            with self.subTest(timeout), contextlib.redirect_stderr(io.StringIO()) as err:
+                gate.hold_still(gate.Adb("adb", None, run=FakeAdb(system={"screen_off_timeout": timeout})), {})
+                self.assertEqual("earlier run" in err.getvalue(), warned)
+
     def test_stopped_while_holding_the_phone_still_puts_back_what_it_changed(self):
         previous = {}
         fake = FakeAdb(system={"user_rotation": "0", "accelerometer_rotation": "1"})
@@ -212,6 +218,7 @@ case "$*" in
   *get-app-locales*) echo 'are [de-DE]' ;;
   *"get system accelerometer_rotation"*) echo 1 ;;
   *"am instrument"*) exec sleep 60 ;;
+  *"put global stay_on"*) sleep 1 ;;
 esac
 """)
         adb.chmod(0o755)
@@ -223,6 +230,10 @@ esac
             self.assertLess(time.monotonic(), deadline, "the tests never started")
             time.sleep(0.05)
         run.terminate()
+        while "put global stay_on" not in log.read_text():
+            self.assertLess(time.monotonic(), deadline, "nothing was put back")
+            time.sleep(0.05)
+        run.terminate()  # `timeout` can signal twice
         self.assertEqual(run.wait(30), 128 + 15)
         after = log.read_text().split("am instrument", 1)[1]
         self.assertIn(f"set-app-locales {gate.PACKAGE} --locales de-DE", after)

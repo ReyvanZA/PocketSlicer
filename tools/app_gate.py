@@ -147,6 +147,9 @@ def hold_still(adb, previous):
         if said.returncode != 0 or not re.fullmatch(r"-?\d+|null", was):
             print(f"warning: {name} could not be read and is left as it is", file=sys.stderr)
             continue
+        if name == "screen_off_timeout" and was == value:
+            print("warning: an earlier run was cut off before it put this phone back. After this run, check its auto-rotate and "
+                  "screen timeout settings by hand", file=sys.stderr)
         previous[name] = None if was == "null" else was
         adb.shell(f"settings put system {name} {value}", check=False)
 
@@ -228,10 +231,16 @@ def main(argv=None, adb_factory=Adb):
         print(proc.stdout.strip())
     return 0 if ok else 1
 
+STOPS = [getattr(signal, name) for name in ("SIGTERM", "SIGINT", "SIGHUP") if hasattr(signal, name)]  # Windows has no SIGHUP
+
 def stop(signum, _frame):
     """A run cut short (by `timeout`, for one) still puts the phone's settings back: see main's finally."""
+    # `timeout` can signal twice, and the second must not cut that short.
+    for again in STOPS:
+        signal.signal(again, signal.SIG_IGN)
     sys.exit(128 + signum)
 
 if __name__ == "__main__":
-    signal.signal(signal.SIGTERM, stop)
+    for asked in STOPS:
+        signal.signal(asked, stop)
     sys.exit(main())
