@@ -78,15 +78,24 @@ fun CalibrationDialog(
     onCreate: (CalibrationPrint) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var values by remember { mutableStateOf<Map<String, String>?>(null) }
-    LaunchedEffect(Unit) { values = profileValues() }
-    val filamentType = values?.get("filament_type")?.substringBefore(',')?.trim('"', ' ').orEmpty()
-    val extruderType = values?.get("extruder_type")?.substringBefore(',')?.trim('"', ' ').orEmpty()
+    // What the first ranges are chosen by. Read once and kept over a rotation, so that a range
+    // that was typed is not replaced by the first one when the screen is made again.
+    var loaded by rememberSaveable { mutableStateOf(false) }
+    var filamentType by rememberSaveable { mutableStateOf("") }
+    var extruderType by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        if (loaded) return@LaunchedEffect
+        val values = profileValues()
+        filamentType = values?.get("filament_type")?.substringBefore(',')?.trim('"', ' ').orEmpty()
+        extruderType = values?.get("extruder_type")?.substringBefore(',')?.trim('"', ' ').orEmpty()
+        loaded = true
+    }
 
     var testName by rememberSaveable { mutableStateOf(CalibrationTest.TEMPERATURE.name) }
     val test = CalibrationTest.valueOf(testName)
     val first = CalibrationPrint.defaults(test, filamentType, extruderType)
-    // Typed values stay over a rotation. Another test, or the profile arriving, starts from its own range.
+    // Another test starts from its own range. The fields take no typing before the profile is read,
+    // which is when the range for this material and printer comes.
     var start by rememberSaveable(testName, filamentType, extruderType) { mutableStateOf(CalibrationPrint.number(first.start)) }
     var end by rememberSaveable(testName, filamentType, extruderType) { mutableStateOf(CalibrationPrint.number(first.end)) }
     var step by rememberSaveable(testName, filamentType, extruderType) { mutableStateOf(CalibrationPrint.number(first.step)) }
@@ -122,14 +131,14 @@ fun CalibrationDialog(
                     val unit = if (test.unit.isEmpty()) "" else " (${test.unit})"
                     val temperature = test == CalibrationTest.TEMPERATURE
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RangeField(stringResource(R.string.calibration_start) + unit, start, { start = it }, "calibrationStart", Modifier.weight(1f))
-                        RangeField(stringResource(R.string.calibration_end) + unit, end, { end = it }, "calibrationEnd", Modifier.weight(1f))
+                        RangeField(stringResource(R.string.calibration_start) + unit, start, { start = it }, "calibrationStart", loaded, Modifier.weight(1f))
+                        RangeField(stringResource(R.string.calibration_end) + unit, end, { end = it }, "calibrationEnd", loaded, Modifier.weight(1f))
                     }
                     if (temperature) {
                         // The tower has a block for every 5 °C: there is no other step to choose.
                         Text(stringResource(R.string.calibration_temperature_step), style = MaterialTheme.typography.bodySmall)
                     } else {
-                        RangeField(stringResource(R.string.calibration_step) + unit, step, { step = it }, "calibrationStep", Modifier.fillMaxWidth())
+                        RangeField(stringResource(R.string.calibration_step) + unit, step, { step = it }, "calibrationStep", loaded, Modifier.fillMaxWidth())
                     }
                 }
                 if (problem != null) {
@@ -140,7 +149,7 @@ fun CalibrationDialog(
         confirmButton = {
             TextButton(
                 onClick = { print?.let(onCreate) },
-                enabled = print != null && problem == null,
+                enabled = loaded && print != null && problem == null,
                 modifier = Modifier.testTag("calibrationCreate"),
             ) { Text(stringResource(R.string.calibration_create)) }
         },
@@ -149,11 +158,12 @@ fun CalibrationDialog(
 }
 
 @Composable
-private fun RangeField(label: String, value: String, onChange: (String) -> Unit, tag: String, modifier: Modifier) {
+private fun RangeField(label: String, value: String, onChange: (String) -> Unit, tag: String, enabled: Boolean, modifier: Modifier) {
     OutlinedTextField(
         value = value,
         onValueChange = { onChange(InputRules.scale(it, value)) },
         label = { Text(label) },
+        enabled = enabled,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
         modifier = modifier.testTag(tag),

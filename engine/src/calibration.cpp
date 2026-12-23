@@ -52,11 +52,15 @@ const Test &test_of(CalibrationKind kind)
     throw std::runtime_error("Unknown calibration test");
 }
 
-// The largest pressure advance and the most steps a range can have.
+// The largest pressure advance a range can end at.
 constexpr double MAX_VALUE = 1000.;
-constexpr double MAX_STEPS = 10000.;
-// The retraction tower is 80.4 mm high: a base of 1.4 mm and a millimetre for each step.
-constexpr double RETRACTION_TOWER_STEPS = 80.;
+// The pressure advance tower is 60 mm high and prints a millimetre for the start and for each step.
+// With more steps the engine library squeezes them into thinner bands, and the value can no longer
+// be read off the height.
+constexpr double PRESSURE_ADVANCE_TOWER_STEPS = 59.;
+// The retraction tower is 80.4 mm high: a base of 0.4 mm, then a millimetre for the start and for
+// each step.
+constexpr double RETRACTION_TOWER_STEPS = 79.;
 
 bool is_flow_rate(CalibrationKind kind) { return kind == CalibrationKind::FlowRatePass1 || kind == CalibrationKind::FlowRatePass2; }
 
@@ -192,6 +196,24 @@ FlowLayers flow_layers(const DynamicPrintConfig &profile)
     out.first  = std::max(profile.opt_float("initial_layer_print_height"), out.layer);
     return out;
 }
+
+// The speeds the flow rate tiles print their solid infill and their top with
+// (adjust_settings_for_flowrate_calib): they are written into the tiles themselves.
+struct FlowSpeeds
+{
+    std::vector<double> solid;
+    std::vector<double> top;
+};
+
+FlowSpeeds flow_speeds(const DynamicPrintConfig &profile, int pass)
+{
+    const FlowLayers layers     = flow_layers(profile);
+    const float      line_width = layers.nozzle * 1.2f;
+    return {flow_test_speeds(profile, "internal_solid_infill_speed", line_width, float(layers.layer), pass),
+            flow_test_speeds(profile, "top_surface_speed", line_width, float(layers.layer), pass)};
+}
+
+int flow_pass(CalibrationKind kind) { return kind == CalibrationKind::FlowRatePass1 ? 1 : 2; }
 
 // Plater::cut_horizontal and Plater::apply_cut_object_to_model: the first object becomes the part
 // of it under or over a level plane.
@@ -331,8 +353,7 @@ Model retraction_tower(const Calibration &c, const DynamicPrintConfig &profile, 
 Model flow_rate_tiles(const Calibration &c, const DynamicPrintConfig &profile, const std::string &dir,
                       const std::function<Model(const std::string &path)> &read_3mf)
 {
-    const int pass  = c.kind == CalibrationKind::FlowRatePass1 ? 1 : 2;
-    Model     model = read_3mf(dir + "/" + test_of(c.kind).file);
+    Model model = read_3mf(dir + "/" + test_of(c.kind).file);
     if (model.objects.empty())
         throw std::runtime_error("The calibration model holds no objects");
     place_like_a_loaded_file(model, profile);
@@ -360,10 +381,8 @@ Model flow_rate_tiles(const Calibration &c, const DynamicPrintConfig &profile, c
                 object->translate_instance(i, Vec3d(0.0, 0.0, -shift_z));
     }
 
-    const float               infill_line_width = layers.nozzle * 1.2f;
-    const std::vector<double> solid_speeds =
-        flow_test_speeds(profile, "internal_solid_infill_speed", infill_line_width, float(layers.layer), pass);
-    const std::vector<double> top_speeds = flow_test_speeds(profile, "top_surface_speed", infill_line_width, float(layers.layer), pass);
+    const float      infill_line_width = layers.nozzle * 1.2f;
+    const FlowSpeeds speeds            = flow_speeds(profile, flow_pass(c.kind));
 
     for (ModelObject *object : model.objects) {
         object->ensure_on_bed();
@@ -393,8 +412,8 @@ Model flow_rate_tiles(const Calibration &c, const DynamicPrintConfig &profile, c
         own.set_key_value("separated_infills", new ConfigOptionBool(false));
         own.set_key_value("align_infill_direction_to_model", new ConfigOptionBool(true));
         own.set_key_value("ironing_type", new ConfigOptionEnum<IroningType>(IroningType::NoIroning));
-        own.set_key_value("internal_solid_infill_speed", new ConfigOptionFloatsNullable(solid_speeds));
-        own.set_key_value("top_surface_speed", new ConfigOptionFloatsNullable(top_speeds));
+        own.set_key_value("internal_solid_infill_speed", new ConfigOptionFloatsNullable(speeds.solid));
+        own.set_key_value("top_surface_speed", new ConfigOptionFloatsNullable(speeds.top));
         own.set_key_value("seam_slope_type", new ConfigOptionEnum<SeamScarfType>(SeamScarfType::None));
         own.set_key_value("gap_fill_target", new ConfigOptionEnum<GapFillTarget>(GapFillTarget::gftNowhere));
         own.set_key_value("calib_flowrate_topinfill_special_order", new ConfigOptionBool(true));
@@ -448,9 +467,12 @@ std::string check_calibration(const Calibration &c)
         if (c.start < 0 || c.step < 10 * EPSILON || c.end < c.start + c.step)
             return "Pressure advance: the start must be 0 or more, the step 0.001 or more, and the end at least one step above the start";
         // Not from the desktop, whose dialog takes any size: the engine library counts the steps in
-        // a whole number without looking whether they fit one.
-        if (c.end > MAX_VALUE || (c.end - c.start) / c.step > MAX_STEPS)
-            return "Pressure advance: the end can be 1000 at most, and the range 10000 steps";
+        // a whole number without looking whether they fit one, and prints more steps than the tower
+        // has millimetres in bands of another height.
+        if (c.end > MAX_VALUE)
+            return "Pressure advance: the end can be 1000 at most";
+        if ((c.end - c.start) / c.step > PRESSURE_ADVANCE_TOWER_STEPS + EPSILON)
+            return "Pressure advance: the tower has room for 59 steps. Choose a larger step or a shorter range";
         break;
     case CalibrationKind::Temperature:
         // Temp_Calibration_Dlg::on_start; the dialog's fields round to 5 °C.
@@ -466,7 +488,7 @@ std::string check_calibration(const Calibration &c)
         // Not from the desktop either, which prints the tower as far as it goes and leaves the rest
         // of the range out without a word.
         if ((c.end - c.start) / c.step > RETRACTION_TOWER_STEPS + EPSILON)
-            return "Retraction: the tower has room for 80 steps. Choose a larger step or a shorter range";
+            return "Retraction: the tower has room for 79 steps. Choose a larger step or a shorter range";
         break;
     default: break;
     }
@@ -513,7 +535,7 @@ bool CalibrationShape::operator==(const CalibrationShape &other) const
 {
     return calibration.kind == other.calibration.kind && calibration.start == other.calibration.start && calibration.end == other.calibration.end &&
            calibration.step == other.calibration.step && nozzle == other.nozzle && first_layer == other.first_layer && bed_x == other.bed_x &&
-           bed_y == other.bed_y;
+           bed_y == other.bed_y && speeds == other.speeds;
 }
 
 CalibrationShape calibration_shape(const Calibration &c, const DynamicPrintConfig &profile)
@@ -526,6 +548,12 @@ CalibrationShape calibration_shape(const Calibration &c, const DynamicPrintConfi
     const Vec2d bed = bed_centre_of(profile);
     out.bed_x       = bed.x();
     out.bed_y       = bed.y();
+    if (is_flow_rate(c.kind)) {
+        // The tiles carry their speeds themselves, so a speed set after they were made must make them again.
+        const FlowSpeeds speeds = flow_speeds(profile, flow_pass(c.kind));
+        out.speeds              = speeds.solid;
+        out.speeds.insert(out.speeds.end(), speeds.top.begin(), speeds.top.end());
+    }
     return out;
 }
 

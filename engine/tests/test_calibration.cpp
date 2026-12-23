@@ -287,12 +287,13 @@ TEST_CASE("ranges the desktop's dialogs refuse are refused with the reason, and 
         {test(CalibrationKind::Retraction, 0, 2, -0.1), "the step more than 0"},
         {test(CalibrationKind::Retraction, 1, 1.05, 0.1), "the end at least one step above the start"},
         // Limits of PocketSlicer's own: numbers the engine's arithmetic does not hold, and more
-        // steps than the retraction tower has millimetres.
-        {test(CalibrationKind::PressureAdvance, 0, 1000.5, 1), "Pressure advance: the end can be 1000 at most, and the range 10000 steps"},
+        // steps than a tower has millimetres.
+        {test(CalibrationKind::PressureAdvance, 0, 1000.5, 100), "Pressure advance: the end can be 1000 at most"},
         {test(CalibrationKind::PressureAdvance, 0, 1e308, 0.001), "the end can be 1000 at most"},
-        {test(CalibrationKind::PressureAdvance, 0, 10.5, 0.001), "and the range 10000 steps"},
-        {test(CalibrationKind::Retraction, 0, 8.1, 0.1), "Retraction: the tower has room for 80 steps. Choose a larger step or a shorter range"},
-        {test(CalibrationKind::Retraction, 0, 1e308, 1e300), "the tower has room for 80 steps"},
+        {test(CalibrationKind::PressureAdvance, 0, 0.12, 0.002), "Pressure advance: the tower has room for 59 steps. Choose a larger step or a shorter range"},
+        {test(CalibrationKind::PressureAdvance, 0, 10, 0.001), "the tower has room for 59 steps"},
+        {test(CalibrationKind::Retraction, 0, 8, 0.1), "Retraction: the tower has room for 79 steps. Choose a larger step or a shorter range"},
+        {test(CalibrationKind::Retraction, 0, 1e308, 1e300), "the tower has room for 79 steps"},
     };
     for (const Case &c : cases) {
         const auto r = engine.load_calibration(c.calibration);
@@ -308,12 +309,53 @@ TEST_CASE("ranges the desktop's dialogs refuse are refused with the reason, and 
     CHECK(engine.load_calibration(test(CalibrationKind::Temperature, 500, 495, 5)).ok);
     CHECK(engine.load_calibration(test(CalibrationKind::Temperature, 160, 155, 5)).ok);
     CHECK(engine.load_calibration(test(CalibrationKind::Retraction, 0, 0.1, 0.1)).ok);
-    // The largest: the whole retraction tower, and a pressure advance tower with more steps than
-    // millimetres, which the desktop prints in thinner bands.
-    REQUIRE(engine.load_calibration(test(CalibrationKind::Retraction, 0, 8, 0.1)).ok);
+    // The largest: the whole of each tower.
+    REQUIRE(engine.load_calibration(test(CalibrationKind::Retraction, 0, 7.9, 0.1)).ok);
     CHECK(engine.objects()[0].size_z == Approx(80.4).margin(0.001));
-    REQUIRE(engine.load_calibration(test(CalibrationKind::PressureAdvance, 0, 10, 0.001)).ok);
+    REQUIRE(engine.load_calibration(test(CalibrationKind::PressureAdvance, 0, 0.118, 0.002)).ok);
     CHECK(engine.objects()[0].size_z == Approx(60.).margin(0.001));
+}
+
+TEST_CASE("the largest ranges print every value a millimetre high, the last one too")
+{
+    // What "Save result" tells the user to do rests on this: a step for each millimetre of height.
+    TempDir dir("whole");
+    Engine  engine;
+    REQUIRE(engine.load_profile(PROFILE).ok);
+
+    REQUIRE(engine.load_calibration(test(CalibrationKind::PressureAdvance, 0, 0.118, 0.002)).ok);
+    std::string gcode = sliced(engine, dir, "advance.gcode");
+    // The layers each value is printed on, 0.2 mm high. The first line is the profile's own value.
+    std::vector<double> values = numbers_after(gcode, "SET_PRESSURE_ADVANCE ADVANCE=");
+    REQUIRE(values.size() > 1);
+    std::map<long, int> layers;
+    for (size_t i = 1; i < values.size(); ++i)
+        ++layers[std::lround(values[i] * 1000)];
+    CHECK(layers.size() == 60);
+    CHECK(layers.rbegin()->first == 118);
+    for (long value = 0; value <= 118; value += 2) {
+        INFO("pressure advance " << value / 1000.);
+        CHECK(layers[value] == 5);
+    }
+
+    REQUIRE(engine.load_calibration(test(CalibrationKind::Retraction, 0, 7.9, 0.1)).ok);
+    gcode = sliced(engine, dir, "retraction.gcode");
+    layers.clear();
+    const std::string  mark = ", length:";
+    std::istringstream in(gcode);
+    for (std::string line; std::getline(in, line);)
+        if (line.rfind("; Calib_Retraction_tower:", 0) == 0 && line.find(mark) != std::string::npos)
+            ++layers[std::lround(std::atof(line.c_str() + line.find(mark) + mark.size()) * 10)];
+    // A millimetre is five layers; the engine library's arithmetic puts a layer that lies on the
+    // border between two values on either side.
+    for (long value = 1; value <= 79; ++value) {
+        INFO("retraction " << value / 10.);
+        CHECK(layers[value] >= 4);
+        CHECK(layers[value] <= 6);
+    }
+    // No more than the topmost layer has the step after the last, as on the desktop.
+    CHECK(layers.rbegin()->first <= 80);
+    CHECK(layers[80] <= 1);
 }
 
 TEST_CASE("the pressure advance tower is a millimetre high for each step and steps the value up")
@@ -537,6 +579,44 @@ TEST_CASE("a calibration print is made again when the nozzle or the bed changes"
     CHECK(engine.objects()[0].size_z == Approx(3.).margin(0.001));
     REQUIRE(engine.set_option("initial_layer_print_height", "0.4"));
     CHECK(engine.objects()[0].size_z == Approx(0.4 + 9 * 0.3).margin(0.001));
+}
+
+TEST_CASE("the flow rate tiles print at a speed that is set after they were made")
+{
+    // The tiles carry the speed of their top themselves. The app and pslice load first and set
+    // the user's settings after, so the tiles must follow.
+    TempDir dir("speeds");
+    Engine  engine;
+    REQUIRE(engine.load_profile(PROFILE).ok);
+    REQUIRE(engine.load_calibration(test(CalibrationKind::FlowRatePass2)).ok);
+    auto top_feedrates = [&](const std::string &name) {
+        const std::string   gcode = sliced(engine, dir, name);
+        std::vector<double> out;
+        size_t              at = 0;
+        while ((at = gcode.find(";TYPE:Top surface\n", at)) != std::string::npos) {
+            const size_t feed = gcode.find("\nG1 F", at);
+            REQUIRE(feed != std::string::npos);
+            out.push_back(std::stod(gcode.substr(feed + 5)));
+            at = feed;
+        }
+        return out;
+    };
+    std::vector<double> feedrates = top_feedrates("profile.gcode");
+    REQUIRE_FALSE(feedrates.empty());
+    for (double feedrate : feedrates)
+        CHECK(feedrate == 30 * 60);
+
+    REQUIRE(engine.move_copy(0, 0, 3., 0.));
+    REQUIRE(engine.set_option("top_surface_speed", "20"));
+    feedrates = top_feedrates("slower.gcode");
+    REQUIRE_FALSE(feedrates.empty());
+    for (double feedrate : feedrates)
+        CHECK(feedrate == 20 * 60);
+
+    // And back, when the setting goes.
+    engine.clear_options();
+    for (double feedrate : top_feedrates("again.gcode"))
+        CHECK(feedrate == 30 * 60);
 }
 
 TEST_CASE("a calibration print's settings win over the user's, and leave with it")

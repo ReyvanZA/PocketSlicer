@@ -91,7 +91,7 @@ class CalibrationPrintsTest {
             // A range the tower cannot hold is refused with the reason.
             withContext(Dispatchers.IO) { tower.writeText("""{"test":"retraction","start":0,"end":9,"step":0.1}""") }
             val refused = withTimeout(60_000) { client.inspect(tower.path, "", Placement()) }
-            assertTrue(refused.error, !refused.ok && "80 steps" in refused.error)
+            assertTrue(refused.error, !refused.ok && "79 steps" in refused.error)
         } finally {
             client.close()
             dir.deleteRecursively()

@@ -136,9 +136,11 @@ decisions the code depends on.
   Differences from the desktop, each deliberate: the flow rate tiles are printed "by layer" also
   when the profile prints by object (the desktop then refuses the tiles as too close together); a
   warning when the temperature tower is sliced with supports on (the desktop says nothing); a
-  pressure advance range of more than 10000 steps or above 1000, and a retraction range of more than
-  the tower's 80 steps, are refused (the desktop takes the first and prints the second only as far as the
-  tower goes). The engine is built without Draco, the format of the desktop's tower models, so the
+  range with more steps than its tower has millimetres is refused, 59 for pressure advance and 79
+  for retraction, as is a pressure advance above 1000 (the desktop prints more pressure advance
+  steps in thinner bands, so that a millimetre is no longer a step, and prints a retraction range
+  only as far as the tower goes); the flow rate tiles follow a speed that is changed after they
+  were made. The engine is built without Draco, the format of the desktop's tower models, so the
   three towers are in `engine/resources/calib` decoded once to a plain list of triangles
   (`tools/calib/drc_to_mesh.cpp`, Draco 1.5.7); `tools/check_calib_models.py` and
   `engine/resources/calib/SOURCES.tsv` hold them to the pinned source's files, and CI decodes them

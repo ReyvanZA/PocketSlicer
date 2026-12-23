@@ -89,23 +89,27 @@ class CalibrationPrintTest {
     @Test
     fun pressureAdvanceRangesNeedAStepThatFits() {
         assertNull(advance(0.0, 0.001, 0.001).problem())
-        assertNull(advance(0.0, 1000.0, 0.1).problem())
+        assertNull(advance(0.0, 1000.0, 20.0).problem())
+        // The whole tower: a millimetre for the start and for each of 59 steps.
+        assertNull(advance(0.0, 0.118, 0.002).problem())
+        assertNull(advance(0.0, 1.18, 0.02).problem())
         assertTrue(advance(-0.1, 1.0, 0.1).problem()!!.contains("start"))
         assertTrue(advance(0.0, 1.0, 0.0005).problem()!!.contains("step"))
         assertTrue(advance(0.5, 0.55, 0.1).problem()!!.contains("one step above"))
-        assertTrue(advance(0.0, 1000.5, 0.5).problem()!!.contains("too large"))
-        assertTrue(advance(0.0, 100.0, 0.001).problem()!!.contains("too large"))
+        assertTrue(advance(0.0, 1000.5, 100.0).problem()!!.contains("1000 at most"))
+        assertTrue(advance(0.0, 0.12, 0.002).problem()!!.contains("59 steps"))
+        assertTrue(advance(0.0, 100.0, 0.001).problem()!!.contains("59 steps"))
         assertEquals("Enter three numbers", advance(0.0, Double.POSITIVE_INFINITY, 0.1).problem())
     }
 
     @Test
     fun retractionRangesFitTheTower() {
-        assertNull(retraction(0.0, 8.0, 0.1).problem())
+        assertNull(retraction(0.0, 7.9, 0.1).problem())
         assertNull(retraction(1.0, 1.5, 0.5).problem())
         assertTrue(retraction(-1.0, 2.0, 0.1).problem()!!.contains("start"))
         assertTrue(retraction(0.0, 2.0, 0.0).problem()!!.contains("step"))
         assertTrue(retraction(2.0, 2.0, 0.1).problem()!!.contains("one step above"))
-        assertTrue(retraction(0.0, 8.2, 0.1).problem()!!.contains("80 steps"))
+        assertTrue(retraction(0.0, 8.0, 0.1).problem()!!.contains("79 steps"))
     }
 
     @Test

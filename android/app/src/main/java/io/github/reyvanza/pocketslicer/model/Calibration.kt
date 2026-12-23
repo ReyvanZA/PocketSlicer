@@ -60,14 +60,15 @@ data class CalibrationPrint(
                 start < 0 -> "The start must be 0 or more"
                 step < MIN_PRESSURE_ADVANCE_STEP -> "The step must be $MIN_PRESSURE_ADVANCE_STEP or more"
                 end < start + step -> "The end must be at least one step above the start"
-                end > MAX_PRESSURE_ADVANCE || (end - start) / step > MAX_PRESSURE_ADVANCE_STEPS -> "The range is too large"
+                end > MAX_PRESSURE_ADVANCE -> "The end can be ${number(MAX_PRESSURE_ADVANCE)} at most"
+                (end - start) / step > PRESSURE_ADVANCE_TOWER_STEPS + 1e-4 -> "The tower has room for $PRESSURE_ADVANCE_TOWER_STEPS steps: use a larger step or a shorter range"
                 else -> null
             }
             CalibrationTest.RETRACTION -> when {
                 start < 0 -> "The start must be 0 mm or more"
                 step <= 0 -> "The step must be more than 0 mm"
                 end < start + step -> "The end must be at least one step above the start"
-                (end - start) / step > RETRACTION_TOWER_STEPS + 1e-6 -> "The tower has room for $RETRACTION_TOWER_STEPS steps: use a larger step or a shorter range"
+                (end - start) / step > RETRACTION_TOWER_STEPS + 1e-4 -> "The tower has room for $RETRACTION_TOWER_STEPS steps: use a larger step or a shorter range"
                 else -> null
             }
             else -> null
@@ -81,8 +82,11 @@ data class CalibrationPrint(
         const val TEMPERATURE_STEP = 5
         const val MIN_PRESSURE_ADVANCE_STEP = 0.001
         const val MAX_PRESSURE_ADVANCE = 1000.0
-        const val MAX_PRESSURE_ADVANCE_STEPS = 10000.0
-        const val RETRACTION_TOWER_STEPS = 80
+
+        // Each tower prints a millimetre for the start and for every step, which is how the result
+        // is read off it. The engine refuses more steps than a tower has room for.
+        const val PRESSURE_ADVANCE_TOWER_STEPS = 59
+        const val RETRACTION_TOWER_STEPS = 79
 
         fun fromJson(text: String?): CalibrationPrint? = runCatching {
             val o = JSONObject(text ?: return null)

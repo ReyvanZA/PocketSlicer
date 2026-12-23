@@ -41,6 +41,8 @@ struct CalibrationShape
     double      first_layer = 0.;
     double      bed_x       = 0.;
     double      bed_y       = 0.;
+    // The flow rate tiles' own speeds: solid infill, then top surface, for each extruder.
+    std::vector<double> speeds;
 
     bool operator==(const CalibrationShape &other) const;
 };
