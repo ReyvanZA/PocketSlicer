@@ -10,7 +10,7 @@ Pas d’ordinateur, pas de cloud, pas de compte. Ouvrez un fichier STL, OBJ, STE
 
 [English](../../README.md) · [Deutsch](README.de.md) · **Français** · [Español](README.es.md) · [Nederlands](README.nl.md) · [简体中文](README.zh-CN.md)
 
-[![Télécharger la bêta](https://img.shields.io/github/v/release/ReyvanZA/PocketSlicer?include_prereleases&label=T%C3%A9l%C3%A9charger%20la%20b%C3%AAta&color=1F6F5C)](https://github.com/ReyvanZA/PocketSlicer/releases)
+[![Télécharger](https://img.shields.io/github/v/release/ReyvanZA/PocketSlicer?include_prereleases&label=T%C3%A9l%C3%A9charger&color=1F6F5C)](https://github.com/ReyvanZA/PocketSlicer/releases)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-1F6F5C)
 [![Licence : AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-1F6F5C)](../../LICENSE)
 
@@ -54,7 +54,7 @@ Vous avez trouvé un modèle sur votre téléphone, l’imprimante est juste à 
 
 ## Installation
 
-PocketSlicer est en **bêta** et n’est pas encore sur le Play Store. Vous l’installez directement depuis cette page. Il faut Android 10 ou plus récent sur un téléphone 64 bits (presque tous les téléphones depuis 2019).
+PocketSlicer n’est pas encore sur le Play Store. Vous l’installez directement depuis cette page. Il faut Android 10 ou plus récent sur un téléphone 64 bits (presque tous les téléphones depuis 2019).
 
 1. **Téléchargez l’APK sur votre téléphone.** Ouvrez la [dernière version](https://github.com/ReyvanZA/PocketSlicer/releases) et touchez `PocketSlicer-<version>.apk` sous **Assets**.
 2. **Ouvrez le fichier téléchargé.** Touchez la notification de téléchargement, ou trouvez le fichier dans **Fichiers → Téléchargements**.
@@ -71,13 +71,13 @@ La mise à jour se fait de la même façon : installez le nouvel APK par-dessus 
 3. **Vérifiez la plaque.** Modèle trop grand, ou dessiné en pouces ? Un appui suffit : **Ajuster au plateau** ou **Pouces → mm**. La vue **3D** sous « Préparer » montre le modèle sur le plateau.
 4. **Découpez.** Touchez **Découper** en bas, puis **Aperçu** pour parcourir le G-code couche par couche, coloré par type (parois, remplissage, supports). Ensuite **Enregistrer le G-code** ou **Partager le G-code** pour le mettre sur la carte SD de l’imprimante, sur une clé USB ou dans l’interface web de l’imprimante, ou envoyez-le à une imprimante Klipper via Mainsail ou à une imprimante gérée par OctoPrint.
 
-## Remarques sur la bêta
+## Remarques
 
-Cette bêta s’adresse à ceux qui veulent essayer la découpe sur téléphone et nous dire comment cela se passe. Elle a été testée sur un Samsung Galaxy S24 avec une Creality Ender 3 Pro (Marlin), et à chaque changement la sortie du moteur est comparée à celle d’OrcaSlicer 2.5.3 pour ordinateur.
+PocketSlicer 1.0 découpe sur le téléphone. Il a été testé sur un Samsung Galaxy S24 avec une Creality Ender 3 Pro (Marlin), et à chaque changement la sortie du moteur est comparée à celle d’OrcaSlicer 2.5.3 pour ordinateur.
 
 - Un seul extrudeur. Les réglages propres aux objets, pièces, modificateurs et plages de hauteur d’un projet OrcaSlicer sont utilisés et affichés, mais pas modifiables sur le téléphone. Les réglages propres à la plaque, les générateurs et bloqueurs de supports et les zones peintes sont ignorés, avec un message.
 - L’envoi vers OctoPrint est testé avec OctoPrint 1.11.8 et 2.0.3 et leur imprimante virtuelle, pas encore sur une vraie imprimante derrière OctoPrint.
-- La vue 3D montre le modèle sur le plateau et, après une découpe, les extrusions du G-code couche par couche. Les déplacements à vide ne sont pas montrés.
+- La vue 3D montre le modèle sur le plateau et, après une découpe, les extrusions du G-code couche par couche. Les déplacements à vide peuvent être affichés.
 - Avec les très gros modèles, la mémoire peut manquer sur les téléphones qui ont peu de RAM ; l’application vous prévient d’abord.
 - Vous avez trouvé un problème, ou tout fonctionne sur votre téléphone et votre imprimante ? [Ouvrez un ticket](https://github.com/ReyvanZA/PocketSlicer/issues), avec la référence du téléphone et, si possible, le fichier 3D.
 

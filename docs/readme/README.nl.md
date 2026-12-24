@@ -10,7 +10,7 @@ Geen computer, geen cloud, geen account. Open een STL-, OBJ-, STEP- of 3MF-besta
 
 [English](../../README.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · **Nederlands** · [简体中文](README.zh-CN.md)
 
-[![Beta downloaden](https://img.shields.io/github/v/release/ReyvanZA/PocketSlicer?include_prereleases&label=Beta%20downloaden&color=1F6F5C)](https://github.com/ReyvanZA/PocketSlicer/releases)
+[![Downloaden](https://img.shields.io/github/v/release/ReyvanZA/PocketSlicer?include_prereleases&label=Downloaden&color=1F6F5C)](https://github.com/ReyvanZA/PocketSlicer/releases)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-1F6F5C)
 [![Licentie: AGPL-3.0](https://img.shields.io/badge/licentie-AGPL--3.0-1F6F5C)](../../LICENSE)
 
@@ -54,7 +54,7 @@ Je hebt een model op je telefoon gevonden, de printer staat vlakbij en de comput
 
 ## Installeren
 
-PocketSlicer is in **bèta** en staat nog niet in de Play Store. Je installeert de app rechtstreeks vanaf deze pagina. Je hebt Android 10 of nieuwer nodig op een 64-bitstelefoon (bijna elke telefoon sinds 2019).
+PocketSlicer staat nog niet in de Play Store. Je installeert de app rechtstreeks vanaf deze pagina. Je hebt Android 10 of nieuwer nodig op een 64-bitstelefoon (bijna elke telefoon sinds 2019).
 
 1. **Download de APK op je telefoon.** Open de [laatste release](https://github.com/ReyvanZA/PocketSlicer/releases) en tik onder **Assets** op `PocketSlicer-<versie>.apk`.
 2. **Open het gedownloade bestand.** Tik op de downloadmelding, of zoek het bestand onder **Bestanden → Downloads**.
@@ -71,13 +71,13 @@ Updaten gaat op dezelfde manier: installeer de nieuwe APK over de oude heen en j
 3. **Controleer de plaat.** Te groot of getekend in inches? Eén tik lost het op: **Passend maken** of **Inch → mm**. De **3D**-weergave onder "Voorbereiden" toont het model op het bed.
 4. **Slice.** Tik onderaan op **Slicen**, daarna op **Voorbeeld** om de G-code laag voor laag door te lopen, gekleurd per lijntype (wanden, vulling, support). Daarna **G-code opslaan** of **G-code delen** om hem op de SD-kaart van de printer, een USB-stick of de webinterface van je printer te zetten, of stuur hem naar een Klipper-printer (via Mainsail) of naar een printer met OctoPrint.
 
-## Bèta-opmerkingen
+## Opmerkingen
 
-Deze bèta is voor mensen die het slicen op de telefoon willen uitproberen en ons willen vertellen hoe het gaat. De app is getest op een Samsung Galaxy S24 met een Creality Ender 3 Pro (Marlin), en bij elke wijziging wordt de uitvoer van de engine vergeleken met die van OrcaSlicer 2.5.3 op de computer.
+PocketSlicer 1.0 slicet op de telefoon. De app is getest op een Samsung Galaxy S24 met een Creality Ender 3 Pro (Marlin), en bij elke wijziging wordt de uitvoer van de engine vergeleken met die van OrcaSlicer 2.5.3 op de computer.
 
 - Eén extruder. Eigen instellingen van de objecten, onderdelen, modifiers en hoogtebereiken van een OrcaSlicer-project worden gebruikt en getoond, maar niet op de telefoon bewerkt. Instellingen per plaat, support enforcers, support blockers en geverfde gebieden worden overgeslagen, met een melding.
 - Versturen naar OctoPrint is getest met OctoPrint 1.11.8 en 2.0.3 en hun virtuele printer, nog niet op een echte printer achter OctoPrint.
-- De 3D-weergave toont het model op het bed en, na het slicen, de extrusies van de G-code laag voor laag. Verplaatsingen zonder extrusie worden niet getoond.
+- De 3D-weergave toont het model op het bed en, na het slicen, de extrusies van de G-code laag voor laag. Verplaatsingen zonder extrusie kunnen worden getoond.
 - Bij zeer grote modellen kan het geheugen vol raken op telefoons met weinig RAM; de app waarschuwt je eerst.
 - Heb je een probleem gevonden, of werkt het juist goed op jouw telefoon en printer? [Open een issue](https://github.com/ReyvanZA/PocketSlicer/issues), met het telefoonmodel en, als het kan, het modelbestand.
 

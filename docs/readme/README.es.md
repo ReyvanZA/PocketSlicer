@@ -10,7 +10,7 @@ Sin ordenador, sin nube, sin cuenta. Abra un archivo STL, OBJ, STEP o 3MF, toque
 
 [English](../../README.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · **Español** · [Nederlands](README.nl.md) · [简体中文](README.zh-CN.md)
 
-[![Descargar la beta](https://img.shields.io/github/v/release/ReyvanZA/PocketSlicer?include_prereleases&label=Descargar%20la%20beta&color=1F6F5C)](https://github.com/ReyvanZA/PocketSlicer/releases)
+[![Descargar](https://img.shields.io/github/v/release/ReyvanZA/PocketSlicer?include_prereleases&label=Descargar&color=1F6F5C)](https://github.com/ReyvanZA/PocketSlicer/releases)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-1F6F5C)
 [![Licencia: AGPL-3.0](https://img.shields.io/badge/licencia-AGPL--3.0-1F6F5C)](../../LICENSE)
 
@@ -54,7 +54,7 @@ Ha encontrado un modelo en el teléfono, la impresora está justo al lado y el o
 
 ## Instalación
 
-PocketSlicer está en **beta** y todavía no está en la Play Store. Se instala directamente desde esta página. Necesita Android 10 o posterior en un teléfono de 64 bits (casi todos los teléfonos desde 2019).
+PocketSlicer todavía no está en la Play Store. Se instala directamente desde esta página. Necesita Android 10 o posterior en un teléfono de 64 bits (casi todos los teléfonos desde 2019).
 
 1. **Descargue el APK en el teléfono.** Abra la [última versión](https://github.com/ReyvanZA/PocketSlicer/releases) y toque `PocketSlicer-<versión>.apk` en **Assets**.
 2. **Abra el archivo descargado.** Toque la notificación de descarga, o busque el archivo en **Archivos → Descargas**.
@@ -71,13 +71,13 @@ Actualizar es igual: instale el nuevo APK sobre el anterior y sus perfiles se co
 3. **Compruebe la placa.** ¿El modelo es demasiado grande o está dibujado en pulgadas? Un toque lo arregla: **Ajustar a la cama** o **Pulgadas → mm**. La vista **3D** de «Preparar» muestra el modelo en la cama.
 4. **Lamine.** Toque **Laminar** abajo y luego **Previsualizar** para recorrer el G-code capa a capa, coloreado por tipo (paredes, relleno, soportes). Después **Guardar G-code** o **Compartir G-code** para llevarlo a la tarjeta SD de la impresora, a una memoria USB o a la interfaz web de la impresora, o envíelo a una impresora Klipper mediante Mainsail o a una impresora controlada por OctoPrint.
 
-## Notas de la beta
+## Notas
 
-Esta beta es para quienes quieren probar el laminado en el teléfono y contarnos cómo les va. Se ha probado en un Samsung Galaxy S24 con una Creality Ender 3 Pro (Marlin), y en cada cambio se compara la salida del motor con la de OrcaSlicer 2.5.3 de escritorio.
+PocketSlicer 1.0 lamina en el teléfono. Se ha probado en un Samsung Galaxy S24 con una Creality Ender 3 Pro (Marlin), y en cada cambio se compara la salida del motor con la de OrcaSlicer 2.5.3 de escritorio.
 
 - Un solo extrusor. Los ajustes propios de los objetos, piezas, modificadores y rangos de altura de un proyecto de OrcaSlicer se usan y se muestran, pero no se editan en el teléfono. Los ajustes propios de la placa, los forzadores y bloqueadores de soportes y las zonas pintadas se omiten, con un aviso.
 - El envío a OctoPrint está probado con OctoPrint 1.11.8 y 2.0.3 y sus impresoras virtuales, aún no con una impresora real detrás de OctoPrint.
-- La vista 3D muestra el modelo en la cama y, tras laminar, las extrusiones del G-code capa a capa. Los movimientos de desplazamiento no se muestran.
+- La vista 3D muestra el modelo en la cama y, tras laminar, las extrusiones del G-code capa a capa. Los movimientos de desplazamiento se pueden mostrar.
 - Con modelos muy grandes, la memoria puede agotarse en teléfonos con poca RAM; la aplicación se lo advierte antes.
 - ¿Ha encontrado un problema, o funciona en su teléfono y su impresora? [Abra una incidencia](https://github.com/ReyvanZA/PocketSlicer/issues), con el modelo del teléfono y, si puede, el archivo del modelo.
 

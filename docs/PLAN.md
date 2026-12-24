@@ -275,7 +275,7 @@ decisions the code depends on.
 | Test printer | Creality Ender 3 Pro, direct drive, Marlin |
 | Phase 2 gate | 20 mm cube slices in under 20 s on the S24, output matches desktop |
 | If the gate fails | Project is shelved. No PC or server fallback |
-| Distribution | Sideloaded. Public beta APKs as GitHub pre-releases from a `v*-beta.*` tag (owner, 2026-12-19); not labelled 1.0 until the owner says so |
+| Distribution | Sideloaded. Public beta APKs as GitHub pre-releases from a `v*-beta.*` tag (owner, 2026-12-19); the owner called it ready on 2026-12-24 and 1.0.0 is a final release from a `v1.0.0` tag |
 | Licence | AGPL-3.0 |
 
 ## Phases

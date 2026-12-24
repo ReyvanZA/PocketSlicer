@@ -38,12 +38,13 @@ class ReleaseInfoTest(unittest.TestCase):
         with self.assertRaisesRegex(ri.ReleaseError, "found 2"):
             ri.version_name(gradle("0.9.0-beta.1") + gradle("0.9.0-beta.2"))
 
-    def test_the_repository_version_is_a_beta(self):
-
+    def test_the_repository_version_is_accepted_for_its_tag(self):
         text = (ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
         version = ri.version_name(text)
-        self.assertIn("-beta", version)
-        self.assertFalse(version.startswith("1.0.0"), version)
+        self.assertEqual(ri.release_info("v" + version, text, allow_final=True)[0], version)
+
+    def test_final_release_is_not_a_prerelease(self):
+        self.assertEqual(ri.release_info("v1.0.0", gradle("1.0.0"), allow_final=True), ("1.0.0", False))
 
     def test_main_prints_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:

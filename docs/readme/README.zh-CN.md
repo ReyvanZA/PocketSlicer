@@ -10,7 +10,7 @@
 
 [English](../../README.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Nederlands](README.nl.md) · **简体中文**
 
-[![下载测试版](https://img.shields.io/github/v/release/ReyvanZA/PocketSlicer?include_prereleases&label=%E4%B8%8B%E8%BD%BD%E6%B5%8B%E8%AF%95%E7%89%88&color=1F6F5C)](https://github.com/ReyvanZA/PocketSlicer/releases)
+[![下载](https://img.shields.io/github/v/release/ReyvanZA/PocketSlicer?include_prereleases&label=%E4%B8%8B%E8%BD%BD&color=1F6F5C)](https://github.com/ReyvanZA/PocketSlicer/releases)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-1F6F5C)
 [![许可证：AGPL-3.0](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-AGPL--3.0-1F6F5C)](../../LICENSE)
 
@@ -54,7 +54,7 @@
 
 ## 安装
 
-PocketSlicer 目前是**测试版**，尚未上架 Play 商店。您可以直接从本页安装。需要运行 Android 10 或更高版本的 64 位手机（2019 年以来的几乎所有手机）。
+PocketSlicer 尚未上架 Play 商店。您可以直接从本页安装。需要运行 Android 10 或更高版本的 64 位手机（2019 年以来的几乎所有手机）。
 
 1. **在手机上下载 APK。** 打开[最新版本](https://github.com/ReyvanZA/PocketSlicer/releases)，在 **Assets** 下点按 `PocketSlicer-<版本>.apk`。
 2. **打开下载的文件。** 点按下载通知，或在**文件 → 下载**中找到该文件。
@@ -71,13 +71,13 @@ PocketSlicer 目前是**测试版**，尚未上架 Play 商店。您可以直接
 3. **检查盘。** 太大，或者是按英寸绘制的？点一下就能解决：**缩放到合适大小**或**英寸 → mm**。“准备”下的 **3D** 视图会显示模型在热床上的样子。
 4. **切片。** 点按底部的**切片**，再点按**预览**，逐层查看按类型着色的 G-code（墙、填充、支撑）。然后点按**保存 G-code**或**分享 G-code**，把它存到打印机的 SD 卡或 U 盘，或通过打印机的网页界面上传。您也可以把它直接发送到 Klipper 打印机（通过 Mainsail）或由 OctoPrint 控制的打印机。
 
-## 测试版说明
+## 说明
 
-本测试版面向想在手机上试用切片并愿意向我们反馈的用户。它已在三星 Galaxy S24 和 Creality Ender 3 Pro（Marlin）上测试，并且每次更改时都会把引擎的输出与电脑版 OrcaSlicer 2.5.3 进行比对。
+PocketSlicer 1.0 在手机上切片。它已在三星 Galaxy S24 和 Creality Ender 3 Pro（Marlin）上测试，并且每次更改时都会把引擎的输出与电脑版 OrcaSlicer 2.5.3 进行比对。
 
 - 仅支持单挤出机。OrcaSlicer 项目中的对象、零件、修改器和高度范围自带的设置会被使用并显示，但不能在手机上编辑。盘自身的设置、支撑添加器、支撑屏蔽器以及涂绘内容会被跳过，并给出提示。
 - 发送到 OctoPrint 已用 OctoPrint 1.11.8 和 2.0.3 及其虚拟打印机测试过，尚未在连接 OctoPrint 的真实打印机上测试。
-- 3D 视图显示模型在热床上的样子，切片后逐层显示 G-code 的挤出路径。空驶路径不显示。
+- 3D 视图显示模型在热床上的样子，切片后逐层显示 G-code 的挤出路径。空驶路径可以显示。
 - 内存很小的手机上，非常大的模型可能会内存不足；应用会先给您警告。
 - 发现了问题，或者在您的手机和打印机上运行良好？请[提交 issue](https://github.com/ReyvanZA/PocketSlicer/issues)，并附上手机型号，如果可以，再附上模型文件。
 
