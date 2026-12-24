@@ -186,6 +186,12 @@
     <string name="tool_duplicate">复制</string>
     <string name="tool_remove_copy">删除副本</string>
     <string name="tool_arrange">自动排列</string>
+    <string name="object_edit_title">%1$s 的设置</string>
+    <string name="object_edit_help">这些设置适用于此对象及其所有副本，优先于配置文件和项目为其提供的设置。</string>
+    <string name="object_edit_infill">填充</string>
+    <string name="object_edit_apply">应用</string>
+    <string name="object_edit_button">设置</string>
+    <string name="object_edit_changed">此处设置的专属设置</string>
     <string name="calibration_single">校准打印只有一个对象，不能复制或排列。</string>
     <string name="edits_no_room">热床上没有足够的空间，该更改已撤销。</string>
     <string name="auto_orient_done">已旋转以减少支撑：悬垂 %1$d%% → %2$d%%。点按“撤销”可恢复。</string>

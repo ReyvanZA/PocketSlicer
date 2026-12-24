@@ -202,6 +202,14 @@ public:
     bool remove_copy(size_t object, size_t copy, std::string *error = nullptr);
     bool arrange(std::string *error = nullptr);
     static constexpr size_t MAX_COPIES = 64;
+
+    // Settings that the person gives one object (numbered as in move_copy, all of its copies), over
+    // the profile and over what the project's object carries. They are used in every slice until the
+    // model is loaded again, also when the project's own settings are switched off.
+    enum ObjectSettingId { OBJECT_LAYER_HEIGHT = 1, OBJECT_WALLS = 2, OBJECT_INFILL = 3, OBJECT_SUPPORTS = 4 };
+    // Layer height in mm, number of walls, sparse infill in percent, supports 0 = off, 1 = normal
+    // (automatic), 2 = tree (automatic).
+    bool set_object_setting(size_t object, int setting, double value, std::string *error = nullptr);
     static constexpr double MIN_SCALE = 0.001;
     static constexpr double MAX_SCALE = 1000.;
     double fit_scale() const;

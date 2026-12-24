@@ -202,6 +202,12 @@
     <string name="tool_duplicate">Dupliquer</string>
     <string name="tool_remove_copy">Retirer la copie</string>
     <string name="tool_arrange">Disposer</string>
+    <string name="object_edit_title">Réglages de %1$s</string>
+    <string name="object_edit_help">Ils s’appliquent à cet objet et à toutes ses copies, avant le profil et avant les réglages que son projet lui a donnés.</string>
+    <string name="object_edit_infill">Remplissage</string>
+    <string name="object_edit_apply">Appliquer</string>
+    <string name="object_edit_button">Réglages</string>
+    <string name="object_edit_changed">Réglages propres définis ici</string>
     <string name="calibration_single">Une impression d’étalonnage est un seul objet et ne peut être ni copiée ni disposée.</string>
     <string name="edits_no_room">Il n’y avait pas assez de place sur le plateau. La modification a été annulée.</string>
     <string name="auto_orient_done">Tourné pour réduire les supports : surplomb %1$d %% → %2$d %%. « Annuler » revient en arrière.</string>

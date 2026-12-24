@@ -1195,6 +1195,26 @@ class SliceControllerTest {
     }
 
     @Test
+    fun theSettingsOfAnObjectAreSentTogetherWithOneNewView() = runTest {
+        val c = controller()
+        c.import { model() }
+        advanceUntilIdle()
+        val before = client.placements.size
+        val set = listOf(ModelEdit.SetObject(0, ModelEdit.Knob.LAYER_HEIGHT, 0.12), ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, 4.0))
+        assertTrue(c.editAll(set))
+        advanceUntilIdle()
+        assertEquals(before + 1, client.placements.size)
+        assertEquals(set, client.placements.last().edits)
+        assertEquals("s,0,0,1,0.12;s,0,0,2,4", ModelEdit.encode(client.placements.last().edits))
+        assertEquals(null, c.state.value.selectedCopy)
+        assertEquals(false, c.editAll(set))
+        assertEquals(false, c.editAll(emptyList()))
+        c.undoEdit()
+        advanceUntilIdle()
+        assertEquals(1, c.state.value.edits.size)
+    }
+
+    @Test
     fun arrangingTwiceInARowIsOneEdit() = runTest {
         val c = controller()
         c.import { model() }

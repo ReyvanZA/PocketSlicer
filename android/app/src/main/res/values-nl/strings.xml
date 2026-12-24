@@ -194,6 +194,12 @@
     <string name="tool_duplicate">Dupliceren</string>
     <string name="tool_remove_copy">Kopie verwijderen</string>
     <string name="tool_arrange">Schikken</string>
+    <string name="object_edit_title">Instellingen voor %1$s</string>
+    <string name="object_edit_help">Ze gelden voor dit object en al zijn kopieën, boven het profiel en boven de instellingen die zijn project het gaf.</string>
+    <string name="object_edit_infill">Vulling</string>
+    <string name="object_edit_apply">Toepassen</string>
+    <string name="object_edit_button">Instellingen</string>
+    <string name="object_edit_changed">Eigen instellingen hier gekozen</string>
     <string name="calibration_single">Een kalibratieprint is één object en kan niet worden gekopieerd of geschikt.</string>
     <string name="edits_no_room">Daar was geen plek voor op het printbed. De wijziging is teruggedraaid.</string>
     <string name="auto_orient_done">Gedraaid voor minder ondersteuning: overhang %1$d%% → %2$d%%. Met \"Ongedaan maken\" ga je terug.</string>

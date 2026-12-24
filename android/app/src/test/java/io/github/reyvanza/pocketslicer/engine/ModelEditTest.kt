@@ -38,6 +38,41 @@ class ModelEditTest {
     }
 
     @Test
+    fun objectSettingsAreEditsWithOneNumberEach() {
+        val all = listOf(
+            ModelEdit.SetObject(1, ModelEdit.Knob.LAYER_HEIGHT, 0.12), ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, 4.0),
+            ModelEdit.SetObject(0, ModelEdit.Knob.INFILL, 7.5), ModelEdit.SetObject(2, ModelEdit.Knob.SUPPORTS, 2.0),
+        )
+        val text = ModelEdit.encode(all)
+        assertEquals("s,1,0,1,0.12;s,0,0,2,4;s,0,0,3,7.5;s,2,0,4,2", text)
+        assertEquals(all, ModelEdit.decode(text))
+        for (bad in listOf("s,0,0,1", "s,0,1,1,0.1", "s,0,0,9,1", "s,0,0,1,0.1,5", "s,0,0,1.5,1")) {
+            assertEquals(bad, emptyList<ModelEdit>(), ModelEdit.decode(bad))
+        }
+        assertTrue(ModelEdit.valid(all[0]))
+        assertFalse(ModelEdit.valid(ModelEdit.SetObject(0, ModelEdit.Knob.LAYER_HEIGHT, 0.0)))
+        assertFalse(ModelEdit.valid(ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, 2.5)))
+        assertFalse(ModelEdit.valid(ModelEdit.SetObject(0, ModelEdit.Knob.INFILL, 101.0)))
+        assertFalse(ModelEdit.valid(ModelEdit.SetObject(0, ModelEdit.Knob.SUPPORTS, 3.0)))
+        assertFalse(ModelEdit.valid(ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, Double.NaN)))
+        assertFalse(ModelEdit.valid(ModelEdit.SetObject(-1, ModelEdit.Knob.WALLS, 2.0)))
+    }
+
+    @Test
+    fun theLastValueOfASettingOfAnObjectReplacesTheOneBefore() {
+        var edits = emptyList<ModelEdit>()
+        edits = edits.withEdit(ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, 3.0)).withEdit(ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, 5.0))
+        assertEquals(listOf<ModelEdit>(ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, 5.0)), edits)
+        edits = edits.withEdit(ModelEdit.SetObject(0, ModelEdit.Knob.INFILL, 10.0)).withEdit(ModelEdit.SetObject(1, ModelEdit.Knob.INFILL, 10.0))
+        assertEquals(3, edits.size)
+        // Not next to each other: the old one goes, the same value again changes nothing.
+        edits = edits.withEdit(ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, 2.0))
+        assertEquals(3, edits.size)
+        assertEquals(ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, 2.0), edits.last())
+        assertEquals(edits, edits.withEdit(ModelEdit.SetObject(0, ModelEdit.Knob.WALLS, 2.0)))
+    }
+
+    @Test
     fun numbersAreNeverWrittenWithAnExponent() {
         val tiny = ModelEdit.Move(0, 0, 1e-7, 12345678.0)
         val text = ModelEdit.encode(listOf(tiny))

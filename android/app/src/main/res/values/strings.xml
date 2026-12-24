@@ -201,6 +201,12 @@
     <string name="tool_duplicate">Duplicate</string>
     <string name="tool_remove_copy">Remove copy</string>
     <string name="tool_arrange">Arrange</string>
+    <string name="object_edit_title">Settings for %1$s</string>
+    <string name="object_edit_help">These apply to this object and all of its copies, over the profile and over the settings its project gave it.</string>
+    <string name="object_edit_infill">Infill</string>
+    <string name="object_edit_apply">Apply</string>
+    <string name="object_edit_button">Settings</string>
+    <string name="object_edit_changed">Own settings set here</string>
     <string name="calibration_single">A calibration print is one object and cannot be copied or arranged.</string>
     <string name="edits_no_room">There was no room for that on the plate. It was taken back.</string>
     <string name="auto_orient_done">Turned for less support: overhang %1$d%% → %2$d%%. Undo goes back.</string>
