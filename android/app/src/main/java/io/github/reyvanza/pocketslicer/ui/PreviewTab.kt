@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -59,6 +60,7 @@ import io.github.reyvanza.pocketslicer.preview.FacePicker
 import io.github.reyvanza.pocketslicer.preview.GcodePreview
 import io.github.reyvanza.pocketslicer.preview.OrbitCamera
 import io.github.reyvanza.pocketslicer.preview.PlatePreview
+import io.github.reyvanza.pocketslicer.preview.PreviewPalette
 import io.github.reyvanza.pocketslicer.preview.PreviewRenderer
 import io.github.reyvanza.pocketslicer.preview.ToolpathView
 import io.github.reyvanza.pocketslicer.preview.ViewEdits
@@ -524,6 +526,7 @@ private fun SceneView(
     actions: ModelEditActions = ModelEditActions.None,
 ) {
     val renderer = remember { PreviewRenderer() }
+    val palette = PreviewPalette.of(isSystemInDarkTheme())
     val frameBox = toolpaths?.gcode?.frameBox ?: plate!!.frameBox
     val lineWidth = with(LocalDensity.current) { TOOLPATH_LINE_WIDTH.toPx() }
     var view by remember { mutableStateOf<GLSurfaceView?>(null) }
@@ -568,6 +571,7 @@ private fun SceneView(
                 }
             },
             update = { v ->
+                renderer.palette = palette
                 renderer.plate = plate
                 renderer.toolpaths = toolpaths
                 renderer.lineWidth = lineWidth

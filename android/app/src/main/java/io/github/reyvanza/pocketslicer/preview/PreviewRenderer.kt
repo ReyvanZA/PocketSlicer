@@ -21,6 +21,8 @@ class PreviewRenderer : GLSurfaceView.Renderer {
 
     @Volatile var selection: CopySelection? = null
 
+    @Volatile var palette: PreviewPalette = PreviewPalette.LIGHT
+
     @Volatile var aspect: Float = 1f
         private set
 
@@ -51,7 +53,6 @@ class PreviewRenderer : GLSurfaceView.Renderer {
         uploadedToolpaths = null
         bedOf = null
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
-        GLES30.glClearColor(0.96f, 0.96f, 0.97f, 1f)
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -60,6 +61,8 @@ class PreviewRenderer : GLSurfaceView.Renderer {
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        val pal = palette
+        GLES30.glClearColor(pal.background[0], pal.background[1], pal.background[2], 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         val tp = toolpaths
         val p = plate
@@ -89,7 +92,7 @@ class PreviewRenderer : GLSurfaceView.Renderer {
         bedFill?.let { fill ->
             GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
             GLES30.glPolygonOffset(1f, 1f)
-            GLES30.glUniform4f(lineColor, 0.86f, 0.87f, 0.89f, 1f)
+            GLES30.glUniform4f(lineColor, pal.bedFill[0], pal.bedFill[1], pal.bedFill[2], 1f)
             GLES30.glEnableVertexAttribArray(0)
             GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, fill.position(0))
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_FAN, 0, bedFillCount)
@@ -99,9 +102,9 @@ class PreviewRenderer : GLSurfaceView.Renderer {
             GLES30.glLineWidth(1f.coerceIn(lineWidthRange[0], lineWidthRange[1]))
             GLES30.glEnableVertexAttribArray(0)
             GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, l.position(0))
-            GLES30.glUniform4f(lineColor, 0.72f, 0.74f, 0.77f, 1f)
+            GLES30.glUniform4f(lineColor, pal.grid[0], pal.grid[1], pal.grid[2], 1f)
             GLES30.glDrawArrays(GLES30.GL_LINES, 0, gridLines)
-            GLES30.glUniform4f(lineColor, 0.45f, 0.47f, 0.5f, 1f)
+            GLES30.glUniform4f(lineColor, pal.outline[0], pal.outline[1], pal.outline[2], 1f)
             GLES30.glDrawArrays(GLES30.GL_LINES, gridLines, lineCount - gridLines)
         }
 
@@ -109,7 +112,7 @@ class PreviewRenderer : GLSurfaceView.Renderer {
             GLES30.glLineWidth(2f.coerceIn(lineWidthRange[0], lineWidthRange[1]))
             GLES30.glEnableVertexAttribArray(0)
             GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, l.position(0))
-            GLES30.glUniform4f(lineColor, 0.3f, 0.33f, 0.38f, 1f)
+            GLES30.glUniform4f(lineColor, pal.label[0], pal.label[1], pal.label[2], 1f)
             GLES30.glDrawArrays(GLES30.GL_LINES, 0, labelCount)
         }
 

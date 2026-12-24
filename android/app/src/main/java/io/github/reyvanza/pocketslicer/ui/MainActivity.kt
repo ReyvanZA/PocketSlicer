@@ -28,7 +28,6 @@ import io.github.reyvanza.pocketslicer.log.Redactor
 import io.github.reyvanza.pocketslicer.model.ModelFiles
 import io.github.reyvanza.pocketslicer.model.UriPolicy
 import io.github.reyvanza.pocketslicer.profile.ProfileFiles
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,7 +62,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
-            MaterialTheme {
+            PocketSlicerTheme {
                 var navState by rememberSaveable { mutableStateOf(BackStack.START.encode()) }
                 val nav = BackStack.decode(navState)
                 BackHandler(enabled = nav.canGoBack) { nav.back()?.let { navState = it.encode() } }
