@@ -48,6 +48,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.isSystemInDarkTheme
+import io.github.reyvanza.pocketslicer.preview.PreviewPalette
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -524,6 +526,7 @@ private fun SceneView(
     actions: ModelEditActions = ModelEditActions.None,
 ) {
     val renderer = remember { PreviewRenderer() }
+    val palette = if (isSystemInDarkTheme()) PreviewPalette.DARK else PreviewPalette.LIGHT
     val frameBox = toolpaths?.gcode?.frameBox ?: plate!!.frameBox
     val lineWidth = with(LocalDensity.current) { TOOLPATH_LINE_WIDTH.toPx() }
     var view by remember { mutableStateOf<GLSurfaceView?>(null) }
@@ -568,6 +571,7 @@ private fun SceneView(
                 }
             },
             update = { v ->
+                renderer.palette = palette
                 renderer.plate = plate
                 renderer.toolpaths = toolpaths
                 renderer.lineWidth = lineWidth
