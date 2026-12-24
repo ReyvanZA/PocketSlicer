@@ -9,6 +9,8 @@ class PreviewPalette(
     val label: FloatArray,
 ) {
     companion object {
+        fun of(dark: Boolean): PreviewPalette = if (dark) DARK else LIGHT
+
         val LIGHT = PreviewPalette(
             background = floatArrayOf(0.96f, 0.96f, 0.97f),
             bedFill = floatArrayOf(0.86f, 0.87f, 0.89f),

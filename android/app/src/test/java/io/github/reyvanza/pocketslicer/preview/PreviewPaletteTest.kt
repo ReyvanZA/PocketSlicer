@@ -1,6 +1,7 @@
 package io.github.reyvanza.pocketslicer.preview
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,5 +30,10 @@ class PreviewPaletteTest {
 
     @Test fun bedIsLighterThanBackgroundInDark() {
         assertTrue(luma(PreviewPalette.DARK.bedFill) > luma(PreviewPalette.DARK.background))
+    }
+
+    @Test fun systemSettingPicksThePalette() {
+        assertSame(PreviewPalette.DARK, PreviewPalette.of(true))
+        assertSame(PreviewPalette.LIGHT, PreviewPalette.of(false))
     }
 }
