@@ -196,7 +196,7 @@ we learn from your feedback.
 | 34 | Duplicate objects and arrange them: Duplicate adds a copy of the chosen object in the nearest free place, Remove copy takes one away (an object keeps one), and Arrange places every copy on the plate apart from the others with the gaps OrcaSlicer's own Arrange keeps (more room when printing object by object). Copies keep the object's settings, undo works, a copy that does not fit is taken back with a notice | Done |
 | 35 | Edit an object's settings on the phone: a Settings button on each object of the model card opens layer height, walls, infill and supports for that object (all of its copies), over the profile and over what its project gave it; applied together, undone with Undo one setting at a time, kept with the session; they are cleared, like moves, when the plate, lay flat, scale or centring change. Other settings, parts, modifiers and height ranges are still read-only | Done |
 | 36 | Dark mode: the app follows the phone's dark mode setting, including the 3D view's background, bed and labels | Done |
-| 37 | Version 1.0.0: the first final release, no longer a beta; carries everything since beta 6 (print order, duplicates and arrange, per-object editing, dark mode). Prepared in a pull request; the tag v1.0.0 is pushed on the owner's go | In progress |
+| 37 | Version 1.0.0: the first final release, no longer a beta; carries everything since beta 6 (print order, duplicates and arrange, per-object editing, dark mode). Published as v1.0.0 on 2026-12-24 (PR 100) | Done |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, sending to PrusaLink, and Play Store or F-Droid distribution.
