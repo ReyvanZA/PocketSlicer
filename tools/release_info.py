@@ -8,7 +8,8 @@ CI runs this when a tag starting with "v" is pushed, before it publishes the APK
 The tag must be "v" + versionName from android/app/build.gradle.kts, so the
 version the About screen shows matches the release page. Until the owner calls
 the app ready, every version must be a pre-release (for example "0.9.0-beta.1"):
-a version without a "-suffix" is refused unless --allow-final is passed.
+a version without a "-suffix" is refused unless --allow-final is passed. The owner
+called the app ready with 1.0.0 (2026-12-24), so CI passes --allow-final.
 
 With --apk-certs, --debug-certs and --release-sha256 (the output of `apksigner
 verify --print-certs` on the APK, `keytool -list -v` on android/app/debug.keystore

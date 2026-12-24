@@ -395,7 +395,7 @@ jobs:
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
           "$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/apk-certs.txt"
           keytool -list -v -keystore android/app/debug.keystore -storepass android > "$RUNNER_TEMP/debug-certs.txt"
-          python3 tools/release_info.py "$GITHUB_REF_NAME" \
+          python3 tools/release_info.py "$GITHUB_REF_NAME" --allow-final \
             --apk-certs "$RUNNER_TEMP/apk-certs.txt" --debug-certs "$RUNNER_TEMP/debug-certs.txt" \
             --release-sha256 "$RELEASE_CERT_SHA256"
       - name: Check the APK carries the engine and its data
@@ -462,7 +462,7 @@ jobs:
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
           "$apksigner" verify --print-certs apks/release/app-release.apk > "$RUNNER_TEMP/apk-certs.txt"
           keytool -list -v -keystore android/app/debug.keystore -storepass android > "$RUNNER_TEMP/debug-certs.txt"
-          python3 tools/release_info.py "$GITHUB_REF_NAME" \
+          python3 tools/release_info.py "$GITHUB_REF_NAME" --allow-final \
             --apk-certs "$RUNNER_TEMP/apk-certs.txt" --debug-certs "$RUNNER_TEMP/debug-certs.txt" \
             --release-sha256 "$RELEASE_CERT_SHA256" \
             | tee -a "$GITHUB_OUTPUT"
@@ -470,7 +470,7 @@ jobs:
         env:
           PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
         run: python3 tools/privacy_scan.py --zip apks/release/app-release.apk
-      - name: Publish the pre-release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           APK_NAME: ${{ steps.info.outputs.apk_name }}

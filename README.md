@@ -10,7 +10,7 @@ No computer, no cloud, no account. Open an STL, OBJ, STEP or 3MF, tap Slice, and
 
 **English** · [Deutsch](docs/readme/README.de.md) · [Français](docs/readme/README.fr.md) · [Español](docs/readme/README.es.md) · [Nederlands](docs/readme/README.nl.md) · [简体中文](docs/readme/README.zh-CN.md)
 
-[![Download the beta](https://img.shields.io/github/v/release/ReyvanZA/PocketSlicer?include_prereleases&label=download%20beta&color=1F6F5C)](https://github.com/ReyvanZA/PocketSlicer/releases)
+[![Download](https://img.shields.io/github/v/release/ReyvanZA/PocketSlicer?include_prereleases&label=download&color=1F6F5C)](https://github.com/ReyvanZA/PocketSlicer/releases)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-1F6F5C)
 [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-1F6F5C)](LICENSE)
 
@@ -94,7 +94,7 @@ the Printer screenshot is a placeholder.
 
 ## Install
 
-PocketSlicer is in **beta** and is not in the Play Store yet. You install it straight from this page.
+PocketSlicer is not in the Play Store yet. You install it straight from this page.
 It needs Android 10 or newer on a 64-bit phone (almost every phone from 2019 on).
 
 1. **Download the APK on your phone.** Open the
@@ -133,9 +133,9 @@ adb install -r PocketSlicer-<version>.apk
    printer's SD card, a USB stick or your printer's web interface, or send it to a Klipper printer
    through Mainsail or to a printer run by OctoPrint.
 
-## Beta notes
+## Notes
 
-This is a beta for people who want to try slicing on the phone and tell us how it goes. It has been
+PocketSlicer 1.0 slices on the phone and tells you how it went. It has been
 tested on a Samsung Galaxy S24 with a Creality Ender 3 Pro (Marlin), and the engine's output is
 checked against desktop OrcaSlicer 2.5.3 on every change.
 
@@ -146,7 +146,7 @@ checked against desktop OrcaSlicer 2.5.3 on every change.
 - Sending to OctoPrint is tested against OctoPrint 1.11.8 and 2.0.3 with their virtual printer, not
   yet on a real printer behind OctoPrint.
 - The 3D view shows the model on the bed and, after a slice, the G-code's extrusions layer by
-  layer. Travel moves are not shown.
+  layer. Travel moves can be shown.
 - Very large models can run out of memory on phones with little RAM; the app warns you first.
 - Found a problem, or does it work on your phone and printer? Please
   [open an issue](https://github.com/ReyvanZA/PocketSlicer/issues), with the phone model and,
@@ -196,6 +196,7 @@ we learn from your feedback.
 | 34 | Duplicate objects and arrange them: Duplicate adds a copy of the chosen object in the nearest free place, Remove copy takes one away (an object keeps one), and Arrange places every copy on the plate apart from the others with the gaps OrcaSlicer's own Arrange keeps (more room when printing object by object). Copies keep the object's settings, undo works, a copy that does not fit is taken back with a notice | Done |
 | 35 | Edit an object's settings on the phone: a Settings button on each object of the model card opens layer height, walls, infill and supports for that object (all of its copies), over the profile and over what its project gave it; applied together, undone with Undo one setting at a time, kept with the session; they are cleared, like moves, when the plate, lay flat, scale or centring change. Other settings, parts, modifiers and height ranges are still read-only | Done |
 | 36 | Dark mode: the app follows the phone's dark mode setting, including the 3D view's background, bed and labels | Done |
+| 37 | Version 1.0.0: the first final release, no longer a beta; carries everything since beta 6 (print order, duplicates and arrange, per-object editing, dark mode). Prepared in a pull request; the tag v1.0.0 is pushed on the owner's go | In progress |
 
 **Maybe later:** Orca's built-in printer and filament library, support and seam painting and
 modifiers, sending to PrusaLink, and Play Store or F-Droid distribution.

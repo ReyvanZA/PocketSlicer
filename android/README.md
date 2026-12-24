@@ -74,25 +74,25 @@ them as G-code from the desktop again).
 
 Debug and release APKs use different keys, so one cannot be installed over the other.
 
-### Publishing a beta
+### Publishing a release
 
-Set `versionName` (for example `0.9.0-beta.3`) and raise `versionCode` in `app/build.gradle.kts`,
+Set `versionName` (for example `1.0.1`) and raise `versionCode` in `app/build.gradle.kts`,
 merge, then push a matching tag from `main`:
 
 ```sh
-git tag v0.9.0-beta.3 && git push origin v0.9.0-beta.3
+git tag v1.0.1 && git push origin v1.0.1
 ```
 
 CI builds everything and, once every job passes, its `release` job publishes the release APK as a
-GitHub pre-release named `PocketSlicer-<version>.apk`, with a `.sha256` file and
+GitHub release (a pre-release when the version has a `-suffix`) named `PocketSlicer-<version>.apk`, with a `.sha256` file and
 `docs/release-notes.md` as the notes. Only tag builds get the private release
 key, which CI takes from four repository secrets: `RELEASE_KEYSTORE_BASE64` (the `.jks` file,
 base64-encoded), `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`. The
 release job refuses an APK signed with the committed debug key, because that key is public, and
-any key other than the release key (its fingerprint is in `ci.yml`), because installed betas could
+any key other than the release key (its fingerprint is in `ci.yml`), because installed copies could
 not update to it. `tools/release_info.py` stops the release if the tag does not
-match `versionName`, or if the version has no `-beta` style suffix: the app stays a beta until the
-owner says otherwise.
+match `versionName`. A version without a suffix (1.0.0 on) needs `--allow-final`, which CI passes since
+the owner called the app ready on 2026-12-24.
 
 ### About, licence and crash reports
 
