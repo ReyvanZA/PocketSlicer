@@ -30,7 +30,8 @@ class SliceSettingsTest {
         val client = EngineClient(context)
         try {
             val profile = ProfileBasics.from(withTimeout(60_000) { client.profileValues(ProfileBasics.KEYS) })
-            assertEquals(ProfileBasics(0.2, 0.12, 0.32, 3, 0.65, 0.65, SupportChoice.NORMAL, false, "default", 0.2), profile.copy(checked = emptyMap()))
+            // The bundled profile (ender3pro_profile.3mf) prints object by object with 20 % infill.
+            assertEquals(ProfileBasics(0.2, 0.12, 0.32, 3, 0.65, 0.65, SupportChoice.NORMAL, false, "default", 0.2, printByObject = true, infill = 20.0), profile.copy(checked = emptyMap()))
 
             val importer = ModelImporter(context.contentResolver, File(context.cacheDir, "import"))
             val model = withContext(Dispatchers.IO) { importer.import(TestModels.contentUri("cube_20mm.stl")) }

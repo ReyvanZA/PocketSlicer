@@ -422,14 +422,27 @@ private fun LayerControls(
         Text(stringResource(R.string.toolpaths_empty), style = MaterialTheme.typography.bodyMedium)
         return
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.Center,
+        itemVerticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Text(
             stringResource(R.string.toolpaths_layer, layer + 1, count, Format.layerHeight(gcode.layerZ[layer])),
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f).testTag("layerLabel"),
+            modifier = Modifier.testTag("layerLabel"),
         )
-        Checkbox(checked = onlyThisLayer, onCheckedChange = onOnlyThisLayer, modifier = Modifier.testTag("onlyThisLayer"))
-        Text(stringResource(R.string.toolpaths_only_this_layer), style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = onlyThisLayer, onCheckedChange = onOnlyThisLayer, modifier = Modifier.testTag("onlyThisLayer"))
+            Text(stringResource(R.string.toolpaths_only_this_layer), style = MaterialTheme.typography.bodySmall)
+        }
+        if (gcode.travelCount > 0) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = showTravel, onCheckedChange = onShowTravel, modifier = Modifier.testTag("showTravel"))
+                Text(stringResource(R.string.toolpaths_show_travel), style = MaterialTheme.typography.bodySmall)
+            }
+        }
     }
     if (count > 1) {
         Slider(
@@ -439,14 +452,8 @@ private fun LayerControls(
             modifier = Modifier.fillMaxWidth().testTag("layerSlider"),
         )
     }
-    if (gcode.travelCount > 0) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = showTravel, onCheckedChange = onShowTravel, modifier = Modifier.testTag("showTravel"))
-            Text(stringResource(R.string.toolpaths_show_travel), style = MaterialTheme.typography.bodySmall)
-        }
-        if (showTravel && gcode.travelTruncated) {
-            Text(stringResource(R.string.toolpaths_travel_cut), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("travelCut"))
-        }
+    if (showTravel && gcode.travelCount > 0 && gcode.travelTruncated) {
+        Text(stringResource(R.string.toolpaths_travel_cut), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("travelCut"))
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.testTag("toolpathLegend")) {
         for (role in gcode.roles) {
